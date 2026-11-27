@@ -170,6 +170,8 @@ check "--trampoline runs" output_is "$expected" ./tramp
 for c in gcc clang; do
     check "--lto --cc $c" "$dylanc" --lto --cc $c -o lto greet.dyl main.dyl
     check "--lto --cc $c runs" output_is "$expected" ./lto
+    # Silent: GCC once warned of the atomic load of a function's entry
+    check "--lto --cc $c, no warnings" sh -c '"$0" --lto --cc "$1" -o lto greet.dyl main.dyl > lto.out 2>&1 && ! grep -q warning lto.out' "$dylanc" $c
 done
 # Instances made on the stack: link-time optimization once dropped the
 # stores that made them (C's aliasing rules).

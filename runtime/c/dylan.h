@@ -1203,10 +1203,17 @@ static inline bool dy_function_p(D f) {
 /* Both DyFunction and DyGeneric have the entry second. */
 static inline DyEntry dy_entry(D f) {
     if (!dy_function_p(f)) dy_not_a_function(f);
+    DyFunction *fn = (DyFunction *)DY_PTR(f);
+#if defined(__GNUC__) && !defined(__clang__)
+    /* Where F is a constant, such as #f or '(), GCC sees the load past
+     * the end of that object on the path dy_function_p has refused and
+     * warns (-Wstringop-overflow); it cannot see through this */
+    __asm__("" : "+r"(fn));
+#endif
     /* A generic function made when the program runs changes its entry when
      * its first method is added, maybe in another thread
      * (dy_add_method_when_run) */
-    return __atomic_load_n(&((DyFunction *)DY_PTR(f))->entry, __ATOMIC_ACQUIRE);
+    return __atomic_load_n(&fn->entry, __ATOMIC_ACQUIRE);
 }
 
 D dy_make_closure(DyEntry entry, size_t env_size);

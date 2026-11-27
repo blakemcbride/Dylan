@@ -4655,4 +4655,50 @@ zero
 ({the class <g>} {the class <c>} {the class <f>} {the class <e>} {the class <a>} {the class <b>} {the class <object>})
 ({the class <h>} {the class <e>} {the class <c>} {the class <a>} {the class <b>} {the class <object>})
 ")
+ ;; A define-slot refused for a subclass's own slot changes nothing; one
+ ;; whose init function signals keeps the slot (Bugs08 L1)
+ (refused-define-slot-changes-nothing
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-class <a2> (<object>))
+(define-class <b2> (<a2>) (y2 init-value: 2))
+(define-class <c2> (<b2>) (cz2 init-value: 3))
+(define c2 (make <c2>))
+(print (try (method () (define-slot <a2> y2 type: <integer> init-value: 7) 'added)))
+(print (try (method () (list (y2 c2) (cz2 c2)))))
+(print (try (method () (list (y2 (make <c2>)) (cz2 (make <c2>))))))
+(print (try (method () (y2 (make <a2>)))))
+(define-class <e> (<object>) (e1 init-value: 1))
+(define e (make <e>))
+(define n 0)
+(print (try (method () (define-slot <e> e2 init-function: (method () (set! n (+ n 1)) (error \"init\"))) 'added)))
+(print (try (method () (e2 e))))
+(print (try (method () (e2 (make <e>)))))
+(print (try (method () (list n (size (slot-descriptors <e>))))))"
+  "\"ERR: slot y2: redefining an inherited slot must respecify its type:\"
+(2 3)
+(2 3)
+\"ERR: no applicable method for y2\"
+\"ERR: init\"
+\"ERR: the slot e2 is not initialized\"
+\"ERR: init\"
+(2 2)
+")
+ ;; A define-slot on a library class refused for a program subclass's own
+ ;; slot changes nothing (Bugs08 L1)
+ (refused-define-slot-on-a-library-class
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-class <my> (<deque>) (mq init-value: 1))
+(define-class <my2> (<my>))
+(print (try (method () (define-slot <deque> mq type: <integer> init-value: 7) 'added)))
+(print (try (method () (mq (make <deque>)))))
+(print (try (method () (list (mq (make <my>)) (mq (make <my2>))))))
+(define-class <ok> (<deque>) (mr init-value: 1 type: <integer>))
+(print (try (method () (define-slot <deque> mr type: <integer> init-value: 7) 'added)))
+(print (try (method () (list (mr (make <deque>)) (mr (make <ok>))))))"
+  "\"ERR: slot mq: redefining an inherited slot must respecify its type:\"
+\"ERR: no applicable method for mq\"
+(1 1)
+added
+(7 1)
+")
 )

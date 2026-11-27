@@ -1316,10 +1316,11 @@ defined then (chapter 6), before anything is changed."
          (dolist (sd (gethash node *sdef-of-node*))
            (when (and (sdef-node sd) (sdef-class sd))
              (let ((supers (super-slots-c (sdef-class sd))))
-               (when supers
-                 (emit "dy_check_define_slot(&~a, ~a, (const D[]){ ~{~a~^, ~} }, ~d);"
-                       (program-class-c (sdef-class sd)) (address (sdef-descriptor-c sd))
-                       supers (length supers)))))))))
+               ;; With none, for the subclasses' slots (Bugs08 L1)
+               (emit "dy_check_define_slot(&~a, ~a, ~a, ~d);"
+                     (program-class-c (sdef-class sd)) (address (sdef-descriptor-c sd))
+                     (if supers (format nil "(const D[]){ ~{~a~^, ~} }" supers) "NULL")
+                     (length supers))))))))
 
 (defun emit-class-slots (g node)
   "Code giving the program's class G, whose define-class NODE runs, its

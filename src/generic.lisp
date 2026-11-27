@@ -243,10 +243,111 @@ checked them; a direct call (next-method #f) is checked here."
 (defun method-owner (method)
   (oned-table/get *method-owners* method nil))
 
+;;; A class redefined, or given new superclasses, is rebuilt with the
+;;; classes below it.  An error part way -- a precedence list that cannot
+;;; be computed, a slot that does not respecify what it inherits, an init
+;;; function that signals -- cancels the change (chapter 5): the classes,
+;;; their instances and the methods on the classes rebuilt are put back as
+;;; they were (Bugs08 L1).  What an init function did meanwhile to other
+;;; classes and methods stays, as its other effects do.
+
+(defstruct (class-change (:constructor make-class-change (states rebuilt)))
+  states rebuilt (methods (make-hash-table :test 'eq)))
+
+(defvar *class-changes* '()
+  "The changes to classes running that an error cancels, innermost first:
+for each a CLASS-CHANGE, the states of the classes it may change, those
+it rebuilds, and a table from the data of each generic function whose
+methods have changed since it began to the generic function and its
+methods then.")
+
+(defun note-methods-change (generic-function data)
+  "Before the methods of GENERIC-FUNCTION, whose data is DATA, change."
+  (dolist (change *class-changes*)
+    (unless (nth-value 1 (gethash data (class-change-methods change)))
+      (setf (gethash data (class-change-methods change))
+            (cons generic-function (copy-list (generic-function-data.methods data)))))))
+
+(defun class-state (class)
+  "What a change to CLASS may change: its own, and its instances' data."
+  (flet ((saved (vector) (cons vector (copy-seq vector))))
+    (list class (class.superclasses class) (saved (class.slots class))
+          (saved (class.class-data class)) (class.instance-data-size class)
+          (reverse (population->list (class.subclasses class)))
+          (class.instances class)
+          (loop for instance in (population-members (class.instances class))
+                when (instance? instance)
+                  collect (cons instance (saved (instance.data instance))))
+          (class.precedence-list class) (class.required-init-keywords class))))
+
+(defun restore-class-state (state)
+  (flet ((restored (saved) (replace (car saved) (cdr saved))))
+    (destructuring-bind (class superclasses slots class-data size subclasses instances
+                         data precedence-list required)
+        state
+      (setf (class.superclasses class) superclasses
+            (class.slots class) (restored slots)
+            (class.class-data class) (restored class-data)
+            (class.instance-data-size class) size
+            (class.subclasses class) (let ((population (make-population*)))
+                                       (dolist (subclass subclasses population)
+                                         (add-to-population! population subclass)))
+            (class.instances class) instances
+            (class.precedence-list class) precedence-list
+            (class.required-init-keywords class) required)
+      (loop for (instance . saved) in data
+            do (setf (instance.data instance) (restored saved))))))
+
+(defun undo-class-change (change)
+  (mapc #'restore-class-state (class-change-states change))
+  (let ((rebuilt (class-change-rebuilt change)))
+    (flet ((rebuilt-p (method)
+             (some (lambda (specializer) (member specializer rebuilt))
+                   (method.specializers method))))
+      (maphash
+       (lambda (data entry)
+         (destructuring-bind (generic-function . before) entry
+           (let* ((now (generic-function-data.methods data))
+                  ;; The methods on the classes rebuilt as they were;
+                  ;; the others as they are, new ones first, as added
+                  (methods (append (remove-if (lambda (m)
+                                                (or (rebuilt-p m) (member m before)))
+                                              now)
+                                   (remove-if (lambda (m)
+                                                (and (not (rebuilt-p m))
+                                                     (not (member m now))))
+                                              before))))
+             (dolist (method now)
+               (when (and (not (member method methods))
+                          (eq (method-owner method) generic-function))
+                 (oned-table/put! *method-owners* method nil)))
+             (dolist (method methods)
+               (oned-table/put! *method-owners* method generic-function))
+             (setf (generic-function-data.methods data) methods
+                   (generic-function-data.cache data) nil))))
+       (class-change-methods change))))
+  (incf *class-structure-epoch*))
+
+(defun call-cancelling-class-change (classes rebuilt thunk)
+  "Call THUNK, which rebuilds the classes REBUILT and changes the classes
+CLASSES.  If it does not return, put them back as they were."
+  (let ((change (make-class-change
+                 (mapcar #'class-state (remove-duplicates (append rebuilt classes)))
+                 rebuilt))
+        (done nil))
+    (unwind-protect
+         (multiple-value-prog1
+             (let ((*class-changes* (cons change *class-changes*)))
+               (funcall thunk))
+           (setf done t))
+      (unless done
+        (undo-class-change change)))))
+
 (defun delete-method! (generic-function method)
   (check-not-frozen generic-function method "remove-method")
   (let* ((data (generic-function-data generic-function))
          (pair (member method (generic-function-data.methods data))))
+    (note-methods-change generic-function data)
     (if (not pair)
         (dylan-call dylan/error "method not in generic function"
                     method generic-function)
@@ -313,6 +414,7 @@ whose DATA is given, or NIL."
   (let ((old-method (find-method generic-function
                                  (method.specializers method)))
         (data (generic-function-data generic-function)))
+    (note-methods-change generic-function data)
     (when old-method
       (delete-method! generic-function old-method))
     (push method (generic-function-data.methods data))

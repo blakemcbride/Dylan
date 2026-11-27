@@ -552,22 +552,25 @@ init-keyword, required-init-keyword, debug-name, and allocation.  See page 52."
 (defun same-slot-getter-in-slot-vector->slot (getter slots)
   (find-if (lambda (slot) (and slot (id? (slot.getter slot) getter))) slots))
 
-(defun conflict-test (owner new-slot)
+(defun conflict-test (owner new-slot &optional (olds nil olds-given?))
   "Chapter 6: a slot redefining an inherited one respecifies every feature
 the inherited definition specified, and its type is within the inherited
 types -- unless the new slot is virtual, a filtered slot (the manual's
 <displaced-view>), which keeps the inherited slot's storage and
 initialization as they were.  Worded and ordered as the compiler to C
-checks them."
+checks them.  The inherited slots are OLDS if given, else OWNER's
+superclasses' slots with NEW-SLOT's getter."
   (unless (eq (slot.allocation new-slot) 'virtual)
     (let ((name (dylan-symbol->string (slot.debug-name new-slot)))
-          (olds (loop for class in (class.superclasses
+          (olds (if olds-given?
+                    olds
+                    (loop for class in (class.superclasses
                                         (if (class? owner)
                                             owner
                                             (instance.class (singleton.object owner))))
-                      for old = (same-slot-getter-in-slot-vector->slot
-                                 (slot.getter new-slot) (class.slots class))
-                      when old collect old)))
+                          for old = (same-slot-getter-in-slot-vector->slot
+                                     (slot.getter new-slot) (class.slots class))
+                          when old collect old))))
       (dolist (old olds)
         (flet ((missing (feature)
                  (dylan-call dylan/error
@@ -971,6 +974,24 @@ slots.")
       (if (class? owner)
           (let ((replaced (same-slot-getter-in-slot-vector->slot
                            getter (class.slots owner))))
+            ;; The subclasses below are checked before anything changes, so
+            ;; that a define-slot refused changes nothing (Bugs08 L1): those
+            ;; it would reach that have a slot of their own with the getter
+            ;; must respecify what the new slot specifies.
+            (map-over-all-subclasses!
+             (lambda (class)
+               (let ((slot (same-slot-getter-in-slot-vector->slot
+                            getter (class.slots class))))
+                 (or (null slot)
+                     (and replaced
+                          (eq (slot-original slot) (slot-original replaced))))))
+             (lambda (class test)
+               (unless test
+                 (let ((own (same-slot-getter-in-slot-vector->slot
+                             getter (class.slots class))))
+                   (when (and own (not (slot.inherited? own)))
+                     (conflict-test class own (list new-slot))))))
+             (class.subclasses owner))
             (add-a-slot owner new-slot
                         #'class.slots #'set-class-slots!
                         #'add-slot-to-class!)
@@ -1278,12 +1299,17 @@ superclasses."
           ((some (lambda (super) (subclass? super old)) supers)
            (dylan-call dylan/error "define-class -- circular inheritance"
                        old supers)))
-    (dolist (super (class.superclasses old))
-      (remove-from-population! (class.subclasses super) old))
-    (setf (class.superclasses old) supers)
-    (dolist (super supers)
-      (add-to-population! (class.subclasses super) old))
-    (rebuild-with-descendants! old own)
+    ;; An error rebuilding the classes cancels it (generic.lisp)
+    (call-cancelling-class-change
+     (append (class.superclasses old) supers)
+     (cons old (class-descendants old))
+     (lambda ()
+       (dolist (super (class.superclasses old))
+         (remove-from-population! (class.subclasses super) old))
+       (setf (class.superclasses old) supers)
+       (dolist (super supers)
+         (add-to-population! (class.subclasses super) old))
+       (rebuild-with-descendants! old own)))
     old))
 
 (defvar *library-class-getters* (make-hash-table :test 'eq)
@@ -1338,25 +1364,19 @@ program cannot change them, as a compiled program cannot change any.")
         (dylan-call dylan/error
                     "(setter direct-superclasses) -- circular inheritance"
                     class super)))
-    (let* ((old-supers (class.superclasses class))
-           (affected (cons class (class-descendants class)))
-           (done nil))
-      ;; Install the new superclasses and check every precedence list that
-      ;; changes; on any error, put the old ones back.
-      (unwind-protect
-           (progn
-             (setf (class.superclasses class) supers)
-             (forget-precedence-lists! affected)
-             (mapc #'class-precedence-list affected)
-             (setf done t))
-        (unless done
-          (setf (class.superclasses class) old-supers)
-          (forget-precedence-lists! affected)))
-      (dolist (super old-supers)
-        (remove-from-population! (class.subclasses super) class))
-      (dolist (super supers)
-        (add-to-population! (class.subclasses super) class))
-      (rebuild-with-descendants! class)
+    (let ((old-supers (class.superclasses class)))
+      ;; An error rebuilding the classes -- a precedence list that cannot
+      ;; be computed among them -- cancels it (generic.lisp)
+      (call-cancelling-class-change
+       (append old-supers supers)
+       (cons class (class-descendants class))
+       (lambda ()
+         (dolist (super old-supers)
+           (remove-from-population! (class.subclasses super) class))
+         (setf (class.superclasses class) supers)
+         (dolist (super supers)
+           (add-to-population! (class.subclasses super) class))
+         (rebuild-with-descendants! class)))
       new-superclasses)))
 
 (defun make-getter-param-list (class)

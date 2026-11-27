@@ -736,10 +736,13 @@ void dy_check_slot_owner(D class) {
     if (c->read_only || c->sealed) dy_error("define-slot: the class is read-only", class);
 }
 
+static void check_slot_below(const DyProgramClass *owner, D d);
+
 void dy_check_define_slot(const DyProgramClass *owner, D d, const D *supers, intptr_t n) {
     D current = dy_find_slot_descriptor(dy_class_slots(owner->slots), descriptor(d)->getter);
     if (current != DY_FALSE && descriptor(current)->owner != owner->class)
         dy_check_slot_respecified(d, supers, n);
+    check_slot_below(owner, d);
 }
 
 /* A class's slot descriptors are changed with this lock held: by a
@@ -749,6 +752,40 @@ static pthread_mutex_t slots_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void dy_lock_slots(void) { pthread_mutex_lock(&slots_lock); }
 void dy_unlock_slots(void) { pthread_mutex_unlock(&slots_lock); }
+
+/* What dy_define_class_slot checks of OWNER's subclasses, checked before
+ * it changes anything, so that a define-slot refused changes nothing
+ * (Bugs08 L1): the subclasses it would reach, as it walks them, that have
+ * a slot of their own with the getter must respecify what D specifies */
+static void check_slot_below(const DyProgramClass *owner, D d) {
+    D getter = descriptor(d)->getter;
+    dy_lock_slots();
+    D replaced = dy_find_slot_descriptor(*owner->slots, getter);
+    dy_unlock_slots();
+    intptr_t size = 0, room = 0, next = 0, seen_size = 0;
+    const DyProgramClass **queue = queue_subclasses(NULL, &size, &room, owner);
+    intptr_t seen_room = room + 1;
+    const DyProgramClass **seen = class_array(NULL, 0, seen_room);
+    while (next < size) {
+        const DyProgramClass *c = queue[next++];
+        bool done = false;
+        for (intptr_t i = 0; i < seen_size; i++) if (seen[i] == c) done = true;
+        if (done) continue;
+        if (seen_size == seen_room) {
+            seen_room = seen_room * 2;
+            seen = class_array(seen, seen_size, seen_room);
+        }
+        seen[seen_size++] = c;
+        dy_lock_slots();
+        D had = dy_find_slot_descriptor(*c->slots, getter);
+        dy_unlock_slots();
+        if (had != DY_FALSE && had != replaced) {
+            if (descriptor(had)->owner == c->class) check_respecified(had, &d, 1);
+            continue;
+        }
+        queue = queue_subclasses(queue, &size, &room, c);
+    }
+}
 
 void dy_define_class_slot(const DyProgramClass *owner, D d) {
     dy_check_slot_owner(owner->class);

@@ -200,4 +200,111 @@
   "{the generic function (setter direct-superclasses)}
 \"ERR: no applicable method for (setter direct-superclasses)\"
 ")
+ ;; A class redefinition refused for an inconsistent precedence list
+ ;; changes nothing (Bugs08 L1).  (The compiler to C does not redefine classes.)
+ (refused-redefinition-precedence
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-class <a> (<object>))
+(define-class <b> (<object>) (q init-value: 1))
+(define-class <c> (<a> <b>))
+(print (try (method () (define-class <b> (<a>) (q init-value: 1)) 'redefined)))
+(print (direct-superclasses <b>))
+(print (try (method () (all-superclasses <c>))))
+(print (try (method () (q (make <c>)))))
+(print (try (method () (instance? (make <c>) <b>))))"
+  "\"ERR: inconsistent class precedence for <c>\"
+({the class <object>})
+({the class <c>} {the class <a>} {the class <b>} {the class <object>})
+1
+#t
+")
+ ;; A class redefinition refused for a subclass's slot changes nothing:
+ ;; not the class, its instances nor its accessors (Bugs08 L1)
+ (refused-redefinition-slot
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-class <a> (<object>) (x init-value: 1))
+(define-class <b> (<a>) (y init-value: 2))
+(define-class <c> (<b>) (z init-value: 3))
+(define a (make <a>))
+(define b (make <b>))
+(define c (make <c>))
+(print (try (method () (define-class <a> (<object>) (x init-value: 1) (w init-value: 4) (y init-value: 5 type: <integer>)) 'redefined)))
+(print (try (method () (list (x a) (x b) (y b)))))
+(print (try (method () (list (x c) (y c) (z c)))))
+(print (try (method () (list (w a) (w b) (w c)))))
+(print (try (method () (y a))))
+(print (try (method () (list (x (make <c>)) (y (make <c>)) (z (make <c>))))))
+(print (size (slot-descriptors <c>)))"
+  "\"ERR: slot y: redefining an inherited slot must respecify its type:\"
+(1 1 2)
+(1 2 3)
+\"ERR: no applicable method for w\"
+\"ERR: no applicable method for y\"
+(1 2 3)
+3
+")
+ ;; (setter direct-superclasses) refused for a slot changes nothing
+ ;; (Bugs08 L1).  (The compiler to C does not take it.)
+ (refused-direct-superclasses
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-class <p> (<object>) (y init-value: 1 type: <integer>) (pz init-value: 9))
+(define-class <b> (<object>) (y init-value: 2))
+(define-class <c> (<b>) (cz init-value: 3))
+(define b (make <b>))
+(define c (make <c>))
+(print (try (method () (set! (direct-superclasses <b>) (list <p>)) 'set)))
+(print (direct-superclasses <b>))
+(print (try (method () (list (y b) (y (make <b>))))))
+(print (try (method () (list (y c) (cz c) (y (make <c>)) (cz (make <c>))))))
+(print (try (method () (pz (make <c>)))))"
+  "\"ERR: slot y: redefining an inherited slot must respecify its type:\"
+({the class <object>})
+(2 2)
+(2 3 2 3)
+\"ERR: no applicable method for pz\"
+")
+ ;; An init function that signals cancels a class redefinition; what it did
+ ;; meanwhile to another class stays (Bugs08 L1)
+ (redefinition-cancelled-by-init-function
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-class <a> (<object>) (x init-value: 1))
+(define-class <z> (<object>))
+(define a (make <a>))
+(define n 0)
+(print (try (method ()
+              (define-class <a> (<object>) (x init-value: 1)
+                (w init-function: (method ()
+                                    (set! n (+ n 1))
+                                    (handler-case (define-class <z> (<object>) (zz init-value: (error \"inner\")))
+                                      ((<error> condition: c) 'caught))
+                                    (define-slot <z> zw init-value: 5)
+                                    (error \"init\"))))
+              'redefined)))
+(print (try (method () (x a))))
+(print (try (method () (w a))))
+(print (try (method () (list (x (make <a>)) (size (slot-descriptors <a>))))))
+(print (try (method () (list n (size (slot-descriptors <z>)) (zw (make <z>))))))"
+  "\"ERR: init\"
+1
+\"ERR: no applicable method for w\"
+(1 1)
+(1 1 5)
+")
+ ;; A class redefinition or (setter direct-superclasses) refused for a slot
+ ;; inherited twice changes nothing (Bugs08 L1)
+ (refused-redefinition-slot-inherited-twice
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-class <a> (<object>) (s init-value: 1))
+(define-class <b> (<object>) (s init-value: 2))
+(define-class <c> (<a>) (t init-value: 3))
+(define c (make <c>))
+(print (try (method () (define-class <c> (<a> <b>) (t init-value: 3)) 'redefined)))
+(print (try (method () (list (s c) (t c) (s (make <c>)) (t (make <c>))))))
+(print (try (method () (set! (direct-superclasses <c>) (list <b> <a>)) 'set)))
+(print (try (method () (list (s c) (t c) (direct-superclasses <c>)))))"
+  "\"ERR: <c> inherits two different definitions of the slot s, from <a> and <b>\"
+(1 3 1 3)
+\"ERR: <c> inherits two different definitions of the slot s, from <b> and <a>\"
+(1 3 ({the class <a>}))
+")
 )

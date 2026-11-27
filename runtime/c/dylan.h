@@ -1428,7 +1428,9 @@ void dy_check_slot_respecified(D descriptor, const D *supers, intptr_t n);
 /* The same for the M slots OWN of a class whose define-class runs */
 void dy_check_class_slots(const D *supers, intptr_t n, const D *own, intptr_t m);
 /* The same for a define-slot of DESCRIPTOR on the class OWNER, if the
- * slot it replaces there is an inherited one */
+ * slot it replaces there is an inherited one; and for the slots of their
+ * own with its getter of the subclasses it will reach, which must
+ * respecify what it specifies */
 void dy_check_define_slot(const struct DyProgramClass *owner, D descriptor, const D *supers,
                           intptr_t n);
 

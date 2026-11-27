@@ -169,6 +169,13 @@ longer, and the library's generic functions lose the methods it added."
                    (class.class-data class) (copy-seq class-data)
                    (class.instance-data-size class) size
                    (class.required-init-keywords class) nil)))
+  ;; ... and the subclasses it defined below them
+  (loop for (class nil nil nil subclasses) in *library-class-states*
+        do (unless (equal (population->list (class.subclasses class)) (reverse subclasses))
+             (let ((population (make-population*)))
+               (dolist (subclass subclasses)
+                 (add-to-population! population subclass))
+               (setf (class.subclasses class) population))))
   (clrhash *native-slot-values*)
   (clrhash *extended-float-slot-values*)
   (dolist (name *program-variables*)

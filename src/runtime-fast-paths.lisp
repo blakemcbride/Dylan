@@ -85,3 +85,6 @@
 
 ;;; ... and its classes, whose superclasses and slots are its own (class.lisp)
 (record-library-classes)
+
+;;; ... as the compile-time world starts with them (generic.lisp)
+(snapshot-library-classes)

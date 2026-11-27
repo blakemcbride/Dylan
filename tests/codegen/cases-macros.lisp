@@ -641,4 +641,54 @@ done
   "(define-class <a> (<object>) (s allocation: \"instance\"))"
   ""
   :compile-error "not \"instance\"")
+ ;; define-slot and define-class on library classes, by the program and
+ ;; by compile-time code, each unseen by the other (Bugs08 L4)
+ (library-classes-apart-at-compile-time
+  "(define-for-macros (define-slot <table> mt init-value: 'compile-time))
+(define-for-macros (define-slot <deque> mq init-value: 'compile-time))
+(define-for-macros (define-class <mtc> (<deque>)))
+(define-slot <table> ps init-function: (method () (error \"a program slot\")))
+(define-slot <deque> pt init-value: 'program)
+(define-class <pc> (<deque>))
+(define-macro m ()
+  `(quote ,(list (size (make <deque>)) (size (direct-subclasses <deque>))
+                 (mt (make <table>)) (mq (make <deque>)) (mq (make <mtc>))
+                 (size (slot-descriptors <deque>)) (instance? (make <mtc>) <deque>))))
+(print (handler-case (size (make <table>)) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(print (direct-subclasses <deque>))
+(print (pt (make <deque>)))
+(print (m))
+(print (pt (make <pc>)))
+(print (map slot-getter (slot-descriptors <deque>)))
+(print (size (all-superclasses <pc>)))"
+  "\"ERR: a program slot\"
+({the class <pc>})
+program
+(0 1 compile-time compile-time compile-time 1 #t)
+program
+#({the generic function pt})
+7
+")
+ ;; The compile-time world starts with the library's classes, not as the
+ ;; program has changed them, and leaves its instances alone (Bugs08 L4)
+ (compile-time-world-starts-with-library-classes
+  "(define-slot <collection> pc init-value: 'program)
+(define-class <ps> (<object>) (a init-value: 1))
+(define-slot <simple-error> pe init-value: 'program)
+(define e (make <simple-error> format-string: \"x\" format-arguments: '()))
+(define-for-macros (define-slot <collection> mc init-value: 'compile-time))
+(define-for-macros (define-slot <simple-error> me init-value: 'compile-time))
+(define-macro m ()
+  `(quote ,(list (mc (make <table>)) (mc '(1)) (size (slot-descriptors <table>))
+                 (me (make <simple-error> format-string: \"y\" format-arguments: '()))
+                 (size (slot-descriptors <simple-error>)))))
+(print (m))
+(print (list (pc (make <table>)) (pc '(1)) (size (slot-descriptors <table>))))
+(print (list (pe e) (size (slot-descriptors <simple-error>))))
+(print (pe (make <simple-error> format-string: \"z\" format-arguments: '())))"
+  "(compile-time compile-time 1 compile-time 3)
+(program program 1)
+(program 3)
+program
+")
 )

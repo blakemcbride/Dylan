@@ -843,7 +843,10 @@ Dylan."
 ;;;; the other world's are kept aside, and entering or leaving the
 ;;;; compile-time world swaps them, with the dispatch caches that go with
 ;;;; them.  (A method either adds may turn off a fast path for both; that
-;;;; only sends their calls through dispatch.)
+;;;; only sends their calls through dispatch.)  So with the library's
+;;;; classes: each has two sets of slots, of direct subclasses and of
+;;;; instances, so that a define-slot or define-class one world makes on a
+;;;; library class the other does not see (Bugs08 L4).
 
 (defstruct (generic-world (:constructor make-generic-world (data methods frozen)))
   data methods frozen (cache nil) (cache-epoch 0) (cache-singletons nil))
@@ -875,7 +878,49 @@ loaded: the compile-time world starts with them."
                                         (copy-list (generic-function-data.methods data))
                                         (generic-function-data.frozen data)))))))
 
+(defstruct (class-world (:constructor make-class-world
+                             (class slots class-data instance-data-size subclasses)))
+  class slots class-data instance-data-size subclasses
+  (instances (make-population*)) (required-init-keywords nil))
+
+(defvar *library-class-states* '()
+  "Each of the library's classes, with the slots, class data, instance size
+and direct subclasses the library gave it: (CLASS SLOTS CLASS-DATA SIZE
+SUBCLASSES), the subclasses oldest first.")
+
+(defvar *compile-time-classes* nil
+  "A CLASS-WORLD for each of the library's classes, holding the state of
+the world it does not now have, as *COMPILE-TIME-GENERICS* does.")
+
+(defun snapshot-library-classes ()
+  "Note the library's classes as it made them, once it is loaded: the
+compile-time world starts with them."
+  (setf *library-class-states*
+        (loop for class in (remove-duplicates (cons <object> (class-descendants <object>)))
+              collect (list class (copy-seq (class.slots class))
+                            (copy-seq (class.class-data class))
+                            (class.instance-data-size class)
+                            (reverse (population->list (class.subclasses class)))))))
+
+(defun new-class-worlds ()
+  (loop for (class slots class-data size subclasses) in *library-class-states*
+        collect (make-class-world class (copy-seq slots) (copy-seq class-data) size
+                                  (let ((population (make-population*)))
+                                    (dolist (subclass subclasses population)
+                                      (add-to-population! population subclass))))))
+
 (defun swap-generic-worlds ()
+  (dolist (world *compile-time-classes*)
+    (let ((class (class-world-class world)))
+      (rotatef (class.slots class) (class-world-slots world))
+      (rotatef (class.class-data class) (class-world-class-data world))
+      (rotatef (class.instance-data-size class) (class-world-instance-data-size world))
+      (rotatef (class.subclasses class) (class-world-subclasses world))
+      (rotatef (class.instances class) (class-world-instances world))
+      (rotatef (class.required-init-keywords class)
+               (class-world-required-init-keywords world))))
+  ;; What was worked out from the classes' slots is worked out again
+  (incf *class-structure-epoch*)
   (dolist (world *compile-time-generics*)
     (let ((data (generic-world-data world)))
       (rotatef (generic-function-data.methods data) (generic-world-methods world))
@@ -895,15 +940,17 @@ compile-time world's methods, which start as the library's own."
         (unless *compile-time-generics*
           (setf *compile-time-generics*
                 (loop for (data methods . frozen) in *library-generic-methods*
-                      collect (make-generic-world data (copy-list methods) frozen))))
+                      collect (make-generic-world data (copy-list methods) frozen))
+                *compile-time-classes* (new-class-worlds)))
         (swap-generic-worlds)
         (unwind-protect (let ((*in-compile-time-world* t))
                           (funcall thunk))
           (swap-generic-worlds)))))
 
 (defun forget-compile-time-world ()
-  "Forget what compile-time code added to the library's generic functions,
-and the modules it defined, for a new program."
+  "Forget what compile-time code added to the library's generic functions
+and classes, and the modules it defined, for a new program."
   (unless *in-compile-time-world*
     (setf *compile-time-generics* nil
+          *compile-time-classes* nil
           *compile-time-modules* nil)))

@@ -145,11 +145,16 @@ fills the heap with what each round makes.")
 
 (defclass limited-output (sb-gray:fundamental-character-output-stream)
   ((target :initarg :target :reader limited-output-target)
-   (left :initarg :left :accessor limited-output-left))
+   (left :initarg :left :accessor limited-output-left)
+   (open :initform t :accessor limited-output-open))
   (:documentation "A stream that writes to TARGET until LEFT characters
-are written, then throws to LIMITED-OUTPUT."))
+are written, then throws to LIMITED-OUTPUT; closed once the value is
+written, though a program's print-object may keep it."))
 
 (defmethod sb-gray:stream-write-char ((stream limited-output) char)
+  (unless (limited-output-open stream)
+    (dylan-call dylan/error
+                "write: the stream is closed: the transcript's, for one value it printed"))
   (when (<= (limited-output-left stream) 0)
     (throw 'limited-output nil))
   (decf (limited-output-left stream))
@@ -165,21 +170,22 @@ output, the transcript says why instead, and the run goes on, as it does
 in a compiled program, which has no transcript to print."
   (let* ((out (make-string-output-stream))
          (whole t)
+         (stream (make-instance 'limited-output :target out :left *transcript-limit*))
          (failure
-           (handler-case
-               (let ((*stack-guard*
-                       (max *stack-guard*
-                            (- (implementation-specific/stack-pointer) *transcript-stack*))))
-                 (catch 'limited-output
-                   (dylan-write value (make-instance 'limited-output
-                                                     :target out
-                                                     :left *transcript-limit*))
-                   (return-from write-transcript-value
-                     (write-string (get-output-stream-string out))))
-                 (setf whole nil)
-                 nil)
-             ((or error stack-exhausted) (condition)
-               (batch-error-text condition)))))
+           (unwind-protect
+                (handler-case
+                    (let ((*stack-guard*
+                            (max *stack-guard*
+                                 (- (implementation-specific/stack-pointer) *transcript-stack*))))
+                      (catch 'limited-output
+                        (dylan-write value stream)
+                        (return-from write-transcript-value
+                          (write-string (get-output-stream-string out))))
+                      (setf whole nil)
+                      nil)
+                  ((or error stack-exhausted) (condition)
+                    (batch-error-text condition)))
+             (setf (limited-output-open stream) nil))))
     (if failure
         (format t "{the value could not be printed: ~a}" failure)
         (progn

@@ -285,6 +285,18 @@ EOF
         "$dylan" < churn.dyl > churn.out 2> churn.err; status=$?
     check "bin/dylan: garbage under the limit, in a cgroup" sh -c "test $status = 0 && grep -q '^done' churn.out && test ! -s churn.err"
 fi
+# The stream the transcript gives a print-object is closed once its value
+# is printed: kept and written to later, it is a Dylan error
+cat > keptstream.dyl <<'EOF'
+(define saved #f)
+(define-class <p> (<object>))
+(define-method print-object ((o <p>) s e) (set! saved s) (write "x" stream: s))
+(make <p>)
+(print (handler-case (for ((i 0 (+ i 1))) ((= i 30000) 'wrote) (write "hello" stream: saved))
+         ((<error> condition: c) (format #f "ERR: ~a" c))))
+EOF
+"$dylan" < keptstream.dyl > keptstream.out 2>&1
+check "bin/dylan: a kept transcript stream is closed" grep -q 'ERR: write: the stream is closed' keptstream.out
 # What the program wrote comes before a warning, as in a compiled program
 cat > warn.dyl <<'EOF'
 (begin (format #t "before ") (signal "w") (format #t "after~%"))

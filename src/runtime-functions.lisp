@@ -414,10 +414,13 @@ a descriptor of a class INSTANCE is not an instance of is an error."
 (defparameter dylan/setter/slot-value/
   (dylan%generic-fn
    'setter/slot-value/
-   (make-param-list `((instance ,<object>) (slot-desc ,<slot-descriptor>)
+   (make-param-list `((instance ,<object>) (slot-desc ,<object>)
                       (new-value ,<object>))
                     nil nil nil)
    (lambda (instance slot-desc new-value)
+     ;; As slot-value says it, and a compiled program
+     (unless (slot? slot-desc)
+       (dylan-call dylan/error "not a slot descriptor: ~s" slot-desc))
      (unless (singleton-slot-values instance slot-desc)
        (setf slot-desc (instance-slot-descriptor instance slot-desc)))
      (unless (match-specializer? new-value (slot.type slot-desc))

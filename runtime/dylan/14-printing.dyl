@@ -97,6 +97,9 @@ module: dylan
 ;;; Write a string or a character
 (define-generic-function %put (stream x))
 (define-method %put ((s <%fd-stream>) x) (%write-fd (%fd s) x))
+;;; print-object given what is no stream (the library writes only
+;;; characters and strings)
+(define-method %put ((s <object>) x) (error "not a stream: ~s" s))
 (define-method %put ((s <string-stream>) (c <character>))
   (%stream-room s 1 (%wide-character? c))
   (%vector-element-setter (%buffer s) (%fill s) c)

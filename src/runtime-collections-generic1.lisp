@@ -90,28 +90,23 @@
  dylan/binary=
  (dylan%function->method
   two-sequences
+  ;; Walked in step, as the compiled library walks them: false at the
+  ;; first elements that are not = (chapter 9: =, not id?), or when one
+  ;; ends before the other.  Neither's size is taken first: a dotted list
+  ;; is the error its tail is only if the walk reaches it, and binary= is
+  ;; called on the same elements as in a compiled program.  (Of two
+  ;; sequences without end whose elements stay =, = does not return, as
+  ;; chapter 9 allows.)
   (lambda (seq-1 seq-2)
     (dylan%check-runtime-stack)
-    (let ((size-1 (collection-size seq-1))
-          (size-2 (collection-size seq-2)))
-      (bool
-       (cond ((not (and size-1 size-2)) nil)
-             ;; if either one is unbound, then false, since specific methods
-             ;; will handle infinite ranges and circular lists
-             ((not (= size-1 size-2)) nil)
-             (t
-              (do ((state-1 (initial-state seq-1)
-                            (next-state seq-1 state-1))
-                   (state-2 (initial-state seq-2)
-                            (next-state seq-2 state-2)))
-                  ;; Elements are compared with = (chapter 9), not id?.
-                  ((or (or (not state-1) (not state-2))
-                       (false? (dylan-call dylan/=
-                                           (current-element
-                                                       seq-1 state-1)
-                                           (current-element
-                                                       seq-2 state-2))))
-                   (if (or state-1 state-2) nil t))))))))))
+    (do ((state-1 (initial-state seq-1) (next-state seq-1 state-1))
+         (state-2 (initial-state seq-2) (next-state seq-2 state-2)))
+        ((or (not state-1) (not state-2))
+         (bool (and (not state-1) (not state-2))))
+      (when (false? (dylan-call dylan/=
+                                (current-element seq-1 state-1)
+                                (current-element seq-2 state-2)))
+        (return dylan%false))))))
 
 (add-method
  dylan/shallow-copy

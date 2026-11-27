@@ -66,6 +66,8 @@
                                        (escape? ,<object>))
                                      nil nil nil)
                     (lambda (object stream escape?)
+                      (unless (dylan-stream? stream)
+                        (dylan-call dylan/error "not a stream: ~s" stream))
                       (dylan-print object (dylan-stream-lisp stream)
                                    (true? escape?) stream))))
 

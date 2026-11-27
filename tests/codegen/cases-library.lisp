@@ -5122,4 +5122,52 @@ after
 \"ERR: shallow-copy: cannot copy: {stream}\"
 {the class <string-stream>}
 ")
+ ;; slot-value's setter, and print-object, say what is wrong with their
+ ;; arguments; a dotted list is = to another sequence until the walk reaches
+ ;; its tail (Bugs08 B15)
+ (argument-messages-and-dotted-equality
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-class <k> (<object>) (a init-value: 1))
+(define k (make <k>))
+(print (try (method () (slot-value k 5))))
+(print (try (method () (set! (slot-value k 5) 1))))
+(print (try (method () (slot-value 5 6))))
+(print (try (method () (set! (slot-value 5 6) 1))))
+(print (try (method () (slot-value 5 (aref (slot-descriptors <k>) 0)))))
+(print (try (method () (set! (slot-value 5 (aref (slot-descriptors <k>) 0)) 1))))
+(print (try (method () (print-object 1 2 3))))
+(print (try (method () (print-object 1 #t #f))))
+(print (try (method () (print-object \"x\" 'a #t))))
+(print (try (method () (= '(1 . 2) \"   \"))))
+(print (try (method () (= \"   \" '(1 . 2)))))
+(print (try (method () (= '(1 2 . 3) \"ab\"))))
+(print (try (method () (= '(1 2 . 3) '(1 2 . 3)))))
+(print (try (method () (= '(1 2 . 3) '(1 2 . 4)))))
+(print (try (method () (= '(1 2 . 3) (vector 1 2)))))
+(print (try (method () (= (vector 1 2) '(1 2 . 3)))))
+(print (try (method () (= '(1 2 . 3) '(1 2)))))
+(print (try (method () (= '(1 2) '(1 2 . 3)))))
+(print (try (method () (= '(1 . 2) \"a\"))))
+(print (try (method () (= '(1 . 2) (range from: 1 size: 1)))))"
+  "\"ERR: not a slot descriptor: 5\"
+\"ERR: not a slot descriptor: 5\"
+\"ERR: not a slot descriptor: 6\"
+\"ERR: not a slot descriptor: 6\"
+\"ERR: slot-value: the object does not have the slot: 5\"
+\"ERR: slot-value: the object does not have the slot: 5\"
+\"ERR: not a stream: 2\"
+\"ERR: not a stream: #t\"
+\"ERR: not a stream: a\"
+#f
+#f
+#f
+#t
+#f
+\"ERR: 3 is not an instance of {the class <list>}\"
+\"ERR: 3 is not an instance of {the class <list>}\"
+#f
+#f
+#f
+\"ERR: 2 is not an instance of {the class <list>}\"
+")
 )

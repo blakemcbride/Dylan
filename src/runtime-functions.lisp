@@ -92,6 +92,11 @@
           (name (dylan%find-keyword rest :debug-name
                                     (lambda () '|anonymous class|))))
       (declare (ignore class))
+      ;; As make of a <generic-function> says: a name that is no symbol
+      ;; could not be printed
+      (cond ((false? name) (setf name '|anonymous class|))
+            ((not (symbolp name))
+             (dylan-call dylan/error "make: debug-name: must be a symbol: ~s" name)))
       (dylan%make-a-class name
                           (if (class? superclasses)
                               (list superclasses)

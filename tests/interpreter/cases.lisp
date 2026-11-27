@@ -165,6 +165,20 @@
 \"ERR: no applicable method for extra\"
 \"ERR: and again\"
 ")
+ ;; make of a <class> takes a symbol as its debug-name:, as make of a
+ ;; <generic-function> does: anything else could not be printed (Bugs08
+ ;; L12)
+ (make-class-debug-name
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(print (try (method () (make <class> debug-name: \"point\"))))
+(print (try (method () (make <class> debug-name: 5))))
+(print (try (method () (format #f \"~a\" (make <class> debug-name: 'point)))))
+(print (try (method () (format #f \"~a\" (make <class> debug-name: #f)))))"
+  "\"ERR: make: debug-name: must be a symbol: \\\"point\\\"\"
+\"ERR: make: debug-name: must be a symbol: 5\"
+\"{the class point}\"
+\"{the class anonymous class}\"
+")
  ;; (setter direct-superclasses) is named so (Bugs08 L16)
  (setter-direct-superclasses-name
   "(print (setter direct-superclasses))

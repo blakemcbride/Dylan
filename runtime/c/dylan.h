@@ -409,6 +409,9 @@ static inline double dy_int_double(D x) { return (double)DY_INT_VALUE(x); }
  *                     while the stack refers to it
  * dy_alloc_root, dy_free_root      memory outside the heap that the
  *                     collector scans, cleared
+ * dy_alloc_exact_root  the same, holding only pointers to the start of
+ *                     objects, or NULL, which the collector may change
+ *                     when it moves them: freed by dy_free_root
  *
  * With the MPS an object must be complete when it is committed, so the
  * size of a variable-sized object is set here, not by the caller.
@@ -460,6 +463,7 @@ _Noreturn void dy_mps_cannot_allocate(size_t bytes);
 void dy_mps_large_request(size_t bytes);
 void dy_mps_stress(void);
 void *dy_alloc_root(size_t bytes);
+void *dy_alloc_exact_root(size_t bytes);
 void dy_free_root(void *p);
 
 /* BYTES in the thread's POOL, DY_POOL_EXACT (cleared) or DY_POOL_LEAF,
@@ -612,6 +616,9 @@ static inline void *dy_alloc_root(size_t bytes) {
 }
 
 static inline void dy_free_root(void *p) { GC_FREE(p); }
+
+/* Boehm's collector moves nothing */
+static inline void *dy_alloc_exact_root(size_t bytes) { return dy_alloc_root(bytes); }
 
 #endif
 

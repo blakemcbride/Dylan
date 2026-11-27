@@ -359,16 +359,22 @@ static void register_static_data(void) {
  * thread's state, the symbol tables.  Its root is just before it. */
 typedef struct { mps_root_t root; size_t bytes; } RootHeader;
 
-void *dy_alloc_root(size_t bytes) {
+static void *alloc_root(size_t bytes, mps_rank_t rank) {
     RootHeader *h = calloc(1, sizeof(RootHeader) + bytes);
     if (!h) dy_mps_out_of_memory();
     h->bytes = bytes;
     char *p = (char *)(h + 1);
-    check(mps_root_create_area(&h->root, arena, mps_rank_ambig(), 0, p, p + bytes,
-                               mps_scan_area, NULL),
+    check(mps_root_create_area(&h->root, arena, rank, 0, p, p + bytes, mps_scan_area, NULL),
           "register a root");
     return p;
 }
+
+void *dy_alloc_root(size_t bytes) { return alloc_root(bytes, mps_rank_ambig()); }
+
+/* An exact root's objects are not pinned: a large table of them, such as
+ * the symbols, would otherwise keep each in the nursery, which then
+ * collects at every refill (Bugs08 C22). */
+void *dy_alloc_exact_root(size_t bytes) { return alloc_root(bytes, mps_rank_exact()); }
 
 void dy_free_root(void *p) {
     if (!p) return;

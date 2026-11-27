@@ -162,8 +162,9 @@ static void table_grow(SymbolTable *t) {
     DySymbol **old = t->entries;
     size_t old_capacity = t->capacity;
     t->capacity = old_capacity ? old_capacity * 2 : 256;
-    /* A root: the table holds every symbol. */
-    t->entries = dy_alloc_root(t->capacity * sizeof(DySymbol *));
+    /* A root: the table holds every symbol.  Exact, so that the
+     * collector may move them, and updates the table when it does. */
+    t->entries = dy_alloc_exact_root(t->capacity * sizeof(DySymbol *));
     memset(t->entries, 0, t->capacity * sizeof(DySymbol *));
     t->count = 0;
     for (size_t i = 0; i < old_capacity; i++)

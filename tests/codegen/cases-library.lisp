@@ -501,6 +501,29 @@ found
 \\\"q\\\"1/2\"
 (#t #t)
 ")
+ ;; Many symbols, interned, in a table and given a slot, are found again
+ ;; after collections, which may now move them (Bugs08 C22)
+ (interned-symbols-after-collections
+  "(define-slot <symbol> tag init-value: #f)
+(define n 200000)
+(define syms (make <vector> size: n))
+(define t (make <table>))
+(dotimes (i n)
+  (bind ((s (as <symbol> (format #f \"k~a\" i))))
+    (set! (element syms i) s)
+    (set! (element t s) i)
+    (when (zero? (remainder i 1000)) (set! (tag s) i))))
+(dotimes (j 30) (make <vector> size: 100000))
+(bind ((ok 0) (tags 0))
+  (dotimes (i n)
+    (bind ((s (as <symbol> (format #f \"K~a\" i))))
+      (when (and (id? s (element syms i)) (= (element t s) i)) (set! ok (+ ok 1)))
+      (when (and (zero? (remainder i 1000)) (= (tag s) i)) (set! tags (+ tags 1)))))
+  (print (list ok tags)))
+(print (list (id? 'k5 (as <symbol> \"k5\")) (element t 'k77) (as <string> 'k123)))"
+  "(200000 200)
+(#t 77 \"k123\")
+")
  ;; A dotted list as an array's indices or dimensions, or made a range,
  ;; is the <type-error> of its tail (design note 16; Bugs08 C21)
  (dotted-list-as-indices-is-a-type-error

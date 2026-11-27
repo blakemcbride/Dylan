@@ -612,6 +612,12 @@ printf '(print (size (generic-function-methods size)))\n' > methods.dyl
 "$dylanc" --whole -o methods methods.dyl >/dev/null 2>&1 && ./methods > methods2.out
 "$dylanc" -Os -o methods methods.dyl >/dev/null 2>&1 && ./methods > methods3.out
 check "--whole and -Os keep the methods reflection finds" sh -c 'test -s methods1.out && cmp -s methods1.out methods2.out && cmp -s methods1.out methods3.out'
+# Uses of macros nested in arguments, however deep, are not a macro that
+# never stops; one whose expansion grows forever is, in both (Bugs08 C20)
+printf '(define-macro count-down (n) (if (= n 0) 0 `(+ 1 (count-down ,(- n 1)))))\n(print (count-down 5000))\n' > deepmacro.dyl
+check "macro uses nested 5000 deep" sh -c "'$dylanc' deepmacro.dyl && test \"\$(./deepmacro)\" = 5000"
+printf '(define-macro grow (x) `(+ 1 (grow ,x)))\n(print (grow 1))\n' > grow.dyl
+check "a macro whose expansion grows forever" sh -c "! '$dylanc' grow.dyl > grow.err 2>&1 && grep -q 'macros expanded 100000 times in one form -- one never stops?' grow.err && '$dylan' < grow.dyl 2>&1 | grep -q 'macros expanded 100000 times in one form -- one never stops?'"
 
 echo "$checks checks, $failures failures"
 [ "$failures" = 0 ]

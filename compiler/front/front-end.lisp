@@ -254,7 +254,8 @@ saying why the file could not be read."
                                   (*module* (unit-module unit)))
                               (setf (unit-forms unit)
                                     (loop for (form . location) in (unit-raw-forms unit)
-                                          append (let ((*location* location))
+                                          append (let ((*location* location)
+                                                       (*expansions* 0))
                                                    (collecting-errors (convert-top-level form)))))
                               unit)))
       ;; Those that waited for a module no macro made

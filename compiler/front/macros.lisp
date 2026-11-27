@@ -488,7 +488,8 @@ anything to evaluate (if not, the expansion is X quoted)."
   "The compile-time environment's module variables so far, or :NEW when
 it has yet to be set up.")
 
-(defvar *expansion-depth* 0)
+(defvar *expansions* 0
+  "Macro uses expanded so far in the top-level form being converted.")
 
 (defvar *macro-literal-keys* nil
   "An EQ table: each list, string and vector a macro made while the program
@@ -514,7 +515,10 @@ each, as the interpreter does, and does not merge equal ones."
 (defvar *expansion-trace* nil
   "A stream to write each macro use and its expansion to, or NIL.")
 
-(defparameter +max-expansion-depth+ 500)
+;;; As in L: a top-level form whose conversion expands more macro uses
+;;; than this has one that never stops.  Not a limit on how deep they
+;;; nest, which a macro that does stop may take as deep as it likes.
+(defparameter +max-expansions+ 100000)
 
 (defun condition-text (e)
   "The message of the condition E, on one line."
@@ -587,11 +591,11 @@ value.  An error in it is a compile error, its message beginning with WHAT."
 
 (defmacro with-expansion ((form) &body body)
   "BODY, converting the expansion of FORM, a use of a macro, counted in
-*EXPANSION-DEPTH*, so that a macro that never stops expanding is found."
-  `(let ((*expansion-depth* (1+ *expansion-depth*)))
-     (when (> *expansion-depth* +max-expansion-depth+)
-       (compile-error "~a: macros expanded ~d deep -- one never stops?"
-                      (car ,form) +max-expansion-depth+))
+*EXPANSIONS*, so that a macro that never stops expanding is found."
+  `(progn
+     (when (> (incf *expansions*) +max-expansions+)
+       (compile-error "macro ~a: macros expanded ~d times in one form -- one never stops?"
+                      (car ,form) +max-expansions+))
      ,@body))
 
 (defun expand-user-macro (form)

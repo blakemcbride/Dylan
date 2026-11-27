@@ -65,9 +65,22 @@
       (and index (make-location *source-file* index)))))
 
 (defmacro with-form ((form) &body body)
-  "Evaluate BODY with *LOCATION* at FORM, if FORM's location is known."
-  `(let ((*location* (or (form-location ,form) *location*)))
-     ,@body))
+  "Evaluate BODY with *LOCATION* at FORM, if FORM's location is known.
+Bound only when that is a new place: a macro's expansion, which has no
+location or the same one each time, may nest uses of macros as deep as
+it likes without filling SBCL's binding stack."
+  (let ((location (gensym "LOCATION")) (body-function (gensym "BODY")))
+    `(flet ((,body-function () ,@body))
+       (declare (dynamic-extent #',body-function))
+       (let ((,location (form-location ,form)))
+         (if (and ,location (not (same-location-p ,location *location*)))
+             (let ((*location* ,location)) (,body-function))
+             (,body-function))))))
+
+(defun same-location-p (a b)
+  (and (location-p a) (location-p b)
+       (eq (location-file a) (location-file b))
+       (eql (location-index a) (location-index b))))
 
 ;;; Printing Dylan objects in messages
 

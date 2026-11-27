@@ -132,6 +132,17 @@ two
   ""
   :compile-error "one never stops")
 
+ ;; Uses of macros nested in arguments are not a macro that never
+ ;; stops, however deep they go (Bugs08 C20).  One whose expansion grows
+ ;; forever is: tests/driver/run.sh, since it nests deeper than this
+ ;; runner's stack.
+ (macro-nested-uses-stop
+  "(define-macro count-down (n) (if (= n 0) 0 `(+ 1 (count-down ,(- n 1)))))
+   (define-macro inc (x) `(+ ,x 1))
+   (print (list (count-down 600) (inc (inc (inc 0)))))"
+  "(600 3)
+")
+
  (macro-and-variable
   "(define-macro m () 1)
    (define m 2)"

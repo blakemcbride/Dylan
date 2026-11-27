@@ -973,10 +973,21 @@ is set, a method takes any."
 
 (defun sdef-c (sd what) (format nil "dy_slot~d_~a" (sdef-id sd) what))
 
+(defun stored-later-p (sd)
+  "Are the options of SD, a define-class's slot, stored only once they are
+computed, after the class is made (IR-DEFINE-CLASS-START)?  Until then the
+slot is not the class's yet, as in L, which adds a class's slots one at a
+time: make does not take its init-keyword, and its getter and setter are
+not defined.  The flag SD's \"stored\" says when it is."
+  (let ((d (sdef-definer sd)))
+    (and (ir-define-class-p d) (ir-define-class-start d) t)))
+
 (defun declare-slot-storage (sd)
   (let ((spec (sdef-spec sd)))
     (when (sdef-node sd)
       (declare-object "static int ~a;" (sdef-c sd "ran")))
+    (when (stored-later-p sd)
+      (declare-object "static int ~a;" (sdef-c sd "stored")))
     (when (slot-spec-type spec)
       (declare-object "static D ~a = DY_UNBOUND;" (sdef-c sd "type")))
     (when (slot-spec-init-value spec)
@@ -1045,7 +1056,11 @@ then does, once they are computed (IR-DEFINE-CLASS-START)."
   ;; Begun, the definition is cancelled if it does not finish
   ;; (GEN-CLASS-CANCEL).
   (case part
-    (:start (emit "~a = 0;" (class-done-c node)))
+    (:start (emit "~a = 0;" (class-done-c node))
+     ;; None of its slots is the class's yet (STORED-LATER-P): not again,
+     ;; if a definition that exited runs once more
+     (dolist (sd (gethash node *sdef-of-node*))
+       (emit "~a = 0;" (sdef-c sd "stored"))))
     (:options (emit "~a = 1;" (class-done-c node)))))
 
 (defvar *class-done-flags* nil
@@ -1132,8 +1147,11 @@ cannot replace it: the library's functions rely on it (chapter 11)."
 
 (defun gen-slot-store (node index)
   "Code storing the options of the slot INDEX of the define-class NODE,
-computed after the class was made (IR-DEFINE-CLASS-START)."
-  (gen-slot-initialization (nth index (gethash node *sdef-of-node*))))
+computed after the class was made (IR-DEFINE-CLASS-START): from now on
+the slot is the class's (STORED-LATER-P)."
+  (let ((sd (nth index (gethash node *sdef-of-node*))))
+    (gen-slot-initialization sd)
+    (emit "~a = 1;" (sdef-c sd "stored"))))
 
 (defun gen-slot-options (node)
   (when (ir-define-slot-p node)
@@ -1362,6 +1380,13 @@ own."
 (defun owner-or-class-spec (sd)
   (if (sdef-class sd) (make-spec :class (sdef-class sd)) (owner-spec sd)))
 
+(defun emit-not-yet-stored-check (sd var)
+  "In an accessor of SD, whose variable is VAR: while the slot is not the
+class's yet (STORED-LATER-P), VAR has no value, as in L."
+  (when (stored-later-p sd)
+    (emit-object "    if (DY_UNLIKELY(!~a)) dy_unbound_variable(~a);"
+                 (sdef-c sd "stored") (c-utf8-literal (module-var-string var)))))
+
 (defun gen-accessors (sd)
   "The getter and setter methods of the slot definition SD."
   (let ((methods '())
@@ -1371,6 +1396,7 @@ own."
     (emit-object "static D ~a(D self, D a0, D a1, D a2, D a3, intptr_t argc) {" getter)
     (emit-object "    (void)a1; (void)a2; (void)a3;")
     (emit-object "    if (DY_UNLIKELY(argc != 1)) dy_wrong_argument_count(self, argc);")
+    (emit-not-yet-stored-check sd (sdef-getter sd))
     (if (native-slot-p sd)
         (progn
           (emit-native-slot-index sd)
@@ -1391,6 +1417,7 @@ own."
       (emit-object "static D ~a(D self, D a0, D a1, D a2, D a3, intptr_t argc) {" setter)
       (emit-object "    (void)a2; (void)a3;")
       (emit-object "    if (DY_UNLIKELY(argc != 2)) dy_wrong_argument_count(self, argc);")
+      (emit-not-yet-stored-check sd (sdef-setter sd))
       (unless (native-slot-p sd)
         (emit-storage-ref sd "a0"))
       (when (slot-spec-type (sdef-spec sd))
@@ -2710,7 +2737,8 @@ by code that the compiler has found does not let it escape."
     (dolist (sd slots)
       (let ((keyword (slot-spec-required-init-keyword (sdef-spec sd))))
         (when (and keyword (eq (sdef-allocation sd) :instance))
-          (emit-object "    if (dy_find_keyword(keys, ~a) == DY_UNSUPPLIED) dy_error(\"make: the required init-keyword is missing\", ~a);"
+          (emit-object "    if (~:[~*~;~a && ~]dy_find_keyword(keys, ~a) == DY_UNSUPPLIED) dy_error(\"make: the required init-keyword is missing\", ~a);"
+                       (stored-later-p sd) (sdef-c sd "stored")
                        (c-constant *cdata* keyword) (c-constant *cdata* keyword)))))
     (dolist (sd slots)
       (when (eq (sdef-allocation sd) :instance)
@@ -2721,6 +2749,13 @@ by code that the compiler has found does not let it escape."
           (if keyword
               (emit-object "    v = dy_find_keyword(keys, ~a);" (c-constant *cdata* keyword))
               (emit-object "    v = DY_UNSUPPLIED;"))
+          (when (stored-later-p sd)
+            ;; Not the class's slot yet: nor its keyword, as in L; and the
+            ;; instance has no value for it (STORED-LATER-P).
+            (when keyword
+              (emit-object "    if (!~a && v != DY_UNSUPPLIED) dy_unknown_keyword(self, ~a);"
+                           (sdef-c sd "stored") (c-constant *cdata* keyword)))
+            (emit-object "    if (!~a) v = DY_UNBOUND;" (sdef-c sd "stored")))
           (cond ((slot-spec-init-value spec)
                  (emit-object "    if (v == DY_UNSUPPLIED) v = ~a;" (sdef-c sd "init")))
                 ((slot-spec-init-function spec)

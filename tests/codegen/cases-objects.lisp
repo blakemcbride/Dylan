@@ -4115,6 +4115,37 @@ after
 2
 (1 2 3)
 ")
+ ;; The slots after it are not the class's yet: make does not take their
+ ;; init-keywords, nor need their required ones, and their getters and
+ ;; setters are not defined.  So no typed slot holds a value of another
+ ;; type (Bugs08 C5).
+ (slots-after-one-computed-not-yet-the-classes
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define early #f)
+(define-class <a> (<object>)
+  (y init-value: (begin (set! early (make <a>))
+                        (print (try (method () (make <a> d: 1))))
+                        (print (try (method () (set! (x early) \"str\"))))
+                        (print (try (method () (x early))))
+                        (print (try (method () (make <a> x: 3))))
+                        (print (try (method () (make <a> r: 3))))
+                        0))
+  (d type: <double-float> init-keyword: d:)
+  (x type: <integer> init-value: 5)
+  (r required-init-keyword: r:))
+(define a (make <a> r: 1 d: 2.0))
+(print (list (y a) (+ (d a) 1.0) (+ (x a) 1)))
+(print (try (method () (make <a> d: 1 r: 1))))
+(print (try (method () (make <a>))))"
+  "\"ERR: keyword argument not accepted: d:\"
+\"ERR: the variable (setter x)@dylan-user has no value\"
+\"ERR: the variable x@dylan-user has no value\"
+\"ERR: keyword argument not accepted: x:\"
+\"ERR: keyword argument not accepted: r:\"
+(0 3.0 6)
+\"ERR: 1 is not an instance of {the class <double-float>}\"
+\"ERR: make: the required init-keyword is missing: r:\"
+")
  ;; A slot option that signals, or exits, cancels the definition
  ;; (chapter 5): the class is not defined, nor below its superclasses,
  ;; and its slots' generic functions have no methods for it; run again,

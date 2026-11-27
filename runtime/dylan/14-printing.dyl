@@ -35,9 +35,32 @@ module: dylan
   (%fd init-keyword: fd:))
 
 (define-class <string-stream> (<stream>)
-  (%chars init-function: (method () (make <stretchy-vector>)))
+  ;; Its characters so far: the first %fill of %buffer, a vector of the
+  ;; library's own, which no program's method reads or makes (Bugs02 B10)
+  (%buffer init-function: (method () (%make-vector 32 #f)))
+  (%fill init-value: 0)
   ;; The condition whose message print writes to it (%condition-text)
   (%message-of init-value: #f))
+
+;;; A string stream for the library's own use is made as L makes one:
+;;; not by make, nor initialized by initialize, whose methods a program
+;;; may add, but copied from one made before any program's method is.
+(define %blank-string-stream (make <string-stream>))
+(define %new-string-stream
+  (method ()
+    (bind ((s (%shallow-copy %blank-string-stream)))
+      (set! (%buffer s) (%make-vector 32 #f))
+      s)))
+
+;;; Room in S's buffer for N more characters
+(define %stream-room
+  (method (s n)
+    (bind ((buffer (%buffer s))
+           (fill (%fill s)))
+      (when (binary< (%vector-size buffer) (binary+ fill n))
+        (bind ((new (%make-vector (%max (binary+ fill n) (binary* 2 (%vector-size buffer))) #f)))
+          (%replace-vector! new 0 buffer 0 fill)
+          (set! (%buffer s) new))))))
 
 (define *standard-output* (make <%fd-stream> fd: 1))
 (define *standard-error* (make <%fd-stream> fd: 2))
@@ -45,27 +68,35 @@ module: dylan
 ;;; Write a string or a character
 (define-generic-function %put (stream x))
 (define-method %put ((s <%fd-stream>) x) (%write-fd (%fd s) x))
-(define-method %put ((s <string-stream>) (c <character>)) (%stretchy-add! (%chars s) c))
+(define-method %put ((s <string-stream>) (c <character>))
+  (%stream-room s 1)
+  (%vector-element-setter (%buffer s) (%fill s) c)
+  (set! (%fill s) (binary+ (%fill s) 1)))
+;;; The library's strings are read as the library reads them, not by the
+;;; generic functions; a program's string, by them.
 (define-method %put ((s <string-stream>) (x <string>))
-  (for-each ((c x)) () (%stretchy-add! (%chars s) c)))
+  (if (%library-string? x)
+      (bind ((n (%vector-size x)))
+        (%stream-room s n)
+        (%replace-vector! (%buffer s) (%fill s) x 0 n)
+        (set! (%fill s) (binary+ (%fill s) n)))
+      (for-each ((c x)) () (%put s c))))
 
 (define stream-contents
   (method (s)
     (unless (id? (%object-class s) <string-stream>)
       (error "stream-contents: not a string stream: ~s" s))
-    ;; Its characters are in a stretchy vector of the library's own,
-    ;; read as the library reads it, not by the generic functions, and
-    ;; copied straight into the string (Bugs08 C13)
-    (bind ((chars (%chars s))
-           (count (%count chars))
+    ;; Its characters, copied straight into the string (Bugs08 C13)
+    (bind ((chars (%buffer s))
+           (count (%fill s))
            (narrow? (for ((i 0 (binary+ i 1)))
                          ((or (binary= i count)
-                              (%wide-character? (%vector-element (%data chars) i)))
+                              (%wide-character? (%vector-element chars i)))
                           (binary= i count)))))
       (%replace-vector! (if narrow?
                             (%make-byte-string count #\space)
                             (%make-unicode-string count #\space))
-                        0 (%data chars) 0 count))))
+                        0 chars 0 count))))
 
 (define %stream
   (method (stream)
@@ -140,13 +171,17 @@ module: dylan
         (else: (%put stream x)))
   x)
 
+;;; A string of the library's own is read as the library reads it, not
+;;; by the generic functions (Bugs08 C14); a program's, by them.
 (define-method print-object ((x <string>) stream escape?)
   (if escape?
-      (begin
+      (bind-methods ((put (c)
+                       (when (or (id? c #\") (id? c #\\)) (%put stream #\\))
+                       (%put stream c)))
         (%put stream #\")
-        (for-each ((c x)) ()
-          (when (or (id? c #\") (id? c #\\)) (%put stream #\\))
-          (%put stream c))
+        (if (%library-string? x)
+            (dotimes (i (%vector-size x)) (put (%vector-element x i)))
+            (for-each ((c x)) () (put c)))
         (%put stream #\"))
       (%put stream x))
   x)
@@ -167,7 +202,10 @@ module: dylan
 
 (define-method print-object ((x <simple-object-vector>) stream escape?)
   (%put stream "#(")
-  (%print-elements x stream escape?)
+  ;; Its elements as the library reads them (Bugs08 C14)
+  (dotimes (i (%vector-size x))
+    (unless (id? i 0) (%put stream #\space))
+    (print-object (%vector-element x i) stream escape?))
   (%put stream #\))
   x)
 
@@ -295,7 +333,7 @@ module: dylan
 (define-method print-object ((c <condition>) stream escape?)
   (if (%message-stream? stream c)
       (%put stream (%condition-message c))
-      (bind ((s (make <string-stream>)))
+      (bind ((s (%new-string-stream)))
         (set! (%message-of s) c)
         (print c stream: s verbose: #f)
         (%put stream (stream-contents s))))
@@ -305,7 +343,7 @@ module: dylan
 ;;; its class: what the debugger of last resort reports.
 (define %condition-text
   (method (c)
-    (bind ((s (make <string-stream>)))
+    (bind ((s (%new-string-stream)))
       (print-object c s #f)
       (stream-contents s))))
 
@@ -316,7 +354,7 @@ module: dylan
 ;;; CONTROL that is not a string is displayed.
 (define %message-text
   (method (control arguments)
-    (bind ((s (make <string-stream>)))
+    (bind ((s (%new-string-stream)))
       (bind-methods ((put (escape?)
                        (unless (id? arguments '())
                          (print-object (car arguments) s escape?)
@@ -388,7 +426,7 @@ module: dylan
 
 (define %printed-form
   (method (object)
-    (bind ((s (make <string-stream>)))
+    (bind ((s (%new-string-stream)))
       (print-object object s #t)
       (stream-contents s))))
 
@@ -459,7 +497,7 @@ module: dylan
   (method (stream control #rest arguments)
     (unless (%instance? control <string>)
       (error "format: not a string: ~s" control))
-    (bind ((s (if (not stream) (make <string-stream>) (%stream stream)))
+    (bind ((s (if (not stream) (%new-string-stream) (%stream stream)))
            (n (%library-size control)))
       (bind-methods ((next-argument ()
                        (if (id? arguments '())

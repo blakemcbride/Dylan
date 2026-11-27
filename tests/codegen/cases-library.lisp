@@ -501,6 +501,26 @@ found
 \\\"q\\\"1/2\"
 (#t #t)
 ")
+ ;; A program's methods on current-element, make and initialize do not
+ ;; change how the library writes to its own string streams and reads
+ ;; and prints its own strings and vectors (Bugs02 B10, Bugs08 C14)
+ (string-streams-ignore-programs-methods
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define inits 0)
+(define-method current-element ((s <byte-string>) (i <integer>)) #\\e)
+(define-method current-element ((s <simple-object-vector>) (i <integer>)) 'e)
+(define-method make ((c (singleton <stretchy-vector>)) #rest r) 'mine)
+(define-method initialize ((s <stream>) #rest r) (set! inits (+ inits 1)) (next-method))
+(define-method initialize ((v <vector>) #rest r) (set! inits (+ inits 1)) (next-method))
+(print (list (format #f \"abc\") (format #f \"~a\" 12) (try (method () (error \"boom ~a\" 1)))))
+(print (list (concatenate \"ab\" \"cd\") (as-uppercase \"ab\") (as-lowercase \"AB\") (vector 1 \"a\")))
+(print (list (as-uppercase (as <unicode-string> \"aλ\")) (format #f \"~s\" \"q\\\"\")))
+(print (list inits (make <stretchy-vector>)))"
+  "(\"abc\" \"12\" \"ERR: boom 1\")
+(\"abcd\" \"AB\" \"ab\" #(1 \"a\"))
+(\"AΛ\" \"\\\"q\\\\\\\"\\\"\")
+(0 mine)
+")
  ;; stream-contents copies the characters straight into one string, a
  ;; byte string unless one is wide: so large output fits (Bugs08 C13)
  (stream-contents-large-and-wide

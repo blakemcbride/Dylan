@@ -79,11 +79,41 @@ module: dylan
                                     (else: (compare (binary+ i 1)))))))))
       (compare 0))))
 
-(define-method as-lowercase ((s <string>)) (map as-lowercase s))
-(define-method as-uppercase ((s <string>)) (map as-uppercase s))
+;;; A string of the library's own is read and written as the library
+;;; reads and writes it, not by map, map-into and the iteration protocol,
+;;; whose methods a program may add (Bugs02 B10, Bugs08 C14); a program's
+;;; string, by them.  Each character is still converted by as-lowercase
+;;; or as-uppercase (chapter 12).
+(define %library-string?
+  (method (s)
+    (or (id? (%object-class s) <byte-string>) (id? (%object-class s) <unicode-string>))))
+
+;;; F of each character of the library's string FROM, into TO
+(define %convert-characters!
+  (method (f from to)
+    (dotimes (i (%vector-size from))
+      (%vector-element-setter to i (f (%vector-element from i))))
+    to))
+
+(define %blank-string-like
+  (method (s)
+    (if (id? (%object-class s) <byte-string>)
+        (%make-byte-string (%vector-size s) #\space)
+        (%make-unicode-string (%vector-size s) #\space))))
+
+(define-method as-lowercase ((s <string>))
+  (if (%library-string? s)
+      (%convert-characters! as-lowercase s (%blank-string-like s))
+      (map as-lowercase s)))
+(define-method as-uppercase ((s <string>))
+  (if (%library-string? s)
+      (%convert-characters! as-uppercase s (%blank-string-like s))
+      (map as-uppercase s)))
 
 (define-generic-function as-lowercase! (string))
-(define-method as-lowercase! ((s <string>)) (map-into s as-lowercase s))
+(define-method as-lowercase! ((s <string>))
+  (if (%library-string? s) (%convert-characters! as-lowercase s s) (map-into s as-lowercase s)))
 
 (define-generic-function as-uppercase! (string))
-(define-method as-uppercase! ((s <string>)) (map-into s as-uppercase s))
+(define-method as-uppercase! ((s <string>))
+  (if (%library-string? s) (%convert-characters! as-uppercase s s) (map-into s as-uppercase s)))

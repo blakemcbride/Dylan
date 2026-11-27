@@ -5170,4 +5170,62 @@ after
 #f
 \"ERR: 2 is not an instance of {the class <list>}\"
 ")
+ ;; A program's collection that lacks part of the protocol gives the same
+ ;; errors: the library makes a copy of a class as the compiled library does
+ ;; (Bugs08 B14)
+ (incomplete-protocol-messages
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-class <rs> (<sequence>) (items init-value: '(1 2)))
+(define-method initial-state ((s <rs>)) (if (empty? (items s)) #f (items s)))
+(define-method next-state ((s <rs>) st) (if (empty? (cdr st)) #f (cdr st)))
+(define-method current-element ((s <rs>) st) (car st))
+(define-class <cc> (<collection>) (items init-value: '(1 2)))
+(define-method initial-state ((s <cc>)) (if (empty? (items s)) #f (items s)))
+(define-method next-state ((s <cc>) st) (if (empty? (cdr st)) #f (cdr st)))
+(define-method current-element ((s <cc>) st) (car st))
+(define rs (make <rs>))
+(define cc (make <cc>))
+(print (try (method () (map - rs))))
+(print (try (method () (add rs 3))))
+(print (try (method () (map - cc))))
+(print (try (method () (element cc 0))))
+(print (try (method () (key-sequence cc))))
+(print (try (method () (class-for-copy rs))))
+(print (try (method () (map-as <list> - rs))))
+(print (try (method () (map-as <rs> - rs))))
+(print (try (method () (reverse rs))))
+(print (try (method () (element rs 1))))
+(print (try (method () (key-sequence rs))))
+(print (try (method () (copy-sequence rs))))
+(print (try (method () (concatenate rs '(3)))))
+(print (try (method () (as <rs> '(1 2)))))
+(print (try (method () (make <rs> size: 2))))
+(print (try (method () (as <cc> '(1 2)))))
+(print (try (method () (shallow-copy rs))))
+(print (try (method () (remove rs 1))))
+(print (try (method () (choose odd? rs))))
+(print (try (method () (map-as <cc> - rs))))
+(print (try (method () (map-as <vector> - cc))))"
+  "\"ERR: map-as: the class is not a mutable collection: {the class <rs>}\"
+\"ERR: keyword argument not accepted: size:\"
+\"ERR: map-as: the class is not a mutable collection: {the class <cc>}\"
+\"ERR: no applicable method for element\"
+\"ERR: no applicable method for key-sequence\"
+{the class <rs>}
+(-1 -2)
+\"ERR: map-as: the class is not a mutable collection: {the class <rs>}\"
+\"ERR: keyword argument not accepted: size:\"
+2
+{range 0 by 1 size 2}
+\"ERR: keyword argument not accepted: size:\"
+\"ERR: concatenate-as: the class is not a mutable sequence: {the class <rs>}\"
+\"ERR: as: (1 2) cannot be converted to {the class <rs>}\"
+\"ERR: keyword argument not accepted: size:\"
+\"ERR: as: (1 2) cannot be converted to {the class <cc>}\"
+\"ERR: keyword argument not accepted: size:\"
+\"ERR: keyword argument not accepted: size:\"
+\"ERR: keyword argument not accepted: size:\"
+\"ERR: map-as: the class is not a mutable collection: {the class <cc>}\"
+\"ERR: no applicable method for key-sequence\"
+")
 )

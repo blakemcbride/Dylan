@@ -65,9 +65,9 @@ as if that is one of its classes."
 (defparameter dylan/add
   (dylan%generic-fn
    'add one-sequence-and-an-object
+   ;; Made of the class-for-copy as the compiled library makes it
    (lambda (sequence new-element)
-     (list->sequence-like sequence
-                          (cons new-element (sequence->list sequence))))))
+     (copy-like sequence (cons new-element (sequence->list sequence))))))
 
 (defparameter dylan/add!
   (dylan%generic-fn 'add! one-sequence-and-an-object
@@ -404,8 +404,13 @@ unbounded range, which has no end to stop at."
    'concatenate at-least-one-sequence
    (lambda (seq-1 &rest rest)
      (check-bounded "concatenate" (cons seq-1 rest))
-     (list->sequence-like seq-1
-                          (mapcan #'sequence->list (cons seq-1 rest))))))
+     ;; concatenate-as of the class-for-copy, as in the compiled library
+     (let ((class (dylan-call dylan/class-for-copy seq-1)))
+       (unless (subclass? class <mutable-sequence>)
+         (dylan-call dylan/error
+                     "concatenate-as: the class is not a mutable sequence: ~s"
+                     class))
+       (sequence-of-class class (mapcan #'sequence->list (cons seq-1 rest)))))))
 
 ;;; Chapter 12: the elements of INSERT-SEQUENCE overwrite those of the
 ;;; sequence from START (default 0) on, in place; an error is signaled if
@@ -460,7 +465,7 @@ unbounded range, which has no end to stop at."
   (dylan%generic-fn
    'reverse one-sequence
    (lambda (seq-1)
-     (list->sequence-like seq-1 (reverse (sequence->list seq-1))))))
+     (copy-like seq-1 (reverse (sequence->list seq-1))))))
 
 ;;; Sequences that can reuse storage for reverse! and sort! should
 ;;; (chapter 12): a mutable sequence gets its elements back in the new

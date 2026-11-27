@@ -684,10 +684,10 @@ integer, whatever the sequence, as in a compiled program."
   (make-param-list `((collection ,<collection>) (key ,<object>))
                    nil nil '(:default))
   (lambda (multiple-values next-method coll key &rest rest)
-    (declare (ignore multiple-values))
+    (declare (ignore multiple-values coll key))
     (dylan%keyword-validate next-method rest '(:default))
-    (dylan-call dylan/error "element -- not specialized for this type"
-                coll key rest))))
+    ;; As a compiled program, whose element has no method here, says it
+    (dylan-call dylan/error "no applicable method for element"))))
 
 (add-method
  dylan/element
@@ -769,9 +769,10 @@ or REST's default:."
   (dylan%generic-fn
    'key-sequence one-collection
    (lambda (collection)
-     (dylan-call dylan/error
-                 "key-sequence -- not defined for this collection type"
-                 collection))))
+     (declare (ignore collection))
+     ;; As a compiled program, whose key-sequence has no method here,
+     ;; says it
+     (dylan-call dylan/error "no applicable method for key-sequence"))))
 
 (add-method
  dylan/key-sequence

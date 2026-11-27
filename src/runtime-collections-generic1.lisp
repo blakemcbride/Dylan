@@ -254,6 +254,12 @@ new instance of CLASS, by default FIRST's class-for-copy."
 collections, in a new instance of CLASS (by default LI's class-for-copy)."
      (let ((all-lists (cons li rest))
            (class (or class (dylan-call dylan/class-for-copy li))))
+       ;; Chapter 12: CLASS must be a subclass of <mutable-collection>,
+       ;; for map's class-for-copy as for map-as's, as the compiled
+       ;; library checks it
+       (unless (subclass? class <mutable-collection>)
+         (dylan-call dylan/error "map-as: the class is not a mutable collection: ~s"
+                     class))
        ;; Sequences into a sequence in their natural order; anything else
        ;; by key, into a collection made by make (chapter 12).
        (if (or (not (every #'sequence? all-lists))
@@ -293,10 +299,6 @@ collections, in a new instance of CLASS (by default LI's class-for-copy)."
                     nil t nil)
    (lambda (class proc collection &rest rest)
      (check-some-bounded "map-as" (cons collection rest))
-     ;; Chapter 12: CLASS must be a subclass of <mutable-collection>
-     (unless (subclass? class <mutable-collection>)
-       (dylan-call dylan/error "map-as: the class is not a mutable collection: ~s"
-                   class))
      (map-to-class class proc collection rest))))
 
 (defparameter dylan/map-into

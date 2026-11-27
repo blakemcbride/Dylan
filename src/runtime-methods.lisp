@@ -573,14 +573,21 @@ irrational functions; an exact real stays exact."
                                     (real-domain-function #'log (lambda (x) (<= x 0))
                                                           "log: the argument must be positive: ~s"))))
 (defparameter dylan/expt
-  ;; Exact for an exact base and integer power, as in Common Lisp.
+  ;; Exact for an exact base, real or complex, and integer power, as in
+  ;; Common Lisp (chapter 14).
   (dylan%generic-fn 'expt two-numbers
                     (host-numbers-2 'expt
                     (lambda (base power)
-                      (cond ((and (rationalp base) (integerp power))
-                             ;; |BASE| is at least 2^(B-1)
-                             (let ((b (max (integer-length (numerator base))
-                                           (integer-length (denominator base)))))
+                      (cond ((and (integerp power)
+                                  (or (rationalp base)
+                                      (and (complexp base) (rationalp (realpart base)))))
+                             ;; The result's parts take up to (B-1) bits
+                             ;; for each of the power's
+                             (let ((b (loop for part in (if (complexp base)
+                                                            (list (realpart base) (imagpart base))
+                                                            (list base))
+                                            maximize (max (integer-length (numerator part))
+                                                          (integer-length (denominator part))))))
                                (when (> b 1)
                                  (check-integer-room (* (abs power) (1- b)))))
                              (expt base power))
@@ -1184,8 +1191,12 @@ class has too: TO."
                           object
                           (make-extended-float (coerce x 'double-float))))
                      (t (coerce x format))))))
-         (->inexact (class object) (declare (ignore class))
-           (if (extended-float? object) object (exact->inexact object))))
+         (->inexact (class object)
+           ;; Chapter 11: the result is an instance of the class
+           (cond ((extended-float? object) object)
+                 ((complexp object)
+                  (dylan-call dylan/error "as -- not a real number" class object))
+                 (t (exact->inexact object)))))
   ;; integer <-> character
   (add-method dylan/as
               (dylan%function->method

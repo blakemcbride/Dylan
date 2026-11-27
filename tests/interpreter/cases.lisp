@@ -137,6 +137,20 @@
 \"out of memory\"
 (0 1 -1 1267650600228229401496703205376)
 ")
+ ;; expt of an exact complex and an integer is exact, as in Common Lisp
+ ;; (chapter 14), and as <float> of a complex is no float (Bugs08 L10)
+ (exact-complex-expt
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define z (make-rectangular 1 2))
+(print (list (* z z) (expt z 2) (expt z 0) (expt z -1) (/ 1 z) (expt (make-rectangular 0 1) 4)))
+(print (list (try (method () (as <float> z))) (try (method () (as <single-float> z)))))
+(print (list (expt (make-rectangular 1/2 3) 3) (expt (make-rectangular 1.0 2) 2)))
+(print (try (method () (expt (make-rectangular 2 3) 100000000000))))"
+  "(#c(-3 4) #c(-3 4) 1 #c(1/5 -2/5) #c(1/5 -2/5) 1)
+(\"ERR: as -- not a real number {the class <float>} #c(1 2)\" \"ERR: as -- not a real number {the class <single-float>} #c(1 2)\")
+(#c(-107/8 -99/4) #c(-3.0 4.000000000000002))
+\"ERR: out of memory\"
+")
  ;; The library's classes keep their superclasses and the slots the
  ;; library gave them, on which its own errors depend; a program's class,
  ;; and a slot a program added, may still change (Bugs05 L6).  (The

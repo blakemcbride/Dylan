@@ -116,8 +116,8 @@ module: dylan
 ;;; as a table: the collection's keys, each with its element (chapter 11).
 (define-method as ((class (singleton <table>)) (c <collection>))
   (cond ((%instance? c <table>) c)
-        ((and (%instance? c <range>) (not (%library-size c)))
-         (error "as: the range is unbounded"))
+        ;; An unbounded range or a circular list has no end
+        ((%endless c) (%check-range-bounded "as" c))
         (else:
          (bind ((t (make <table>)))
            (for-each ((key (key-sequence c)))

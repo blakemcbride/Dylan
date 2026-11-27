@@ -5073,4 +5073,22 @@ y
 {<deque> 1 #f #f 4}
 {<deque> #f #f 1}
 ")
+ ;; as <table> and as <range> of a circular list are the error "the list is
+ ;; circular", as for the other classes (Bugs08 B1)
+ (as-table-or-range-of-a-circular-list
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define c (bind ((x (list 1 2))) (set! (cdr (cdr x)) x) x))
+(print (try (method () (as <table> c))))
+(print (try (method () (as <range> c))))
+(print (try (method () (as <table> (range from: 0)))))
+(print (try (method () (as <range> (list 1 2 3)))))
+(print (try (method () (as <table> (list 'a 'b)))))
+(print 'after)"
+  "\"ERR: as: the list is circular\"
+\"ERR: as: the list is circular\"
+\"ERR: as: the range is unbounded\"
+{range 1 by 1 size 3}
+{table 0 => a 1 => b}
+after
+")
 )

@@ -180,7 +180,7 @@ module: dylan
 (define-method as ((class (singleton <range>)) (c <collection>))
   (if (%instance? c <range>)
       c
-      (bind ((l (%list-of c)))
+      (bind ((l (begin (%check-range-bounded "as" c) (%list-of c))))
         (cond ((id? l '()) (%empty-range))
               ((id? (cdr l) '()) (range from: (car l) size: 1))
               ((not (%list-every? (method (x) (%instance? x <number>)) l))

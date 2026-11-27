@@ -63,7 +63,7 @@
     (declare (ignore class))
     (if (true? (dylan-call dylan/instance? collection <range>))
         collection
-        (let ((l (sequence->list collection)))
+        (let ((l (progn (check-as-bounded collection) (sequence->list collection))))
           (cond ((null l) (empty-range))
                 ((null (cdr l)) (dylan-call dylan/range :from (car l) :size 1))
                 ((notevery (lambda (x) (true? (dylan-call dylan/instance? x <number>))) l)

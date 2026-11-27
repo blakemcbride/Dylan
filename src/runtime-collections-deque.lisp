@@ -148,7 +148,7 @@
     ;; Chapter 11: an object already a deque is returned unchanged.
     (if (subclass? (get-type object) <deque>)
         object
-        (let ((new-deque (dylan-call dylan/make <deque>)))
+        (let ((new-deque (library-make <deque>)))
           (do ((state (initial-state object)
                       (next-state object state)))
               ((not state) new-deque)
@@ -296,7 +296,7 @@
     (check-bounded "concatenate" rest)
     ;; An instance of the class-for-copy (chapter 12)
     (if (eq (dylan-call dylan/class-for-copy deque-1) <deque>)
-        (let ((result-deque (dylan-call dylan/make <deque>)))
+        (let ((result-deque (library-make <deque>)))
           (dolist (collection (cons deque-1 rest) result-deque)
             (iterate! (lambda (element)
                         (dylan%push-last result-deque element))
@@ -310,7 +310,7 @@
   (lambda (deque-1)
     ;; An instance of the class-for-copy (chapter 12)
     (if (eq (dylan-call dylan/class-for-copy deque-1) <deque>)
-        (let ((result (dylan-call dylan/make <deque>)))
+        (let ((result (library-make <deque>)))
           (do ((state (initial-state deque-1)
                       (next-state deque-1 state)))
               ((not state) result)

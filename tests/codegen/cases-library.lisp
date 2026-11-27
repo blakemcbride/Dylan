@@ -5344,4 +5344,121 @@ after
 #(1 2 1 2)
 {<stretchy-vector> (e 1) (e 2)}
 ")
+ ;; A program's member?, key-sequence and intersection methods on lists,
+ ;; ranges and tables: the library aligns keys and intersects by its own
+ ;; (Bugs08 B6)
+ (library-ignores-member-and-key-methods
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method member? (v (l <list>) #key test) #f)
+(define-method member? (v (r <range>) #key test) #f)
+(define-method key-sequence ((t <table>)) '())
+(define-method intersection ((a <list>) (b <range>) #key test) '())
+(define t (make <table>))
+(set! (element t 0) 'a)
+(set! (element t 1) 'b)
+(define t2 (make <table>))
+(set! (element t2 0) 1)
+(p 1 (method () (intersection (vector 1 2) '(2 3))))
+(p 2 (method () (map list t t)))
+(p 3 (method () (map list t (vector 1 2))))
+(p 4 (method () (intersection (range from: 0.0 up-to: 5.0) (range from: 3.0 up-to: 9.0))))
+(p 5 (method () (map list t2 (range from: 0))))
+(p 6 (method () (as <table> t)))
+(p 7 (method () (= t (as <table> (list 'a 'b)))))
+(p 8 (method () (list (member? 2 '(2)) (member? 1 (range from: 0)) (key-sequence t)
+                      (intersection '(1) (range from: 0)))))"
+  "1: #(2)
+2: {table 0 => (a a) 1 => (b b)}
+3: {table 0 => (a 1) 1 => (b 2)}
+4: {range 3.0 by 1 size 2}
+5: {table 0 => (1 0)}
+6: {table 0 => a 1 => b}
+7: #t
+8: (#f #f () ())
+")
+ ;; A program's copy-sequence on ranges, map-as on arrays, as on byte
+ ;; strings and current-element on ranges: the library's intersection,
+ ;; shallow-copy, as and key reading use its own (Bugs08 B6)
+ (library-ignores-copy-and-as-methods
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method copy-sequence ((r <range>) #key start end) 'mine)
+(define-method map-as ((c <class>) (f <function>) (a <array>) #rest m) 'mine)
+(define-method as ((c (singleton <byte-string>)) (s <byte-string>)) \"mine\")
+(define-method current-element ((v <range>) (i <integer>)) 'e)
+(define t (make <table>))
+(set! (element t 0) 'a)
+(p 1 (method () (intersection (range from: 1 by: 0 size: 3) (range from: 0 up-to: 5))))
+(p 2 (method () (shallow-copy (make <array> dimensions: '(2 2) fill: 0))))
+(p 3 (method () (as <byte-string> 'abc)))
+(p 4 (method () (as <table> (vector 1 2))))
+(p 5 (method () (map list (vector 1 2) t)))
+(p 6 (method () (= (vector 'a) t)))
+(p 7 (method () (list (copy-sequence (range from: 0 up-to: 2)) (as <byte-string> \"x\"))))"
+  "1: {range 1 by 0 size 3}
+2: {<array> 0 0 0 0}
+3: \"abc\"
+4: {table 0 => 1 1 => 2}
+5: #((1 a))
+6: #t
+7: (mine \"mine\")
+")
+ ;; A program's range method: the library makes its key sequences and
+ ;; ranges by its own (Bugs08 B6)
+ (library-ignores-range-method
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method range (#key from up-to through by size) '())
+(define t (make <table>))
+(set! (element t 0) 'a)
+(set! (element t 1) 'b)
+(p 1 (method () (key-sequence (vector 1 2))))
+(p 2 (method () (map list t (vector 1 2))))
+(p 3 (method () (= (vector 'a 'b) t)))
+(p 4 (method () (as <table> \"xy\")))
+(p 5 (method () (range from: 1)))"
+  "1: {range 0 by 1 size 2}
+2: {table 0 => (a 1) 1 => (b 2)}
+3: #t
+4: {table 0 => #\\x 1 => #\\y}
+5: ()
+")
+ ;; A program's make methods on the library's collection classes: as, map,
+ ;; copy-sequence, reverse and shallow-copy make the library's own; the
+ ;; program's own make calls get its method (Bugs08 B6)
+ (library-ignores-make-methods
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method make ((c (singleton <deque>)) #rest r) 'made)
+(define-method make ((c (singleton <table>)) #rest r) 'made)
+(define-method make ((c (singleton <simple-object-vector>)) #rest r) 'made)
+(define-method make ((c (singleton <stretchy-vector>)) #rest r) 'made)
+(define-method make ((c (singleton <byte-string>)) #rest r) 'made)
+(define-method make ((c (singleton <array>)) #rest r) 'made)
+(p 1 (method () (as <deque> '(1 2))))
+(p 2 (method () (as <table> '(1 2))))
+(p 3 (method () (as <simple-object-vector> '(1 2))))
+(p 4 (method () (as <stretchy-vector> '(1 2))))
+(p 5 (method () (as <byte-string> '(#\\a))))
+(p 6 (method () (map identity (vector 1 2))))
+(p 7 (method () (copy-sequence (as <deque> '(1 2)))))
+(p 8 (method () (vector 1 2)))
+(p 9 (method () (concatenate \"a\" \"b\")))
+(p 10 (method () (reverse (as <stretchy-vector> '(1 2)))))
+(p 11 (method () (map-as <table> identity (vector 5 6))))
+(p 12 (method () (shallow-copy (as <table> '(1 2)))))
+(p 13 (method () (map list (vector 1 2) (as <deque> '(3 4)))))
+(p 14 (method () (list (make <deque>) (make <table>) (make <array> dimensions: '(2)))))"
+  "1: {<deque> 1 2}
+2: {table 0 => 1 1 => 2}
+3: #(1 2)
+4: {<stretchy-vector> 1 2}
+5: \"a\"
+6: #(1 2)
+7: {<deque> 1 2}
+8: #(1 2)
+9: \"ab\"
+10: {<stretchy-vector> 2 1}
+11: {table 0 => 5 1 => 6}
+12: {table 0 => 1 1 => 2}
+13: #((1 3) (2 4))
+14: (made made made)
+")
 )

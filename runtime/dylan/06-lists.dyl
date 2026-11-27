@@ -186,13 +186,16 @@ module: dylan
     (walk l)))
 
 ;;; For lists, member? answers the tail whose car matched.
-(define-method member? (value (l <list>) #key (test id?))
-  (bind-methods ((walk (l)
-                   (cond ((id? l '()) #f)
-                         ((not (%pair? l)) (%improper-list-tail l))
-                         ((test value (car l)) l)
-                         (else: (walk (cdr l))))))
-    (walk l)))
+(define-method member? (value (l <list>) #key (test id?)) (%list-member? value l test))
+
+(define %list-member?
+  (method (value l test)
+    (bind-methods ((walk (l)
+                     (cond ((id? l '()) #f)
+                           ((not (%pair? l)) (%improper-list-tail l))
+                           ((test value (car l)) l)
+                           (else: (walk (cdr l))))))
+      (walk l))))
 
 ;;; Chapter 12: add's result shares no structure with the list.
 (define-method add ((l <list>) new-element)

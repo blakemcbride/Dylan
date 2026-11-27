@@ -56,7 +56,7 @@
   (make-param-list `((array ,<array>)) nil nil nil)
   (lambda (array)
     (let* ((dimensions (dylan-call dylan/dimensions array))
-           (new-array (dylan-call dylan/make <array> :dimensions dimensions))
+           (new-array (library-make <array> :dimensions dimensions))
            (key-sequence (dylan-call dylan/key-sequence array)))
       (do ((state (initial-state key-sequence)
                   (next-state key-sequence state)))
@@ -78,7 +78,7 @@
     (if (true? (library-instance? collection <array>))
         collection
         (let* ((size (collection-size collection))
-               (new-array (dylan-call dylan/make <array> :dimensions (list size)))
+               (new-array (library-make <array> :dimensions (list size)))
                (vector-value (dylan-call dylan/get-array-value new-array)))
           (do ((state (initial-state collection)
                       (next-state collection state))
@@ -401,4 +401,4 @@ in a compiled program."
  (dylan%function->method
   (make-param-list `((array ,<%general-array>)) nil nil nil)
   (lambda (array)
-    (dylan-call dylan/map-as <array> dylan/identity array))))
+    (library-map-as <array> dylan/identity array))))

@@ -1316,7 +1316,7 @@ class has too: TO."
                  (lambda (class name)
                    (declare (ignore class))
                    (check-symbol-representation name)
-                   (dylan-call dylan/as <byte-string>
+                   (library-as <byte-string>
                                (new-dylan-string (dylan-symbol->string name)))))))
   (add-method dylan/as
               (dylan%function->method

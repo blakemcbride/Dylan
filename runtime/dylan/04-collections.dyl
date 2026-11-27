@@ -110,7 +110,20 @@ module: dylan
 
 (define-method key-sequence ((c <sequence>))
   (bind ((n (%library-size c)))
-    (if n (range up-to: n) (range))))
+    (if n (%range 0 n #f 1 #f) (%range 0 #f #f 1 #f))))
+
+;;; key-sequence as the library answers it of its own collections, not by
+;;; a program's key-sequence method (Bugs08 B6); of any other collection,
+;;; key-sequence itself.
+(define %library-key-sequence
+  (method (c)
+    (bind ((class (%object-class c)))
+      (cond ((id? class <table>) (%table-keys c))
+            ((or (id? class <pair>) (id? class <empty-list>) (id? class <range>)
+                 (id? class <deque>) (%library-vector? c))
+             (bind ((n (%library-size c)))
+               (if n (%range 0 n #f 1 #f) (%range 0 #f #f 1 #f))))
+            (else: (key-sequence c))))))
 
 ;;; The index a sequence's key denotes, or #f.  The default element below
 ;;; finds a key with = (chapter 12), so a float = to an integer denotes
@@ -234,16 +247,22 @@ module: dylan
         (if (%instance? elements class)
             elements
             (error "as: ~s cannot be converted to ~s" elements class))
-        (bind ((result (make (if (and (id? class <string>)
-                                      (not (%list-every? (method (e) (not (%wide-character? e)))
-                                                         elements)))
-                                 <unicode-string>
-                                 class)
-                             size: (%list-length elements))))
-          (for ((state (initial-state result) (next-state result state))
-                (l elements (cdr l)))
-               ((or (not state) (id? l '())) result)
-            (set! (current-element result state) (car l)))))))
+        (bind ((result (%make-sized (if (and (id? class <string>)
+                                             (not (%list-every? (method (e) (not (%wide-character? e)))
+                                                                elements)))
+                                        <unicode-string>
+                                        class)
+                                    (%list-length elements))))
+          ;; One of the library's own as it fills one, not by a program's
+          ;; methods on the iteration protocol (Bugs08 B6)
+          (if (or (%library-vector? result) (id? (%object-class result) <deque>))
+              (for ((l elements (cdr l)) (i 0 (binary+ i 1)))
+                   ((id? l '()) result)
+                (%library-element-setter result i (car l)))
+              (for ((state (initial-state result) (next-state result state))
+                    (l elements (cdr l)))
+                   ((or (not state) (id? l '())) result)
+                (set! (current-element result state) (car l))))))))
 
 ;;; Mapping (chapter 12, "Collection Alignment").  Sequences are walked
 ;;; together; any other collections are aligned by the intersection of
@@ -278,7 +297,7 @@ module: dylan
     ;; The keys as the library reads them, sorted by the library's own
     ;; sort, not by as and sort, whose methods a program may add (Bugs02
     ;; B10)
-    (bind ((keys (%list-of (%common-keys collections))))
+    (bind ((keys (%sequence-list (%common-keys collections))))
       (if (%instance? (car collections) <sequence>)
           (bind ((v (%make-vector (%list-length keys) #f)))
             (for ((l keys (cdr l)) (i 0 (binary+ i 1)))
@@ -297,7 +316,7 @@ module: dylan
 ;;; not end.
 (define %common-keys
   (method (collections)
-    (bind ((pairs (%list-map (method (c) (cons c (key-sequence c))) collections))
+    (bind ((pairs (%list-map (method (c) (cons c (%library-key-sequence c))) collections))
            (bounded (%list-choose (method (p) (%library-size (cdr p))) pairs))
            (unbounded (%list-choose (method (p) (not (%library-size (cdr p)))) pairs))
            (ordered (%list-append bounded unbounded)))
@@ -311,8 +330,8 @@ module: dylan
                            (bind ((c (car (car more))))
                              (loop (if (id? (%object-class c) <table>)
                                        (%list-choose (method (k) (%table-find c k))
-                                                     (%elements keys))
-                                       (intersection keys (cdr (car more)) test: =))
+                                                     (%sequence-list keys))
+                                       (%library-intersection keys (cdr (car more)) =))
                                    (cdr more))))))
         (loop (cdr (car ordered)) (cdr ordered))))))
 
@@ -350,8 +369,8 @@ module: dylan
     (if (not (%subclass? class <sequence>))
         (bind ((result (if (and (%subclass? class <array>) (%instance? (car collections) <array>))
                            ;; An array is made with its dimensions
-                           (make <array> dimensions: (dimensions (car collections)))
-                           (make class))))
+                           (%make-array (dimensions (car collections)) #f)
+                           (%make-empty class))))
           (for-each ((key (%aligned-keys collections)))
                     ()
             (%library-element-setter
@@ -442,9 +461,13 @@ module: dylan
 (define-generic-function member? (value collection #key test))
 
 (define-method member? (value (c <collection>) #key (test id?))
-  (for ((state (initial-state c) (next-state c state)))
-       ((or (not state) (test value (current-element c state)))
-        (if state #t #f))))
+  (%collection-member? value c test))
+
+(define %collection-member?
+  (method (value c test)
+    (for ((state (initial-state c) (next-state c state)))
+         ((or (not state) (test value (current-element c state)))
+          (if state #t #f)))))
 
 (define-generic-function find-key (collection procedure #key skip failure))
 
@@ -508,11 +531,11 @@ module: dylan
        ;; A default no element of Y can be.  (%no-default is element's
        ;; own mark for no default, which signals an error.)
        (bind ((absent (list #f)))
-         (not (%collection-any?
+         (not (%list-any?
                (method (key)
                  (bind ((other (%library-element y key absent)))
                    (or (id? other absent) (not (= (%library-element x key %no-default) other)))))
-               (key-sequence x))))))
+               (%sequence-list (%library-key-sequence x)))))))
 
 (define-method binary= ((x <sequence>) (y <sequence>))
   (bind-exit (return)

@@ -37,6 +37,17 @@ module: dylan
   (method (s elements)
     (%from-list (class-for-copy s) elements)))
 
+;;; The elements of S, a sequence, as a list, as the library reads them:
+;;; a vector, deque or bounded range of its own by %library-element, not
+;;; by a program's methods on the iteration protocol (Bugs08 B6); any
+;;; other as %list-of reads it.  Keys are read so.
+(define %sequence-list
+  (method (s)
+    (bind ((c (%object-class s)))
+      (if (or (%library-vector? s) (id? c <deque>) (and (id? c <range>) (%library-size s)))
+          (%direct-elements s)
+          (%list-of s)))))
+
 ;;; Adding
 
 (define-generic-function add (sequence new-element))
@@ -135,8 +146,27 @@ module: dylan
 ;;; member?, not a walk of S2: a range answers it by arithmetic, and an
 ;;; unbounded one has no end to walk.
 (define-method intersection ((s1 <sequence>) (s2 <sequence>) #key (test id?))
-  (%check-range-bounded "intersection" s1)
-  (%copy-like s1 (%list-choose (method (e) (member? e s2 test: test)) (%elements s1))))
+  (%sequence-intersection s1 s2 test))
+
+;;; S1's elements as the library reads them, by the library's own member?
+;;; of S2, not a program's methods (Bugs08 B6)
+(define %sequence-intersection
+  (method (s1 s2 test)
+    (%check-range-bounded "intersection" s1)
+    (%copy-like s1 (%list-choose (method (e) (%library-member? e s2 test)) (%sequence-list s1)))))
+
+;;; intersection as the library answers it of its own sequences, whose
+;;; keys it aligns by it, not by a program's intersection method (Bugs08
+;;; B6); of any others, intersection itself.
+(define %library-intersection
+  (method (a b test)
+    (bind-methods ((own? (s) (bind ((c (%object-class s)))
+                               (or (id? c <pair>) (id? c <empty-list>) (id? c <range>)
+                                   (id? c <deque>) (%library-vector? s)))))
+      (cond ((and (id? (%object-class a) <range>) (id? (%object-class b) <range>))
+             (%range-intersection a b test))
+            ((and (own? a) (own? b)) (%sequence-intersection a b test))
+            (else: (intersection a b test: test))))))
 
 (define-generic-function union (sequence1 sequence2 #key test))
 (define-method union ((s1 <sequence>) (s2 <sequence>) #key (test id?))

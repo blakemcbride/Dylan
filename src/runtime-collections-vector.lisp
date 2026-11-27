@@ -94,7 +94,7 @@
     (if (true? (library-instance? collection <stretchy-vector>))
         collection
         (let* ((size (collection-size collection))
-               (new-s-vector (dylan-call dylan/make <stretchy-vector>
+               (new-s-vector (library-make <stretchy-vector>
                                          :size size))
                (vector-value (dylan-call dylan/get-array-value new-s-vector)))
           (do ((state (initial-state collection)
@@ -216,7 +216,7 @@
   ;; class-for-copy, add! of a copy (chapter 12).
   (lambda (s-vector new-element)
     (if (eq (dylan-call dylan/class-for-copy s-vector) <stretchy-vector>)
-        (let ((new-vector (dylan-call dylan/make <stretchy-vector>))
+        (let ((new-vector (library-make <stretchy-vector>))
               (size (car (dylan-call dylan/get-array-dimensions s-vector))))
           (dylan-call dylan/set-array-value! new-vector
                       (concatenate 'simple-vector
@@ -319,7 +319,7 @@
     (if (eq (dylan-call dylan/class-for-copy s-vector) <stretchy-vector>)
         (let* ((vector-1 (dylan-call dylan/get-array-value s-vector))
                (result (make-array (length vector-1)))
-               (result-s-vector (dylan-call dylan/make <stretchy-vector>)))
+               (result-s-vector (library-make <stretchy-vector>)))
           (do ((from (- (length vector-1) 1) (- from 1))
                (to 0 (+ to 1)))
               ((< from 0) result)

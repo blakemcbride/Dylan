@@ -63,7 +63,7 @@ module: dylan
     (bind ((n (binary- end start))
            (copy (if (%instance? v <simple-object-vector>)
                      (%make-vector n #f)
-                     (make (%object-class v) size: n))))
+                     (%make-sized (%object-class v) n))))
       (%replace-vector! copy 0 v start n))))
 
 (define-method copy-sequence ((v <simple-object-vector>) #key (start 0) end)
@@ -85,4 +85,4 @@ module: dylan
 ;;; A vector is an array, so an explicit-key collection too: its keys are
 ;;; its indices.
 (define-method current-key ((v <vector>) (i <integer>)) i)
-(define-method key-sequence ((v <vector>)) (range up-to: (%library-size v)))
+(define-method key-sequence ((v <vector>)) (%range 0 (%library-size v) #f 1 #f))

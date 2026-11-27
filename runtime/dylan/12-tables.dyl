@@ -116,17 +116,24 @@ module: dylan
         (keys '() (cons (current-key t state) keys)))
        ((not state) keys)))
 
+;;; The keys of T, a table of the library's own, as its iteration gives
+;;; them, read directly (Bugs08 B6)
+(define %table-keys
+  (method (t)
+    (for ((state (%table-from t 0) (%table-next t state))
+          (keys '() (cons (car (car (cdr state))) keys)))
+         ((not state) keys))))
+
 ;;; as a table: the collection's keys, each with its element (chapter 11).
 (define-method as ((class (singleton <table>)) (c <collection>))
   (cond ((%instance? c <table>) c)
         ;; An unbounded range or a circular list has no end
         ((%endless c) (%check-range-bounded "as" c))
         (else:
-         (bind ((t (make <table>)))
-           (for-each ((key (key-sequence c)))
-                     ()
-             (%library-element-setter t key (%library-element c key %no-default)))
-           t))))
+         (bind ((t (%make <table>)))
+           (for ((l (%sequence-list (%library-key-sequence c)) (cdr l)))
+                ((id? l '()) t)
+             (%library-element-setter t (car l) (%library-element c (car l) %no-default)))))))
 
 ;;; map-into a table: the keys of the sources, which the table gains if it
 ;;; lacks them (chapter 12).  Sources that all have no end give it keys
@@ -134,16 +141,16 @@ module: dylan
 (define-method map-into ((t <table>) (f <function>) (c <collection>) #rest more)
   (bind ((collections (cons c more)))
     (%check-some-bounded "map-into" collections)
-    (for-each ((key (%common-keys collections)))
-              ()
-      (%library-element-setter
-       t key
-       (apply f (%list-map (method (c) (%library-element c key %no-default)) collections))))
-    t))
+    (for ((l (%sequence-list (%common-keys collections)) (cdr l)))
+         ((id? l '()) t)
+      (bind ((key (car l)))
+        (%library-element-setter
+         t key
+         (apply f (%list-map (method (c) (%library-element c key %no-default)) collections)))))))
 
 ;;; Chapter 11: the copy is made by make of the class-for-copy.
 (define-method shallow-copy ((t <table>))
-  (bind ((copy (make (class-for-copy t))))
+  (bind ((copy (%make-empty (class-for-copy t))))
     (for ((state (initial-state t) (next-state t state)))
          ((not state) copy)
       (%library-element-setter copy (current-key t state) (current-element t state)))))

@@ -65,7 +65,7 @@
         collection
         (let ((l (progn (check-as-bounded collection) (sequence->list collection))))
           (cond ((null l) (empty-range))
-                ((null (cdr l)) (dylan-call dylan/range :from (car l) :size 1))
+                ((null (cdr l)) (library-range :from (car l) :size 1))
                 ((notevery (lambda (x) (true? (library-instance? x <number>))) l)
                  (dylan-call dylan/error "as: the elements of ~s are not numbers"
                              collection))
@@ -76,7 +76,7 @@
                          unless (true? (dylan-call dylan/= (dylan-call dylan/- x prev) step))
                            do (dylan-call dylan/error "as: the elements of ~s are not in steps"
                                           collection))
-                   (dylan-call dylan/range :from (first l) :by step
+                   (library-range :from (first l) :by step
                                            :size (length l))))))))))
 
 ;;;
@@ -90,7 +90,7 @@
 ;;;
 
 (defun empty-range ()
-  (dylan-call dylan/range :from 0 :size 0))
+  (library-range :from 0 :size 0))
 
 (defparameter dylan/get-range-start nil)
 (defparameter dylan/get-range-step nil)
@@ -230,8 +230,8 @@ K0, K0 + D, K0 + 2D, ...: on RANGE's grid if RANGE is a range of floats."
       (let ((from (range-ref range k0))
             (by (* d (range-step range))))
         (if n
-            (dylan-call dylan/range :from from :by by :size n)
-            (dylan-call dylan/range :from from :by by)))))
+            (library-range :from from :by by :size n)
+            (library-range :from from :by by)))))
 
 (defun grid-index (range k)
   "The index of RANGE whose element is its grid's element K, or NIL."
@@ -391,7 +391,7 @@ K0, K0 + D, K0 + 2D, ...: on RANGE's grid if RANGE is a range of floats."
         (cond ((collection-size the-range)
                (apply next-method nil nil the-range new-element keys))
               ((and (or (eq test dylan/id?) (eq test dylan/=))
-                    (true? (dylan-call dylan/member? new-element the-range :test test)))
+                    (true? (library-member? new-element the-range :test test)))
                the-range)
               (t (dylan-call dylan/error "add: the range is unbounded"))))))))
 
@@ -455,7 +455,7 @@ K0, K0 + D, K0 + 2D, ...: on RANGE's grid if RANGE is a range of floats."
 there are: the library's own, which reverse! uses, not a program's reverse
 (Bugs02 B10)."
   (if (zerop (collection-size range))
-      (dylan-call dylan/range :from (range-start range) :by (range-step range) :size 0)
+      (library-range :from (range-start range) :by (range-step range) :size 0)
       (let ((n (collection-size range)))
         (sub-range range (- n 1) -1 n))))
 
@@ -709,16 +709,16 @@ the grids scaled to integers by their common denominator."
                 ((and first last)
                  (cond ((> first last) (empty-range))
                        ((plusp step-1)
-                        (dylan-call dylan/range :from first :through last
+                        (library-range :from first :through last
                                     :by period))
-                       (t (dylan-call dylan/range :from last :through first
+                       (t (library-range :from last :through first
                                       :by (- period)))))
-                (first (dylan-call dylan/range :from first :by period))
-                (t (dylan-call dylan/range :from last :by (- period)))))))))
+                (first (library-range :from first :by period))
+                (t (library-range :from last :by (- period)))))))))
 
 (defun float-intersection (range-1 range-2 test)
   (let ((ks (loop for i below (collection-size range-1)
-                  when (true? (dylan-call dylan/member? (range-ref range-1 i) range-2
+                  when (true? (library-member? (range-ref range-1 i) range-2
                                           :test test))
                     collect i)))
     (cond ((null ks) (empty-range))
@@ -792,12 +792,12 @@ another class (1.0 for 1)."
              (if (true? (dylan-call dylan/member?
                                     (dylan-call dylan/get-range-start range-1)
                                     range-2 :test (or test dylan/id?)))
-                 (dylan-call dylan/copy-sequence range-1)
+                 (library-copy-sequence range-1)
                  (empty-range)))
             ((zero-step? range-2)
              (let ((value (dylan-call dylan/get-range-start range-2)))
-               (if (and (true? (dylan-call dylan/member? value range-2))
-                        (true? (dylan-call dylan/member? value range-1
+               (if (and (true? (library-member? value range-2))
+                        (true? (library-member? value range-1
                                            :test (or test dylan/id?))))
                    (dylan-call dylan/range
                                :from (range-match range-1 value (or test dylan/id?))

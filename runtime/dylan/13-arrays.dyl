@@ -12,6 +12,12 @@ module: dylan
   (%data type: <simple-object-vector> init-keyword: data:))
 
 (define-method make ((class (singleton <array>)) #key dimensions (fill #f))
+  (%make-array dimensions fill))
+
+;;; As make makes an array; the library makes its own so, not by a
+;;; program's make method (Bugs08 B6)
+(define %make-array
+ (method (dimensions fill)
   (unless dimensions (error "make: <array> requires dimensions:"))
   (unless (%instance? dimensions <sequence>)
     (error "make: the dimensions of an <array> are not non-negative integers: ~s"
@@ -26,7 +32,7 @@ module: dylan
     (if (and (%pair? dims) (id? (cdr dims) '()))
         (%make-vector (car dims) fill)
         (%make <%general-array> dimensions: dims
-               data: (%make-vector (%list-reduce binary* 1 dims) fill)))))
+               data: (%make-vector (%list-reduce binary* 1 dims) fill))))))
 
 ;;; A collection as an array: a vector of its elements, an array of one
 ;;; dimension.
@@ -77,7 +83,7 @@ module: dylan
 (define-method size ((a <%general-array>)) (%vector-size (%data a)))
 
 ;;; A copy has its own elements
-(define-method shallow-copy ((a <%general-array>)) (map-as <array> identity a))
+(define-method shallow-copy ((a <%general-array>)) (%map-as <array> identity (list a)))
 
 (define-method element ((a <%general-array>) (indices <sequence>) #key (default %no-default))
   (bind ((l (%list-of indices)))

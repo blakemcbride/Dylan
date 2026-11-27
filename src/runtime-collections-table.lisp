@@ -58,7 +58,7 @@
   ;; compiled library's shallow-copy and as both implementations' as see
   ;; them, not what a program's element method finds at each key.
   (lambda (table)
-    (let ((new-table (dylan-call dylan/make (dylan-call dylan/class-for-copy table))))
+    (let ((new-table (library-make (dylan-call dylan/class-for-copy table))))
       (do ((state (initial-state table) (next-state table state)))
           ((not state) new-table)
         (library-element-setter new-table (current-key table state)
@@ -74,16 +74,9 @@
     (check-as-bounded collection)
     (if (true? (library-instance? collection <table>))
         collection
-        (let ((table (dylan-call dylan/make <table>))
-              (key-sequence (dylan-call dylan/key-sequence collection)))
-          (do ((state (initial-state key-sequence)
-                      (next-state key-sequence state)))
-              ((not state) table)
-            (let ((cur-element (current-element
-                                           key-sequence state)))
-              (library-element-setter table cur-element
-                          (library-element collection
-                                      cur-element)))))))))
+        (let ((table (library-make <table>)))
+          (dolist (key (library-elements (library-key-sequence collection)) table)
+            (library-element-setter table key (library-element collection key))))))))
 
 ;;;
 ;;; TABLE SPECIALIZED MAKE
@@ -268,15 +261,14 @@ many keys share a hash code; growing would not help them."
   (lambda (table proc coll-1 &rest rest)
     ;; Sources that all have no end give it keys without end, as map's would
     (check-some-bounded "map-into" (cons coll-1 rest))
-    (loop with key-sequence = (dylan-call dylan/key-sequence coll-1)
+    (loop with key-sequence = (library-key-sequence coll-1)
           with rest-coll = rest
           do (if rest-coll
                  (progn
                    (setf key-sequence
-                         (dylan-call dylan/intersection key-sequence
-                                     (dylan-call dylan/key-sequence
-                                                 (car rest-coll))
-                                     :test dylan/=))
+                         (library-intersection key-sequence
+                                               (library-key-sequence (car rest-coll))
+                                               :test dylan/=))
                    (pop rest-coll))
                  (let ((all-collections (cons coll-1 rest)))
                    (return

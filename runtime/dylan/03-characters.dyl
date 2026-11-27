@@ -38,6 +38,12 @@ module: dylan
 (define-method as ((class (singleton <string>)) (s <symbol>)) (%symbol-name s))
 (define-method as ((class (singleton <string>)) (k <keyword>)) (%symbol-name k))
 (define-method as ((class (singleton <byte-string>)) (s <symbol>))
-  (as <byte-string> (%symbol-name s)))
+  (%as-byte-string (%symbol-name s)))
 (define-method as ((class (singleton <byte-string>)) (k <keyword>))
-  (as <byte-string> (%symbol-name k)))
+  (%as-byte-string (%symbol-name k)))
+
+;;; The name S, a new string, as a <byte-string>, by the library's own as,
+;;; not by a program's as method (Bugs08 B6)
+(define %as-byte-string
+  (method (s)
+    (if (%instance? s <byte-string>) s (%map-as <byte-string> identity (list s)))))

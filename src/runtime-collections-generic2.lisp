@@ -124,12 +124,19 @@ made with its size and filled through the iteration protocol, as the
 compiled library's %from-list does."
   (if (subclass? class <list>)
       (library-as class elements)
-      (let ((result (dylan-call dylan/make (string-class-for class elements)
-                                :size (length elements))))
-        (loop for state = (initial-state result) then (next-state result state)
-              for rest on elements
-              while state
-              do (set-current-element result state (car rest)))
+      (let ((result (library-make (string-class-for class elements)
+                                  :size (length elements))))
+        (if (library-instance-p result)
+            ;; One of the library's own is filled as the library fills
+            ;; it, not by a program's methods on the iteration protocol
+            ;; (Bugs08 B6)
+            (loop for element in elements
+                  for i from 0
+                  do (library-element-setter result i element))
+            (loop for state = (initial-state result) then (next-state result state)
+                  for rest on elements
+                  while state
+                  do (set-current-element result state (car rest))))
         result)))
 
 (defparameter dylan/remove
@@ -255,17 +262,12 @@ methods call, not the generic function (Bugs02 B10)."
     (dylan%keyword-validate next-method rest '(:test))
     (check-range-bounded "intersection" seq-1)
     (let ((test? (dylan%find-keyword rest :test (lambda () dylan/id?))))
-      (loop with state = (initial-state seq-1)
-            with kept = '()
-            do (if state
-                   (let ((a (current-element seq-1 state)))
-                     (setf state (next-state seq-1 state))
-                     ;; MEMBER?, so that a range answers by arithmetic,
-                     ;; even an unbounded one.
-                     (when (true? (dylan-call dylan/member? a seq-2
-                                              :test test?))
-                       (push a kept)))
-                   (return (copy-like seq-1 (nreverse kept)))))))))
+      ;; The library's own member?, so that a range answers by
+      ;; arithmetic, even an unbounded one, and not a program's method
+      ;; (Bugs08 B6); SEQ-1's elements as the library reads them.
+      (copy-like seq-1
+                 (remove-if-not (lambda (a) (true? (library-member? a seq-2 :test test?)))
+                                (library-elements seq-1)))))))
 
 (defparameter dylan/union
   (dylan%generic-fn

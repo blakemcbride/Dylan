@@ -32,7 +32,13 @@ module: dylan
 ;;; range is a generic function (chapter 12).
 (define-generic-function range (#key from up-to through by size))
 
+;;; The library makes its ranges by %range, not by range or make, whose
+;;; methods a program may add (Bugs08 B6).
 (define-method range (#key (from 0) up-to through (by 1) size)
+  (%range from up-to through by size))
+
+(define %range
+ (method (from up-to through by size)
   ;; Each bound and the step a real number, and size, if given, a count.
   (bind-methods ((check (name value optional?)
                    (unless (or (and optional? (not value)) (%instance? value <real>))
@@ -63,7 +69,7 @@ module: dylan
         (set! (%from r) from)
         (set! (%by r) by)
         (set! (%size r) count)
-        r))))
+        r)))))
 
 ;;; Whether A, B and C are all integers
 (define %integers?
@@ -110,11 +116,10 @@ module: dylan
           (set! (%size s) n)
           s)
         ;; An empty range starts where it is cut from R, if that fits.
-        (make <range>
-              from: (if (and (id? n 0) (%integers? (%from r) k0 (%by r)))
-                        (or (%range-steps 5 (%from r) k0 (%by r)) (%from r))
-                        (%range-element r k0))
-              by: (binary* d (%by r)) size: n))))
+        (%range (if (and (id? n 0) (%integers? (%from r) k0 (%by r)))
+                    (or (%range-steps 5 (%from r) k0 (%by r)) (%from r))
+                    (%range-element r k0))
+                #f #f (binary* d (%by r)) n))))
 
 ;;; The index of R whose element is the grid's element K, if any
 (define %grid-index
@@ -150,7 +155,7 @@ module: dylan
 ;;; error, as add would give (chapter 12), not a search with no end.
 (define %add-new-unbounded
   (method (r new-element test)
-    (if (and (or (id? test id?) (id? test =)) (member? new-element r test: test))
+    (if (and (or (id? test id?) (id? test =)) (%library-member? new-element r test))
         r
         (error "add: the range is unbounded"))))
 
@@ -182,7 +187,7 @@ module: dylan
       c
       (bind ((l (begin (%check-range-bounded "as" c) (%list-of c))))
         (cond ((id? l '()) (%empty-range))
-              ((id? (cdr l) '()) (range from: (car l) size: 1))
+              ((id? (cdr l) '()) (%range (car l) #f #f 1 1))
               ((not (%list-every? (method (x) (%instance? x <number>)) l))
                (error "as: the elements of ~s are not numbers" c))
               (else:
@@ -190,7 +195,7 @@ module: dylan
                  (for ((prev (car (cdr l)) (car rest))
                        (rest (cdr (cdr l)) (cdr rest)))
                       ((id? rest '())
-                       (make <range> from: (car l) by: step size: (%list-length l)))
+                       (%range (car l) #f #f step (%list-length l)))
                    (unless (= (binary- (car rest) prev) step)
                      (error "as: the elements of ~s are not in steps" c)))))))))
 (define-method empty? ((r <range>)) (and (%size r) (zero? (%size r))))
@@ -238,7 +243,23 @@ module: dylan
 ;;; the same as VALUE -- id? to it, or = -- K found exactly, by rationals.
 ;;; Any other test is tried on each element, which only a bounded range
 ;;; has an end to.
-(define-method member? (value (r <range>) #key (test id?))
+(define-method member? (value (r <range>) #key (test id?)) (%range-member? value r test))
+
+;;; member? as the library answers it of its own collections, not by a
+;;; program's member? method (Bugs08 B6); of any other collection,
+;;; member? itself.
+(define %library-member?
+  (method (value c test)
+    (bind ((class (%object-class c)))
+      (cond ((or (id? class <pair>) (id? class <empty-list>)) (%list-member? value c test))
+            ((id? class <range>) (%range-member? value c test))
+            ((or (%library-vector? c) (id? class <deque>) (id? class <table>)
+                 (id? class <%general-array>))
+             (%collection-member? value c test))
+            (else: (member? value c test: test))))))
+
+(define %range-member?
+ (method (value r test)
   (cond ((not (or (id? test id?) (id? test =)))
          (if (%size r)
              ;; #t, whatever true value the test answers
@@ -267,7 +288,7 @@ module: dylan
            (and (%instance? k <integer>)
                 (%range-index? r k)
                 (test value (%range-element r k))
-                #t)))))
+                #t))))))
 
 ;;; Whether VALUE is an element of the range of floats R: one of the grid
 ;;; elements by the index (VALUE - origin) / by rounds to, an element
@@ -340,7 +361,7 @@ module: dylan
 (define %range-reverse
   (method (r)
     (if (zero? (%size r))
-        (make <range> from: (%from r) by: (%by r) size: 0)
+        (%range (%from r) #f #f (%by r) 0)
         (%sub-range r (binary- (%size r) 1) -1 (%size r)))))
 
 (define-method reverse! ((r <range>))
@@ -388,21 +409,29 @@ module: dylan
 ;;; intersected as sequences: the elements of the first that are in the
 ;;; second, which must be at indexes in steps.
 (define-method intersection ((x <range>) (y <range>) #key (test id?))
-  (cond ((not (or (id? test id?) (id? test =))) (next-method))
+  (if (or (id? test id?) (id? test =)) (%range-intersection x y test) (next-method)))
+
+;;; The library's intersection of ranges, which a test other than id? or
+;;; = leaves to the intersection of sequences
+(define %range-intersection
+ (method (x y test)
+  (cond ((not (or (id? test id?) (id? test =))) (%sequence-intersection x y test))
         ((zero? (%by x))
-         (if (member? (%from x) y test: test) (copy-sequence x) (%empty-range)))
+         (if (%library-member? (%from x) y test)
+             (%sub-range x 0 1 (%size x))
+             (%empty-range)))
         ((zero? (%by y))
          (bind ((v (%from y)))
-           (if (and (member? v y) (member? v x test: test))
-               (range from: (%range-match x v test) size: 1)
+           (if (and (%library-member? v y id?) (%library-member? v x test))
+               (%range (%range-match x v test) #f #f 1 1)
                (%empty-range))))
         ((%list-every? (method (n) (%instance? n <rational>)) (list (%from x) (%by x) (%from y) (%by y)))
          (%grid-intersection x y))
         ((%size x) (%float-intersection x y test))
         ((%size y) (%float-intersection (%range-window x y) y test))
-        (else: (error "intersection: unbounded ranges of floats: ~s ~s" x y))))
+        (else: (error "intersection: unbounded ranges of floats: ~s ~s" x y)))))
 
-(define %empty-range (method () (range from: 0 size: 0)))
+(define %empty-range (method () (%range 0 #f #f 1 0)))
 
 ;;; The element of the range X, of a step not zero, that TEST, id? or =,
 ;;; finds the same as V, a member of X: V itself if the test is id? or all
@@ -440,7 +469,7 @@ module: dylan
 (define %float-intersection
   (method (x y test)
     (bind ((ks (for ((i (binary- (%size x) 1) (binary- i 1))
-                     (ks '() (if (member? (%range-element x i) y test: test) (cons i ks) ks)))
+                     (ks '() (if (%library-member? (%range-element x i) y test) (cons i ks) ks)))
                     ((negative? i) ks))))
       (cond ((id? ks '()) (%empty-range))
             ((id? (cdr ks) '()) (%sub-range x (car ks) 1 1))
@@ -500,11 +529,9 @@ module: dylan
                                         (or (%lcm-or-false m1 m2) m1)
                                         (lcm m1 m2))))
                        (if (positive? (%by x))
-                           (range from: (unscale first) through: (unscale last)
-                                  by: (unscale period))
-                           (range from: (unscale last) through: (unscale first)
-                                  by: (unscale (unary- period)))))))
+                           (%range (unscale first) #f (unscale last) (unscale period) #f)
+                           (%range (unscale last) #f (unscale first) (unscale (unary- period)) #f)))))
                 ((id? first #t) (%integer-overflow))
-                (first (range from: (unscale first) by: (unscale (lcm m1 m2))))
+                (first (%range (unscale first) #f #f (unscale (lcm m1 m2)) #f))
                 ((id? last #t) (%integer-overflow))
-                (else: (range from: (unscale last) by: (unscale (unary- (lcm m1 m2)))))))))))
+                (else: (%range (unscale last) #f #f (unscale (unary- (lcm m1 m2))) #f))))))))

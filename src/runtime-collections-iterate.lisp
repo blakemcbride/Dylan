@@ -184,6 +184,13 @@
 (defvar *library-next-state* nil)
 (defvar *library-current-element* nil)
 (defvar *library-current-key* nil)
+(defvar *library-member?* nil)
+(defvar *library-key-sequence* nil)
+(defvar *library-intersection* nil)
+(defvar *library-copy-sequence* nil)
+(defvar *library-range* nil)
+(defvar *library-map-as* nil)
+(defvar *library-make* nil)
 
 (declaim (inline library-instance-p))
 (defun library-instance-p (object)
@@ -224,6 +231,52 @@
   (dylan-call (if (library-instance-p collection) *library-current-key* dylan/current-key)
               collection state))
 
+(defun library-elements (collection)
+  "The elements of COLLECTION, which has an end, as a list, by the iteration
+protocol as the library answers it for its own classes (Bugs08 B6)."
+  (loop for state = (library-initial-state collection)
+          then (library-next-state collection state)
+        while (true? state)
+        collect (library-current-element collection state)))
+
+;;; The library's own member?, key-sequence, intersection and
+;;; copy-sequence for its own collections, its own range, and its own
+;;; map-as and make for its own classes, which it calls, not a program's
+;;; methods (Bugs08 B6)
+(defun library-member? (value collection &rest keys)
+  (apply #'dylan-call
+         (if (library-instance-p collection) *library-member?* dylan/member?)
+         value collection keys))
+
+(defun library-key-sequence (collection)
+  (dylan-call (if (library-instance-p collection) *library-key-sequence* dylan/key-sequence)
+              collection))
+
+(defun library-intersection (sequence-1 sequence-2 &rest keys)
+  (apply #'dylan-call
+         (if (and (library-instance-p sequence-1) (library-instance-p sequence-2))
+             *library-intersection*
+             dylan/intersection)
+         sequence-1 sequence-2 keys))
+
+(defun library-copy-sequence (sequence &rest keys)
+  (apply #'dylan-call
+         (if (library-instance-p sequence) *library-copy-sequence* dylan/copy-sequence)
+         sequence keys))
+
+(defun library-range (&rest keys)
+  (apply #'dylan-call (or *library-range* dylan/range) keys))
+
+(defun library-class-p (class)
+  (and *library-classes* (gethash class *library-classes*)))
+
+(defun library-map-as (class procedure &rest collections)
+  (apply #'dylan-call (if (library-class-p class) *library-map-as* dylan/map-as)
+         class procedure collections))
+
+(defun library-make (class &rest keys)
+  (apply #'dylan-call (if (library-class-p class) *library-make* dylan/make) class keys))
+
 (defun snapshot-generic-function (generic-function)
   "A generic function with GENERIC-FUNCTION's parameters and methods."
   (let* ((data (generic-function-data generic-function))
@@ -251,6 +304,13 @@ size, element, (setter element) and as."
           *library-next-state* (snapshot-generic-function dylan/next-state)
           *library-current-element* (snapshot-generic-function dylan/current-element)
           *library-current-key* (snapshot-generic-function dylan/current-key)
+          *library-member?* (snapshot-generic-function dylan/member?)
+          *library-key-sequence* (snapshot-generic-function dylan/key-sequence)
+          *library-intersection* (snapshot-generic-function dylan/intersection)
+          *library-copy-sequence* (snapshot-generic-function dylan/copy-sequence)
+          *library-range* (snapshot-generic-function dylan/range)
+          *library-map-as* (snapshot-generic-function dylan/map-as)
+          *library-make* (snapshot-generic-function dylan/make)
           *library-classes* classes)))
 
 (defun library-as (class collection)
@@ -821,8 +881,8 @@ or REST's default:."
     (let ((size (collection-size seq)))
       ;; An unbounded sequence's keys are all the non-negative integers.
       (if (not size)
-          (dylan-call dylan/range :from 0)
-          (dylan-call dylan/range :from 0 :through (- size 1) :by 1))))))
+          (library-range :from 0)
+          (library-range :from 0 :through (- size 1) :by 1))))))
 
 ;; A vector is an array, whose keys are explicit, but its keys are the
 ;; range of its indices, as for any sequence (and as the compiler to C
@@ -832,7 +892,7 @@ or REST's default:."
  (dylan%function->method
   one-vector
   (lambda (vector)
-    (dylan-call dylan/range :from 0 :through (- (collection-size vector) 1) :by 1))))
+    (library-range :from 0 :through (- (collection-size vector) 1) :by 1))))
 
 (defparameter dylan/current-key
   (dylan%generic-fn

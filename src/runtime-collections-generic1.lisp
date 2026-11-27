@@ -60,7 +60,7 @@
   two-collections
   (lambda (coll-1 coll-2)
     (dylan%check-runtime-stack)
-    (let ((key-sequence-1 (dylan-call dylan/key-sequence coll-1))
+    (let ((key-sequence-1 (library-key-sequence coll-1))
           (size-1 (collection-size coll-1))
           (size-2 (collection-size coll-2)))
       (bool
@@ -72,19 +72,12 @@
               ;; Each key of the first is looked up in the second, with a
               ;; default no element can be, as the compiled library does.
               (loop with absent = (list nil)
-                    with state = (initial-state key-sequence-1)
-                    do (if (not state)
-                           (return t)
-                           (let* ((key (current-element key-sequence-1 state))
-                                  (other (library-element coll-2 key :default absent)))
-                             (if (and (not (eq other absent))
-                                      (true?
-                                       (dylan-call
-                                        dylan/=
-                                        (library-element coll-1 key)
-                                        other)))
-                                 (setf state (next-state key-sequence-1 state))
-                                 (return nil))))))))))))
+                    for key in (library-elements key-sequence-1)
+                    for other = (library-element coll-2 key :default absent)
+                    unless (and (not (eq other absent))
+                                (true? (dylan-call dylan/= (library-element coll-1 key) other)))
+                      do (return nil)
+                    finally (return t)))))))))
 
 (add-method
  dylan/binary=
@@ -144,11 +137,18 @@
           ((subclass? class <mutable-sequence>)
            (check-as-bounded collection)
            (let* ((elements (iterate->list #'identity collection))
-                  (result (dylan-call dylan/make class :size (length elements)))
-                  (state (initial-state result)))
-             (loop while (and state elements)
-                   do (set-current-element result state (pop elements))
-                      (setf state (next-state result state)))
+                  (result (library-make class :size (length elements))))
+             (if (and (library-instance-p result) (not (listp result)))
+                 ;; One of the library's own but a list is filled as the
+                 ;; library fills it, not by a program's methods on the
+                 ;; iteration protocol (Bugs08 B6)
+                 (loop for i from 0
+                       while elements
+                       do (library-element-setter result i (pop elements)))
+                 (loop with state = (initial-state result)
+                       while (and state elements)
+                       do (set-current-element result state (pop elements))
+                          (setf state (next-state result state))))
              (when elements             ; It made too few places: <empty-list>
                (dylan-call dylan/error "as: ~s cannot be converted to ~s"
                            collection class))
@@ -207,7 +207,7 @@ each key, by its hash, which is matching with = as the intersection does,
 in time linear in the keys, not quadratic."
   (let ((pairs (stable-sort (mapcar (lambda (collection)
                                       (cons collection
-                                            (dylan-call dylan/key-sequence collection)))
+                                            (library-key-sequence collection)))
                                     collections)
                             (lambda (a b)
                               (and (collection-size (cdr a))
@@ -215,9 +215,8 @@ in time linear in the keys, not quadratic."
     (cl:reduce (lambda (keys pair)
                  (if (eq (get-type (car pair)) <table>)
                      (remove-if-not (lambda (key) (table-has-key-p (car pair) key))
-                                    (iterate->list #'identity keys))
-                     (dylan-call dylan/intersection keys (cdr pair)
-                                 :test dylan/=)))
+                                    (library-elements keys))
+                     (library-intersection keys (cdr pair) :test dylan/=)))
                (cdr pairs)
                :initial-value (cdr (car pairs)))))
 
@@ -226,7 +225,7 @@ in time linear in the keys, not quadratic."
   "MAP over collections that are not all sequences: apply PROC to the
 elements at each common key, and store the results under those keys in a
 new instance of CLASS, by default FIRST's class-for-copy."
-  (let ((keys (iterate->list #'identity (aligned-keys collections))))
+  (let ((keys (library-elements (aligned-keys collections))))
     (when (sequence? first)
       (setf keys (sort keys #'<)))
     (flet ((value-at (key)
@@ -241,11 +240,11 @@ new instance of CLASS, by default FIRST's class-for-copy."
                   ;; makes it.
                   (if (and (subclass? class <array>)
                            (subclass? (get-type first) <array>))
-                      (dylan-call dylan/make
+                      (library-make
                                   (if (eq class <%general-array>) <array> class)
                                   :dimensions (dylan-call dylan/dimensions
                                                           first))
-                      (dylan-call dylan/make class))))
+                      (library-make class))))
             (dolist (key keys result)
               (library-element-setter result key (value-at key))))))))
 

@@ -12,12 +12,34 @@ module: dylan
   (%count type: <integer> init-value: 0))
 
 (define-method make ((class (singleton <deque>)) #key (size 0) (fill #f))
-  (unless (and (%instance? size <integer>) (not (negative? size)))
-    (error "make: size: must be a non-negative integer: ~s" size))
-  (bind ((d (%make <deque>)))
-    (set! (%data d) (%make-vector (%max size 8) fill))
-    (set! (%count d) size)
-    d))
+  (%make-deque size fill))
+
+(define %make-deque
+  (method (size fill)
+    (unless (and (%instance? size <integer>) (not (negative? size)))
+      (error "make: size: must be a non-negative integer: ~s" size))
+    (bind ((d (%make <deque>)))
+      (set! (%data d) (%make-vector (%max size 8) fill))
+      (set! (%count d) size)
+      d)))
+
+;;; A collection of SIZE elements of CLASS, one of the library's own, made
+;;; as its make method makes it, not by a program's make method on the
+;;; class (Bugs08 B6); of any other class, by make.
+(define %make-sized
+  (method (class size)
+    (cond ((or (id? class <simple-object-vector>) (id? class <vector>)) (%make-vector size #f))
+          ((id? class <stretchy-vector>) (%make-stretchy size #f))
+          ((id? class <deque>) (%make-deque size #f))
+          ((or (id? class <byte-string>) (id? class <string>)) (%make-byte-string size #\space))
+          ((id? class <unicode-string>) (%make-unicode-string size #\space))
+          (else: (make class size: size)))))
+
+;;; An empty collection of CLASS, as %make-sized: a table of the library's
+;;; own by its make method
+(define %make-empty
+  (method (class)
+    (if (id? class <table>) (%make <table>) (make class))))
 
 ;;; A program's subclass is made by make's method on <class>, which calls
 ;;; initialize: it takes size: and fill: too (chapter 12).

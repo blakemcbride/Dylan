@@ -135,6 +135,19 @@ EOF
     timeout 120 systemd-run --user --scope -q -p MemoryMax=1G -p MemorySwapMax=0 \
         ./oomsmallb > oomsmall.out 2>&1; status=$?
     check "--gc boehm a heap of small objects full, in a cgroup" sh -c "test $status = 1 && printf 'Dylan error: out of memory\n' | cmp -s - oomsmall.out"
+    # The memory the MPS keeps after a collection is given back before
+    # the process grows past twice the heap limit: a program whose live
+    # data stays under the limit runs to its end, neither killed nor
+    # stalled near the cgroup's limit (Bugs08 C12)
+    cat > rebuild.dyl <<'EOF'
+(define-method build (n) (for ((i 0 (+ i 1)) (l '() (cons i l))) ((= i n) (size l))))
+(for ((k 0 (+ k 1))) ((= k 20)) (build 7500000))
+(print 'done)
+EOF
+    "$dylanc" -o rebuild rebuild.dyl >/dev/null 2>&1
+    timeout 60 systemd-run --user --scope -q -p MemoryMax=1G -p MemorySwapMax=0 \
+        ./rebuild > rebuild.out 2>&1; status=$?
+    check "garbage kept by the MPS, in a cgroup" sh -c "test $status = 0 && printf 'done\n' | cmp -s - rebuild.out"
 fi
 for o in -O0 -O1 -O3 -Os -g; do
     check "$o" "$dylanc" $o -o opt greet.dyl main.dyl

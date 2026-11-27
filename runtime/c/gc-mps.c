@@ -764,6 +764,16 @@ void dy_gc_init(void) {
     size_t extend_by = extend ? (size_t)atol(extend) : EXTEND_BY;
     const char *spare = getenv("DYLAN_MPS_SPARE");
     mps_arena_spare_set(arena, spare ? atof(spare) : 1.0);
+    /* But what it commits, the memory kept included, is held to what a
+     * full heap and a collection copying all of it need, twice the limit:
+     * the MPS gives kept memory back before it commits more past that.
+     * Else, kept, it is counted against the process, which in a cgroup
+     * the kernel kills.  DYLAN_MPS_COMMIT_LIMIT (bytes; 0 for none) says
+     * otherwise. */
+    const char *commit = getenv("DYLAN_MPS_COMMIT_LIMIT");
+    size_t commit_limit = commit ? (size_t)atoll(commit) : 2 * heap_limit;
+    /* One below what is committed already is not set */
+    if (commit_limit) (void)mps_arena_commit_limit_set(arena, commit_limit);
     const char *pause = getenv("DYLAN_MPS_PAUSE");
     if (pause) mps_arena_pause_time_set(arena, atof(pause));
     const char *nursery = getenv("DYLAN_MPS_NURSERY");

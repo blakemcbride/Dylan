@@ -1448,11 +1448,15 @@ stream."
 ;;; so with the heap half full SBCL may find none, and that is fatal: it
 ;;; reports "Heap exhausted" and, unless the lossage handler is off, waits
 ;;; in its low-level monitor for commands.  bin/dylan turns the handler off
-;;; and keeps a soft limit: after a collection that leaves more of the heap
-;;; in use than 2/5 of its size, or than a quarter of the memory its cgroup
-;;; allows or the machine has (a collection's copying and the pages it
-;;; keeps make the process's memory twice what is in use), the run reports
-;;; "out of memory" and ends, as a compiled program whose heap fills does.
+;;; and keeps a soft limit: 2/5 of the heap's size, or a quarter of the
+;;; memory its cgroup allows or the machine has (a collection's copying and
+;;; the pages it keeps make the process's memory twice what is in use).  A
+;;; collection that leaves more in use than that, and an eighth of it more
+;;; than the last collection of everything left, starts a collection of
+;;; everything, for what is in use after a collection of the young objects
+;;; alone counts the older garbage; if that leaves more than the limit in
+;;; use, the run reports "out of memory" and ends, as a compiled program
+;;; whose heap fills does (runtime/c/gc-mps.c, ROOM_FOR).
 ;;; It is no error a handler could catch: the collection comes at any
 ;;; point, perhaps inside an update of the runtime's own tables, which an
 ;;; error there would leave half done.  A large request is checked against
@@ -1462,7 +1466,11 @@ stream."
 
 (defvar *heap-soft-limit* nil
   "Bytes of the heap in use past which a collection ends the run.")
-(defvar *heap-limit-reached* nil "True once the run is being ended.")
+(defvar *heap-limit-reached* nil
+  "True while everything is collected to see whether the run must end, and
+once it is being ended.")
+(defvar *full-collection-left* 0
+  "Bytes in use after the last collection of everything the limit started.")
 (defvar *heap-limit-thread* nil "The thread that reports and ends the run.")
 
 (defun read-first-line (file)
@@ -1507,18 +1515,32 @@ first, the report after it."
     (finish-output *error-output*))
   (sb-ext:exit :code 1 :abort t))
 
+(defun collect-or-end ()
+  "Collect everything; then, if more than the soft limit is still in use,
+end the run, else go on."
+  (sb-ext:gc :full t)
+  (let ((in-use (sb-kernel:dynamic-usage)))
+    (when (> in-use *heap-soft-limit*)
+      (end-out-of-memory))
+    (setf *full-collection-left* in-use
+          *heap-limit-reached* nil)))
+
 (defun check-heap-limit ()
   "After a collection (SB-EXT:*AFTER-GC-HOOKS*, run in SBCL's finalizer
-thread): past the soft limit, stop the main thread and end the run from
-it, so that it writes nothing after the report."
+thread): past the soft limit, and an eighth of it past what the last
+collection of everything left, have the main thread collect everything
+and, if that leaves too much, end the run, so that it writes nothing after
+the report."
   (let ((limit *heap-soft-limit*))
-    (when (and limit (not *heap-limit-reached*)
-               (> (sb-kernel:dynamic-usage) limit))
-      (setf *heap-limit-reached* t)
-      (let ((thread *heap-limit-thread*))
-        (if (and thread (sb-thread:thread-alive-p thread))
-            (sb-thread:interrupt-thread thread #'end-out-of-memory)
-            (end-out-of-memory))))))
+    (when (and limit (not *heap-limit-reached*))
+      (let ((in-use (sb-kernel:dynamic-usage)))
+        (when (and (> in-use limit)
+                   (> in-use (+ *full-collection-left* (floor limit 8))))
+          (setf *heap-limit-reached* t)
+          (let ((thread *heap-limit-thread*))
+            (if (and thread (sb-thread:thread-alive-p thread))
+                (sb-thread:interrupt-thread thread #'collect-or-end)
+                (end-out-of-memory))))))))
 
 (defun implementation-specific/limit-heap ()
   "Turn off SBCL's low-level monitor and set the soft limit, for the
@@ -1531,6 +1553,7 @@ current thread, the main one."
                                                                 (machine-memory))))))))
     (setf *heap-soft-limit* limit
           *heap-limit-reached* nil
+          *full-collection-left* 0
           *heap-limit-thread* sb-thread:*current-thread*)
     ;; A collection at least every 1/8 of the limit, so that the limit is
     ;; seen in time: SBCL's interval grows with the heap's size.

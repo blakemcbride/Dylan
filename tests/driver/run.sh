@@ -275,6 +275,15 @@ EOF
         "$dylan" < fill.dyl > fill.out 2> fill.err; status=$?
     check "bin/dylan: a heap of small objects full" sh -c "test $status = 1 && printf 'Dylan error: out of memory\n' | cmp -s - fill.err"
     check "bin/dylan: the run ends there" sh -c '! grep -q "caught\|after" fill.out'
+    # Garbage is not taken for a full heap: everything is collected first
+    cat > churn.dyl <<'EOF'
+(define-method build (n) (for ((i 0 (+ i 1)) (l '() (cons i l))) ((= i n) (size l))))
+(for ((k 0 (+ k 1))) ((= k 20)) (build 4000000))
+(print 'done)
+EOF
+    timeout 120 systemd-run --user --scope -q -p MemoryMax=512M -p MemorySwapMax=0 \
+        "$dylan" < churn.dyl > churn.out 2> churn.err; status=$?
+    check "bin/dylan: garbage under the limit, in a cgroup" sh -c "test $status = 0 && grep -q '^done' churn.out && test ! -s churn.err"
 fi
 # What the program wrote comes before a warning, as in a compiled program
 cat > warn.dyl <<'EOF'

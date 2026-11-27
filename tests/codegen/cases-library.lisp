@@ -501,6 +501,23 @@ found
 \\\"q\\\"1/2\"
 (#t #t)
 ")
+ ;; stream-contents copies the characters straight into one string, a
+ ;; byte string unless one is wide: so large output fits (Bugs08 C13)
+ (stream-contents-large-and-wide
+  "(define s (make <string-stream>))
+(define chunk (make <string> size: 1000000 fill: #\\a))
+(dotimes (i 4) (display chunk stream: s))
+(define c (stream-contents s))
+(print (list (size c) (instance? c <byte-string>) (element c 3999999)))
+(print (size (format #f \"~a\" (make <vector> size: 1000000 fill: 1))))
+(define w (make <string-stream>))
+(display \"ab\" stream: w) (display (as <character> 955) stream: w) (display \"cd\" stream: w)
+(define wc (stream-contents w))
+(print (list wc (size wc) (instance? wc <unicode-string>) (stream-contents (make <string-stream>))))"
+  "(4000000 #t #\\a)
+2000002
+(\"abλcd\" 5 #t \"\")
+")
  ;; The intersection of unbounded ranges
  (range-intersections
   "(define first5 (method (r) (as <list> (copy-sequence r end: 5))))

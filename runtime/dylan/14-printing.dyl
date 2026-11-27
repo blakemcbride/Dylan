@@ -54,14 +54,18 @@ module: dylan
     (unless (id? (%object-class s) <string-stream>)
       (error "stream-contents: not a string stream: ~s" s))
     ;; Its characters are in a stretchy vector of the library's own,
-    ;; read as the library reads it, not by the generic functions
+    ;; read as the library reads it, not by the generic functions, and
+    ;; copied straight into the string (Bugs08 C13)
     (bind ((chars (%chars s))
            (count (%count chars))
            (narrow? (for ((i 0 (binary+ i 1)))
                          ((or (binary= i count)
                               (%wide-character? (%vector-element (%data chars) i)))
                           (binary= i count)))))
-      (%concatenate-as (if narrow? <byte-string> <unicode-string>) (list chars)))))
+      (%replace-vector! (if narrow?
+                            (%make-byte-string count #\space)
+                            (%make-unicode-string count #\space))
+                        0 (%data chars) 0 count))))
 
 (define %stream
   (method (stream)

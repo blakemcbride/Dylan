@@ -2084,6 +2084,23 @@ definitions running at once in several threads attach each method once
      (and closure (list (format nil "dy_set_method_closure(&~a, ~a);" (gmethod-closure-c m) closure)))
      (list "dy_unlock_methods();"))))
 
+(defun emit-ready-check (info)
+  "Emit make's test that the define-class of the class INFO, and of each
+of its superclasses the program defines, has run.  A long list of them
+is a table of their flags, walked when the program runs: an expression
+of hundreds of terms for each class of a deep hierarchy took the C
+compiler time that grew as the square of its depth (Bugs08 B10)."
+  (let ((readies (loop for c in (class-info-cpl info)
+                       for cg = (defined-gclass c)
+                       when cg collect (gclass-ready-c cg))))
+    (if (<= (length readies) 8)
+        (emit-object "    if (!(~{~a~^ && ~})) dy_error(\"make: the class's define-class has not run yet\", a0);"
+                     readies)
+        (progn
+          (emit-object "    static int *const ready[] = { ~{&~a, ~}NULL };" readies)
+          (emit-object "    for (int *const *r = ready; *r; r++)")
+          (emit-object "        if (!**r) dy_error(\"make: the class's define-class has not run yet\", a0);")))))
+
 (defun defined-flag-c (var)
   "The C name of the flag that says whether VAR, the variable of a
 program's class or generic function, has its value yet; NIL if it is not
@@ -2717,11 +2734,7 @@ by code that the compiler has found does not let it escape."
       (emit-object "D ~a(D x, D self, D a0, D a1, D a2, D a3, intptr_t argc) {" filler)
       ;; Init functions and initialize may make another instance
       (emit-object "    DY_CHECK_STACK();")
-      (let ((readies (loop for c in (class-info-cpl info)
-                           for cg = (defined-gclass c)
-                           when cg collect (gclass-ready-c cg))))
-        (emit-object "    if (!(~{~a~^ && ~})) dy_error(\"make: the class's define-class has not run yet\", a0);"
-                     readies))
+      (emit-ready-check info)
       (emit-object "    D keys = dy_fill_slots(x, &~a, self, argc, a0, a1, a2, a3);"
                    (program-class-c info))
       (when (and init init-methods)
@@ -2736,11 +2749,7 @@ by code that the compiler has found does not let it escape."
     ;; then the keywords nothing takes.
     (emit-object "    dy_check_keywords(self, argc, 1, a0, a1, a2, a3, NULL, 0);")
     (emit-object "    D keys = dy_collect_arguments(argc, 1, a0, a1, a2, a3), v;")
-    (let ((readies (loop for c in (class-info-cpl info)
-                         for cg = (defined-gclass c)
-                         when cg collect (gclass-ready-c cg))))
-      (emit-object "    if (!(~{~a~^ && ~})) dy_error(\"make: the class's define-class has not run yet\", a0);"
-                   readies))
+    (emit-ready-check info)
     (emit-object "    DyInstance *object = DY_PTR(x);")
     (setf slots (loop for reported in (reported-slot-definitions info)
                       for sd = (find (sdef-getter reported) slots :key #'sdef-getter)

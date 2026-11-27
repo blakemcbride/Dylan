@@ -138,26 +138,33 @@
 ;;; candidate with a direct subclass furthest along the list so far.
 
 (defun compute-cpl (class)
-  (let ((classes '()))
+  (let ((classes '())
+        (seen (make-hash-table :test #'eq)))
     (labels ((collect (c)
-               (unless (member c classes)
+               (unless (gethash c seen)
+                 (setf (gethash c seen) t)
                  (push c classes)
                  (mapc #'collect (class-info-supers c)))))
       (collect class))
-    (let ((constraints '())
+    ;; The constraints: each class before its first direct superclass, and
+    ;; each direct superclass before the next.  WAITING counts, for each
+    ;; class, those it comes after whose other class is not placed yet;
+    ;; AFTERS has, for each class, the classes of those it comes before.
+    ;; A class is a candidate when nothing is waiting: one pass over the
+    ;; remaining classes each time one is placed, as in the interactive
+    ;; implementation (Bugs08 B10).
+    (let ((waiting (make-hash-table :test #'eq))
+          (afters (make-hash-table :test #'eq))
           (result '())
           (remaining (reverse classes)))
       (dolist (c classes)
         (loop for before in (cons c (class-info-supers c))
               for after in (class-info-supers c)
-              do (push (cons before after) constraints)))
+              do (incf (gethash after waiting 0))
+                 (push after (gethash before afters))))
       (loop while remaining
             do (let ((candidates
-                       (remove-if (lambda (c)
-                                    (find-if (lambda (k)
-                                               (and (eq (cdr k) c)
-                                                    (member (car k) remaining)))
-                                             constraints))
+                       (remove-if (lambda (c) (plusp (gethash c waiting 0)))
                                   remaining)))
                  (when (null candidates)
                    (error "inconsistent class precedence for ~a"
@@ -173,6 +180,8 @@
                                      (when hit (return hit))))
                                  (car candidates)))))
                    (push next result)
+                   (dolist (after (gethash next afters))
+                     (decf (gethash after waiting)))
                    (setf remaining (remove next remaining)))))
       (nreverse result))))
 

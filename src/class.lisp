@@ -329,27 +329,33 @@ slot vector, the class-data size and the instance-data size."
 ;;; of the candidate with a direct subclass furthest along the list so far.
 
 (defun compute-class-precedence-list (class)
-  (let ((classes '()))
+  (let ((classes '())
+        (seen (make-hash-table :test #'eq)))
     (labels ((collect (c)
-               (unless (member c classes)
+               (unless (gethash c seen)
+                 (setf (gethash c seen) t)
                  (push c classes)
                  (mapc #'collect (class.superclasses c)))))
       (collect class))
-    (let ((constraints '()))            ; (before . after)
+    ;; The constraints: each class before its first direct superclass, and
+    ;; each direct superclass before the next.  WAITING counts, for each
+    ;; class, those it comes after whose other class is not placed yet;
+    ;; AFTERS has, for each class, the classes of those it comes before.
+    ;; A class is a candidate when nothing is waiting: one pass over the
+    ;; remaining classes each time one is placed, not over every
+    ;; constraint for each of them (Bugs08 B10).
+    (let ((waiting (make-hash-table :test #'eq))
+          (afters (make-hash-table :test #'eq)))
       (dolist (c classes)
         (loop for before in (cons c (class.superclasses c))
               for after in (class.superclasses c)
-              do (push (cons before after) constraints)))
+              do (incf (gethash after waiting 0))
+                 (push after (gethash before afters))))
       (let ((result '())
             (remaining (reverse classes)))
         (loop while remaining
               do (let ((candidates
-                         (remove-if (lambda (c)
-                                      (find-if (lambda (constraint)
-                                                 (and (eq (cdr constraint) c)
-                                                      (member (car constraint)
-                                                              remaining)))
-                                               constraints))
+                         (remove-if (lambda (c) (plusp (gethash c waiting 0)))
                                     remaining)))
                    (when (null candidates)
                      ;; As the compiler to C words it
@@ -368,6 +374,8 @@ slot vector, the class-data size and the instance-data size."
                                        (when hit (return hit))))
                                    (car candidates)))))
                      (push next result)
+                     (dolist (after (gethash next afters))
+                       (decf (gethash after waiting)))
                      (setf remaining (remove next remaining)))))
         (reverse result)))))
 

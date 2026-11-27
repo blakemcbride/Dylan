@@ -5091,4 +5091,22 @@ y
 {table 0 => a 1 => b}
 after
 ")
+ ;; map-into a table from sources that all have no end is an error, as
+ ;; map gives (Bugs08 B2)
+ (map-into-a-table-without-end
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define c (bind ((x (list 1 2))) (set! (cdr (cdr x)) x) x))
+(print (try (method () (map-into (make <table>) - (range from: 0)))))
+(print (try (method () (map-into (make <table>) - c))))
+(print (try (method () (map-into (make <table>) + (range from: 0) c))))
+(print (try (method () (map-into (make <table>) + (range from: 0) (list 5 6)))))
+(print (try (method () (map-into (make <table>) - (vector 1 2)))))
+(print 'after)"
+  "\"ERR: map-into: the range is unbounded\"
+\"ERR: map-into: the list is circular\"
+\"ERR: map-into: the range is unbounded\"
+{table 0 => 5 1 => 7}
+{table 0 => -1 1 => -2}
+after
+")
 )

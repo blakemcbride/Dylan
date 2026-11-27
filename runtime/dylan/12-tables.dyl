@@ -126,9 +126,11 @@ module: dylan
            t))))
 
 ;;; map-into a table: the keys of the sources, which the table gains if it
-;;; lacks them (chapter 12).
+;;; lacks them (chapter 12).  Sources that all have no end give it keys
+;;; without end, as map's would.
 (define-method map-into ((t <table>) (f <function>) (c <collection>) #rest more)
   (bind ((collections (cons c more)))
+    (%check-some-bounded "map-into" collections)
     (for-each ((key (%common-keys collections)))
               ()
       (%library-element-setter

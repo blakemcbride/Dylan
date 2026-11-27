@@ -266,6 +266,8 @@ many keys share a hash code; growing would not help them."
                      (collection ,<collection>))
                    nil 'rest nil)
   (lambda (table proc coll-1 &rest rest)
+    ;; Sources that all have no end give it keys without end, as map's would
+    (check-some-bounded "map-into" (cons coll-1 rest))
     (loop with key-sequence = (dylan-call dylan/key-sequence coll-1)
           with rest-coll = rest
           do (if rest-coll

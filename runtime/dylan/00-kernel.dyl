@@ -243,6 +243,11 @@ module: dylan
 
 (define %no-default (cons #f #f))
 
+;;; Another, which a handler-case's handler exits with before the body of
+;;; its clause (compiler/front/macros.lisp).
+
+(define %handled (cons #f #f))
+
 ;;; Slot descriptors (chapter 11): the rest are the runtime's.
 (define-generic-function (setter slot-value) (instance slot-descriptor new-value))
 (define-method (setter slot-value) (instance slot-descriptor new-value)

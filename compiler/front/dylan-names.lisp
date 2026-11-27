@@ -116,6 +116,8 @@
     ;; A define-generic-function of a variable imported from DYLAN
     "%redeclare-generic"
     ;; Library functions that for-each's expansion calls (macros.lisp)
-    "%sequences?" "%aligned-keys" "%library-element" "%no-default")
+    "%sequences?" "%aligned-keys" "%library-element" "%no-default"
+    ;; The marker handler-case's handlers exit with (macros.lisp)
+    "%handled")
   "Variables the DYLAN module owns, with values in the runtime, but does not
 export: for the library's own use.")

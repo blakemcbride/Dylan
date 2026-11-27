@@ -293,19 +293,19 @@ x@dylan-user
   "(%primitive handler-bind <error>@dylan h@dylan-user t@dylan-user \"d\" (method nil (f@dylan-user)))")
  (handler-case
   "(handler-case (f) ((<error> condition: c) (g c)) ((<warning>) 2))"
-  "(bind-exit (done_1)
- (bind
-  ((thunk_9
-    (bind-exit (handle_2)
-     (%primitive handler-bind <warning>@dylan
-      (method (condition_3 next-handler_4) (handle_2 (method nil 2))) #f #f
-      (method nil
-       (%primitive handler-bind <error>@dylan
-        (method (condition_5 next-handler_6)
-         (handle_2 (method nil (bind ((c_7 condition_5)) (g@dylan-user c_7)))))
-        #f #f
-        (method nil (bind ((#rest values_8 (f@dylan-user))) (apply@dylan done_1 values_8)))))))))
-  (thunk_9)))")
+  "(bind
+ ((#rest results_7
+   (bind-exit (handle_1)
+    (%primitive handler-bind <warning>@dylan
+     (method (condition_2 next-handler_3) (handle_1 %handled@dylan (method nil 2))) #f #f
+     (method nil
+      (%primitive handler-bind <error>@dylan
+       (method (condition_4 next-handler_5)
+        (handle_1 %handled@dylan (method nil (bind ((c_6 condition_4)) (g@dylan-user c_6)))))
+       #f #f (method nil (f@dylan-user))))))))
+ (if (id?@dylan (car@dylan results_7) %handled@dylan)
+     ((car@dylan (cdr@dylan results_7)))
+     (apply@dylan values@dylan results_7)))")
 
  ;; Backquote.
  (quasiquote

@@ -323,7 +323,10 @@ clause's body (or :NONE)."
 ;;; A handler that applies exits from the handler-case and then evaluates
 ;;; its body, with var bound to the condition.  The first clause is tried
 ;;; first: its handler is established innermost.  The handlers pass the
-;;; body back out as a method, which is called once the exit is complete.
+;;; body back out as a method, after the marker %handled, which no value
+;;; of the protected form can be; the method is called once the exit is
+;;; complete, as the handler-case's last call, so a call in the body's
+;;; tail is the handler-case's tail call (as in L).
 
 (define-dylan-macro handler-case (form)
   (require-list form 2 "handler-case")
@@ -331,12 +334,9 @@ clause's body (or :NONE)."
         (clauses (cddr form)))
     (if (null clauses)
         protected
-        (let ((done (temp "done"))
-              (handle (temp "handle"))
-              (thunk (temp "thunk"))
-              (values-var (temp "values")))
-          (let ((inner `(dylan::bind ((dylan::!rest ,values-var ,protected))
-                          (,(g "apply") ,done ,values-var))))
+        (let ((handle (temp "handle"))
+              (results (temp "results")))
+          (let ((inner protected))
             (dolist (clause clauses)
               (with-form (clause)
                 (unless (and (list-of-at-least-p clause 1)
@@ -354,6 +354,7 @@ clause's body (or :NONE)."
                         `(handler-bind (,(car spec)
                                         (method (,condition ,next)
                                           (,handle
+                                           ,(g "%handled")
                                            (method ()
                                              ,(if var
                                                   `(dylan::bind ((,var ,condition))
@@ -365,9 +366,11 @@ clause's body (or :NONE)."
                                                (list :description
                                                      (cdr (assoc :description alist)))))
                            ,inner)))))
-            `(dylan::bind-exit (,done)
-               (dylan::bind ((,thunk (dylan::bind-exit (,handle) ,inner)))
-                 (,thunk))))))))
+            ;; The protected form's values, or the marker and the body
+            `(dylan::bind ((dylan::!rest ,results (dylan::bind-exit (,handle) ,inner)))
+               (if (,(g "id?") (,(g "car") ,results) ,(g "%handled"))
+                   ((,(g "car") (,(g "cdr") ,results)))
+                   (,(g "apply") ,(g "values") ,results))))))))
 
 ;;; Backquote.  `x, ,x and ,@x are read as (quasiquote x), (unquote x) and
 ;;; (unquote-splicing x).  The expansion builds the new structure with

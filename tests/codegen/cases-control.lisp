@@ -154,6 +154,29 @@ a
 overflow
 caught
 ")
+ ;; A clause's body runs once the handler-case is left, so a call in its
+ ;; tail is the handler-case's tail call; the protected form's values,
+ ;; none or several, pass through as they are (Bugs08 C8).
+ (handler-case-clause-tail-call
+  "(define-method count-down (n)
+  (if (= n 0)
+      'done
+      (handler-case (error \"again\")
+        ((<error>) (count-down (- n 1))))))
+(print (count-down 1000000))
+(define-method mv (f) (bind ((#rest r (f))) r))
+(print (list (mv (method () (handler-case (values 1 2 3) ((<error>) 'no))))
+             (mv (method () (handler-case (values) ((<error>) 'no))))
+             (mv (method () (handler-case (error \"x\") ((<error>) (values 4 5)))))
+             (mv (method () (handler-case (error \"x\") ((<error>)))))))
+(print (handler-case (handler-case (error \"a\") ((<error>) (error \"b\")))
+         ((<error> condition: c) (format #f \"outer ~a\" c))))
+(print (bind-exit (k) (handler-case (error \"e\") ((<error>) (k 'from-clause)))))"
+  "done
+((1 2 3) () (4 5) (#f))
+\"outer b\"
+from-clause
+")
 
  ;; Handlers that return: signal answers their values.  next-handler
  ;; passes the condition outward; test: chooses.  With no handler, a

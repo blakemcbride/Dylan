@@ -229,26 +229,37 @@
   (let ((t_6 (t_5)))
     (define v@dylan-user t_6)))")
 
- ;; handler-case's exits: done is applied, handle is called from the
- ;; handler, which is a closure.
+ ;; handler-case's exit: handle is called from the handler, which is a
+ ;; closure; the clause's body is called after it, in tail position.
  (handler-case
   "(handler-case (f) ((<error>) 1))"
-  "(bind-exit (done_1)
- (let ((thunk_12
-        (bind-exit (handle_2)
-         (let ((t_3 <error>@dylan))
-           (let ((t_7
-                  (method (condition_4 next-handler_5)
-                   (let ((t_6 (method nil 1)))
-                     (exit-to handle_2 t_6)))))
-             (let ((t_11
-                    (method nil
-                     (let ((t_8 f@dylan-user))
-                       (let-values ((#rest values_9 (t_8)))
-                        (let ((t_10 apply@dylan))
-                          (tail-call t_10 done_1 values_9)))))))
-               (%primitive handler-bind t_3 t_7 #f #f t_11)))))))
-   (thunk_12)))"
-  (:var "done" :escapes t)
+  "(let-values
+ ((#rest results_10
+   (bind-exit (handle_1)
+    (let ((t_2 <error>@dylan))
+      (let ((t_7
+             (method (condition_3 next-handler_4)
+              (let ((t_5 %handled@dylan))
+                (let ((t_6 (method nil 1)))
+                  (exit-to handle_1 t_5 t_6))))))
+        (let ((t_9
+               (method nil
+                (let ((t_8 f@dylan-user))
+                  (tail-call t_8)))))
+          (%primitive handler-bind t_2 t_7 #f #f t_9)))))))
+ (let ((t_11 id?@dylan))
+   (let ((t_12 car@dylan))
+     (let ((t_13 (t_12 results_10)))
+       (let ((t_14 %handled@dylan))
+         (let ((t_15 (t_11 t_13 t_14)))
+           (if t_15
+               (let ((t_16 car@dylan))
+                 (let ((t_17 cdr@dylan))
+                   (let ((t_18 (t_17 results_10)))
+                     (let ((t_19 (t_16 t_18)))
+                       (tail-call t_19)))))
+               (let ((t_20 apply@dylan))
+                 (let ((t_21 values@dylan))
+                   (tail-call t_20 t_21 results_10))))))))))"
   (:var "handle" :escapes t))
 )

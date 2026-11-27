@@ -72,7 +72,7 @@
   (lambda (class collection)
     (declare (ignore class))
     (check-as-bounded collection)
-    (if (true? (dylan-call dylan/instance? collection <table>))
+    (if (true? (library-instance? collection <table>))
         collection
         (let ((table (dylan-call dylan/make <table>))
               (key-sequence (dylan-call dylan/key-sequence collection)))

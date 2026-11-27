@@ -140,13 +140,13 @@
   (make-param-list `((class ,(dylan%make-singleton <deque>))
                      (object ,<collection>)) nil nil nil)
   (lambda (class object)
-    (unless (subclass? (dylan-call dylan/object-class object) <collection>)
+    (unless (subclass? (get-type object) <collection>)
       (dylan-call dylan/error
                   "as -- cannot convert a non-collection to a collection"
-                  class object (dylan-call dylan/object-class object)))
+                  class object (get-type object)))
     (check-as-bounded object)
     ;; Chapter 11: an object already a deque is returned unchanged.
-    (if (subclass? (dylan-call dylan/object-class object) <deque>)
+    (if (subclass? (get-type object) <deque>)
         object
         (let ((new-deque (dylan-call dylan/make <deque>)))
           (do ((state (initial-state object)
@@ -239,7 +239,7 @@
                          ;; class-for-copy is added to as that class adds.
                          (lambda (deque new-element)
                            (let ((copy (dylan-call dylan/copy-sequence deque)))
-                             (if (true? (dylan-call dylan/instance? copy <deque>))
+                             (if (true? (library-instance? copy <deque>))
                                  (dylan%push copy new-element)
                                  (dylan-call dylan/add copy new-element))))))
 

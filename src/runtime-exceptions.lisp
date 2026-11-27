@@ -119,7 +119,7 @@
   ;; TEST a function (#f, as a compiled program takes it, for none); all
   ;; are evaluated before the forms are, and checked then, as a compiled
   ;; program checks them.
-  (flet ((function-p (x) (true? (dylan-call dylan/instance? x <function>))))
+  (flet ((function-p (x) (true? (library-instance? x <function>))))
     (unless (or (class? type) (singleton? type))
       (dylan-call dylan/error "handler-bind: not a class or singleton: ~s" type))
     (unless (function-p function)
@@ -264,7 +264,7 @@ args).  Assumes TYPE is a <simple-error> or <simple-warning>."
 (defparameter dylan/check-type
   (make-dylan-callable
    (lambda (value type)
-     (if (false? (dylan-call dylan/instance? value type))
+     (if (false? (library-instance? value type))
          ;; Chapter 13: check-type signals an error, which a handler may
          ;; not return from.
          (let ((condition (dylan-call dylan/make <type-error>

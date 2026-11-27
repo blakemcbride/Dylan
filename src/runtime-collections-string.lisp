@@ -54,7 +54,7 @@
   (lambda (class collection)
     (declare (ignore class))
     (check-as-bounded collection)
-    (if (true? (dylan-call dylan/instance? collection <byte-string>))
+    (if (true? (library-instance? collection <byte-string>))
         collection
         (let* ((size (collection-size collection))
                (new-string (make-string size)))
@@ -136,7 +136,7 @@ above 255."
                      (collection ,<collection>)) nil nil nil)
   (lambda (class collection)
     (check-as-bounded collection)
-    (if (true? (dylan-call dylan/instance? collection <string>))
+    (if (true? (library-instance? collection <string>))
         collection
         (let ((elements (iterate->list #'identity collection)))
           (library-as (let ((class (string-class-for class elements)))

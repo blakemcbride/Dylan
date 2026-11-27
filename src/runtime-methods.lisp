@@ -410,43 +410,47 @@ than the default accepts."
                       (declare (ignore rest))
                       instance)))
 
+(defun library-slot-initialized? (instance getter)
+  "Whether the slot GETTER reads of INSTANCE is initialized, as the
+library answers it: a Dylan boolean.  Any getter: one that reads no slot
+of the instance is an error."
+  (multiple-value-bind (singleton-slot singleton)
+      (object-singleton-slot instance getter)
+  (let* ((class (get-type instance))
+         (the-slot (or singleton-slot
+                       (same-slot-getter-in-slot-vector->slot
+                        getter (class.slots class)))))
+    ;; Chapter 6: an error if the getter does not access a slot.
+    (unless the-slot
+      (dylan-call dylan/error
+                  "slot-initialized?: the getter does not read a slot of the object: ~s"
+                  instance))
+    (bool (not (eq *the-uninitialized-slot-value*
+             (case (slot.allocation the-slot)
+               ((virtual constant) 'initialized)
+               ((class) (let ((data-loc (slot.data-location the-slot)))
+                          (aref (class.class-data (car data-loc))
+                                (cdr data-loc))))
+               ((each-subclass) (aref (class.class-data class)
+                                      (slot.data-location the-slot)))
+               ((instance)
+                (if (or singleton-slot (instance? instance))
+                    (aref (if singleton-slot
+                              (singleton.extra-slot-values singleton)
+                              (instance.data instance))
+                          (slot.data-location the-slot))
+                    (native-slot-initialized instance getter the-slot)))
+               (t (dylan-call dylan/error
+                              "slot-initialized? -- bad allocation"
+                              (slot.allocation the-slot)
+                              instance getter class)))))))))
+
 (defparameter dylan/slot-initialized?
   (dylan%generic-fn
    'slot-initialized?
-   ;; Any getter: one that reads no slot of the instance is an error
    (make-param-list `((instance ,<object>) (getter ,<object>))
                     nil nil nil)
-   (lambda (instance getter)
-     (multiple-value-bind (singleton-slot singleton)
-         (object-singleton-slot instance getter)
-     (let* ((class (get-type instance))
-            (the-slot (or singleton-slot
-                          (same-slot-getter-in-slot-vector->slot
-                           getter (class.slots class)))))
-       ;; Chapter 6: an error if the getter does not access a slot.
-       (unless the-slot
-         (dylan-call dylan/error
-                     "slot-initialized?: the getter does not read a slot of the object: ~s"
-                     instance))
-       (bool (not (eq *the-uninitialized-slot-value*
-                (case (slot.allocation the-slot)
-                  ((virtual constant) 'initialized)
-                  ((class) (let ((data-loc (slot.data-location the-slot)))
-                             (aref (class.class-data (car data-loc))
-                                   (cdr data-loc))))
-                  ((each-subclass) (aref (class.class-data class)
-                                         (slot.data-location the-slot)))
-                  ((instance)
-                   (if (or singleton-slot (instance? instance))
-                       (aref (if singleton-slot
-                                 (singleton.extra-slot-values singleton)
-                                 (instance.data instance))
-                             (slot.data-location the-slot))
-                       (native-slot-initialized instance getter the-slot)))
-                  (t (dylan-call dylan/error
-                                 "slot-initialized? -- bad allocation"
-                                 (slot.allocation the-slot)
-                                 instance getter class)))))))))))
+   #'library-slot-initialized?))
 
 ;;; Arithmetic
 
@@ -672,13 +676,21 @@ host's invalid operation for zero by zero."
 ;;; objects, which checks them, as in the compiled library.
 
 ;;; Chapters 4, 6 and 13: a singleton is a type too.
+;;; The library's own functions call LIBRARY-INSTANCE?, GET-TYPE and
+;;; LIBRARY-SLOT-INITIALIZED?, the methods it gives instance?,
+;;; object-class and slot-initialized?, not the generic functions, to which
+;;; a program may add methods: as the compiled library calls its
+;;; primitives (Bugs08 L5).
+
+(defun library-instance? (obj type)
+  "Whether OBJ is an instance of TYPE, as the library answers it: a Dylan
+boolean."
+  (cond ((class? type) (bool (subclass? (get-type obj) type)))
+        ((singleton? type) (bool (id? obj (singleton.object type))))
+        (t (dylan-call dylan/error "not a class or singleton: ~s" type))))
+
 (defparameter dylan/instance?
-  (dylan%generic-fn 'instance? two-objects
-                    (lambda (obj type)
-                      (cond ((class? type) (bool (subclass? (get-type obj) type)))
-                            ((singleton? type) (bool (id? obj (singleton.object type))))
-                            (t (dylan-call dylan/error "not a class or singleton: ~s"
-                                           type))))))
+  (dylan%generic-fn 'instance? two-objects #'library-instance?))
 
 (defparameter dylan/subclass?
   (dylan%generic-fn 'subclass? two-objects
@@ -874,7 +886,7 @@ linearly cancel, as those of (i i) do."
                              finally (return (ldb (byte 56 0) (+ hash (entry index rest))))))
                      (let ((hash 0)
                            (index 0)
-                           (sequence? (true? (dylan-call dylan/instance? collection
+                           (sequence? (true? (library-instance? collection
                                                          <sequence>)))
                            (limit (if (collection-size collection) nil 2)))
                        (loop for state = (initial-state collection)
@@ -1028,7 +1040,7 @@ class has too: TO."
     (loop for sd across (dylan-call dylan/slot-descriptors (get-type from))
           when (and (eq (slot.allocation sd) 'instance)
                     (member sd shared)
-                    (true? (dylan-call dylan/slot-initialized? from
+                    (true? (library-slot-initialized? from
                                        (dylan-call dylan/slot-getter sd))))
             do (dylan-call dylan/setter/slot-value/ to sd (dylan-call dylan/slot-value from sd)))
     to))
@@ -1122,7 +1134,7 @@ class has too: TO."
              args
              (lambda (early end)
                (let ((sequence (car end)))
-                 (unless (true? (dylan-call dylan/instance? sequence <sequence>))
+                 (unless (true? (library-instance? sequence <sequence>))
                    (dylan-call dylan/error
                                "apply: the last argument is not a sequence: ~s"
                                sequence))
@@ -1148,7 +1160,7 @@ class has too: TO."
    'as
    (make-param-list `((class ,<class>) (object ,<object>)) nil nil nil)
    (lambda (class obj)
-     (if (true? (dylan-call dylan/instance? obj class))
+     (if (true? (library-instance? obj class))
          obj
          (dylan-call dylan/error "as: ~s cannot be converted to ~s"
                      obj class)))))

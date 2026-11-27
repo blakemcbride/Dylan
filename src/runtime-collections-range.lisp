@@ -61,12 +61,12 @@
   ;; as the compiled library has it.
   (lambda (class collection)
     (declare (ignore class))
-    (if (true? (dylan-call dylan/instance? collection <range>))
+    (if (true? (library-instance? collection <range>))
         collection
         (let ((l (progn (check-as-bounded collection) (sequence->list collection))))
           (cond ((null l) (empty-range))
                 ((null (cdr l)) (dylan-call dylan/range :from (car l) :size 1))
-                ((notevery (lambda (x) (true? (dylan-call dylan/instance? x <number>))) l)
+                ((notevery (lambda (x) (true? (library-instance? x <number>))) l)
                  (dylan-call dylan/error "as: the elements of ~s are not numbers"
                              collection))
                 (t
@@ -528,7 +528,7 @@ there are: the library's own, which reverse! uses, not a program's reverse
                                          (:through "through:" t) (:by "by:" nil))
         do (let ((value (dylan%find-keyword rest keyword (lambda () 0))))
              (unless (or (and optional (false? value))
-                         (true? (dylan-call dylan/instance? value <real>)))
+                         (true? (library-instance? value <real>)))
                (dylan-call dylan/error "range: ~a must be a real number: ~s"
                            name value))))
   (let ((size (false->nil (dylan%find-keyword rest :size (lambda () nil)))))

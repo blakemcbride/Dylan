@@ -116,7 +116,7 @@
   ;; 11): a range's is a list.
   (lambda (seq)
     (let ((class (dylan-call dylan/class-for-copy seq)))
-      (if (true? (dylan-call dylan/instance? seq class))
+      (if (true? (library-instance? seq class))
           (dylan-call dylan/copy-sequence seq)
           (library-as class seq))))))
 
@@ -140,7 +140,7 @@
  (dylan%function->method
   (make-param-list `((class ,<class>) (collection ,<collection>)) nil nil nil)
   (lambda (class collection)
-    (cond ((true? (dylan-call dylan/instance? collection class)) collection)
+    (cond ((true? (library-instance? collection class)) collection)
           ((subclass? class <mutable-sequence>)
            (check-as-bounded collection)
            (let* ((elements (iterate->list #'identity collection))
@@ -174,7 +174,7 @@
 
 (defparameter dylan/class-for-copy
   (dylan%generic-fn 'class-for-copy one-object
-                    (lambda (x) (dylan-call dylan/object-class x))))
+                    (lambda (x) (get-type x))))
 
 (defparameter dylan/empty?
   (dylan%generic-fn
@@ -552,7 +552,7 @@ collections, in a new instance of CLASS (by default LI's class-for-copy)."
     (declare (ignore multiple-values))
     (dylan%keyword-validate next-method rest '(:start :end))
     ;; Chapter 12: start: and end: are for a mutable sequence only
-    (let* ((sequence? (true? (dylan-call dylan/instance? collection <sequence>)))
+    (let* ((sequence? (true? (library-instance? collection <sequence>)))
            (start (if sequence? (dylan%find-keyword rest :start (lambda () 0)) 0))
            (end (if sequence?
                     (check-start-end "fill!: bad start: or end: for ~s: ~s ~s"

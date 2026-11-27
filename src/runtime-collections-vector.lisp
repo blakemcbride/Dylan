@@ -60,7 +60,7 @@
                      (collection ,<collection>)) nil nil nil)
   (lambda (class collection)
     (declare (ignore class))
-    (if (true? (dylan-call dylan/instance? collection <vector>))
+    (if (true? (library-instance? collection <vector>))
         collection
         (library-as <simple-object-vector> collection)))))
 
@@ -72,7 +72,7 @@
   (lambda (class collection)
     (declare (ignore class))
     (check-as-bounded collection)
-    (if (true? (dylan-call dylan/instance? collection <simple-object-vector>))
+    (if (true? (library-instance? collection <simple-object-vector>))
         collection
         (let* ((size (collection-size collection))
                (new-vector (make-array size)))
@@ -91,7 +91,7 @@
   (lambda (class collection)
     (declare (ignore class))
     (check-as-bounded collection)
-    (if (true? (dylan-call dylan/instance? collection <stretchy-vector>))
+    (if (true? (library-instance? collection <stretchy-vector>))
         collection
         (let* ((size (collection-size collection))
                (new-s-vector (dylan-call dylan/make <stretchy-vector>

@@ -75,7 +75,7 @@
   (lambda (class collection)
     (declare (ignore class))
     (check-as-bounded collection)
-    (if (true? (dylan-call dylan/instance? collection <array>))
+    (if (true? (library-instance? collection <array>))
         collection
         (let* ((size (collection-size collection))
                (new-array (dylan-call dylan/make <array> :dimensions (list size)))

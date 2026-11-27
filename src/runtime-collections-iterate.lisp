@@ -239,7 +239,7 @@ answers #f (an unbounded collection)."
   (false->nil (library-size collection)))
 
 (defun unbounded-range-p (collection)
-  (and (true? (dylan-call dylan/instance? collection <range>))
+  (and (true? (library-instance? collection <range>))
        (null (collection-size collection))))
 
 (defun circular-list-p (list)

@@ -5228,4 +5228,52 @@ after
 \"ERR: map-as: the class is not a mutable collection: {the class <cc>}\"
 \"ERR: no applicable method for key-sequence\"
 ")
+ ;; The library calls its own instance?, not a program's method on it
+ ;; (Bugs08 L5)
+ (library-calls-its-own-instance-p
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-method instance? ((x <list>) (c <class>)) #f)
+(print (try (method () (concatenate '(1) '(2)))))
+(print (try (method () (apply + '(1 2)))))
+(print (try (method () (map + '(1 2) '(3 4)))))
+(print (try (method () (check-type '(1) <list>))))
+(print (try (method () (as <list> '(1 2)))))
+(print (try (method () (as <pair> '(1 2)))))"
+  "(1 2)
+3
+(4 6)
+(1)
+(1 2)
+(1 2)
+")
+ ;; The library calls its own instance? and object-class, not a program's
+ ;; methods on them (Bugs08 L5)
+ (library-calls-its-own-object-class
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-method instance? ((x <integer>) (c <class>)) #f)
+(define-method object-class ((x <deque>)) <integer>)
+(print (try (method () (range from: 1 up-to: 3))))
+(print (try (method () (as <range> '(1 2 3)))))
+(print (try (method () (as <deque> (as <deque> '(1 2))))))
+(print (try (method () (shallow-copy (as <deque> '(1 2))))))
+(print (try (method () (class-for-copy (as <deque> '(1 2))))))"
+  "{range 1 by 1 size 2}
+{range 1 by 1 size 3}
+{<deque> 1 2}
+{<deque> 1 2}
+{the class <deque>}
+")
+ ;; shallow-copy calls the library's slot-initialized?, not a program's
+ ;; method on it (Bugs08 L5)
+ (library-calls-its-own-slot-initialized-p
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-class <a> (<object>) (x init-value: 1 init-keyword: x:))
+(define-class <b> (<a>) (y init-value: 2))
+(define-method class-for-copy ((b <b>)) <a>)
+(define-method slot-initialized? ((i <b>) g) #f)
+(print (try (method () (x (shallow-copy (make <b> x: 7))))))
+(print (try (method () (slot-initialized? (make <b>) x))))"
+  "7
+#f
+")
 )

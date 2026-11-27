@@ -379,7 +379,7 @@ methods call, not the generic function (Bugs02 B10)."
   "Signal an error if one of SEQUENCES is not a sequence, or is an
 unbounded range, which has no end to stop at."
   (dolist (s sequences)
-    (unless (true? (dylan-call dylan/instance? s <sequence>))
+    (unless (true? (library-instance? s <sequence>))
       (dylan-call dylan/error "~a: not a sequence: ~s" name s)))
   (dolist (s sequences)
     (check-range-bounded name s)))
@@ -471,7 +471,7 @@ unbounded range, which has no end to stop at."
 ;;; (chapter 12): a mutable sequence gets its elements back in the new
 ;;; order, and is the result, as in a compiled program.
 (defun mutable-sequence-p (sequence)
-  (true? (dylan-call dylan/instance? sequence <mutable-sequence>)))
+  (true? (library-instance? sequence <mutable-sequence>)))
 
 (defun replace-elements! (sequence elements)
   (loop for state = (initial-state sequence) then (next-state sequence state)

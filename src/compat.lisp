@@ -1914,19 +1914,55 @@ Compiled Dylan binds more variables than it always uses -- the two extra
 arguments of the Dylan calling convention, for one -- so the style warnings
 the host compiler would produce for it are muffled.  So is the host's
 warning that a literal is changed: a Dylan program may change one, and
-the warning is not the program's output."
+the warning is not the program's output.  A form of more functions than
+the host can compile as one is interpreted by the host (Bugs08 L7)."
   (let ((result nil))
     (when (zerop *stack-hard*) (find-stack))
     (handler-bind ((style-warning #'muffle-warning)
                    #+sbcl (sb-int:constant-modified #'muffle-warning))
       (dolist (form forms result)
-        (setf result (eval (if (large-form-p form)
-                               `(locally (declare (optimize (compilation-speed 3) (speed 0)
-                                                            (debug 0) (space 1)
-                                                            #+sbcl (sb-c::store-xref-data 0)
-                                                            #+sbcl (sb-c:store-source-form 0)))
-                                  ,(split-deep-calls form))
-                               form)))))))
+        (setf result
+              (if (large-form-p form)
+                  (let ((split (split-deep-calls form)))
+                    (if (too-many-functions-p split)
+                        (let (#+sbcl (sb-ext:*evaluator-mode* :interpret))
+                          (eval form))
+                        (eval `(locally (declare (optimize (compilation-speed 3) (speed 0)
+                                                           (debug 0) (space 1)
+                                                           #+sbcl (sb-c::store-xref-data 0)
+                                                           #+sbcl (sb-c:store-source-form 0)))
+                                 ,split))))
+                  (eval form)))))))
+
+(defparameter +most-functions+ 2000
+  "The most functions a compiled top-level form may make, LAMBDA, FLET and
+LABELS functions all counted, to be compiled by the host.  SBCL compiles a
+form's functions as one code object, of at most 2047 functions (its count
+is an (UNSIGNED-BYTE 11)), and so cannot compile a Dylan form of methods,
+unwind-protects or handler-cases nested a few hundred or thousand deep;
+SBCL's interpreter runs it.")
+
+(defun too-many-functions-p (form)
+  "Does FORM make more than +MOST-FUNCTIONS+ functions?  L's translation
+makes its functions itself, not by the macros it uses, so FORM unexpanded
+shows them."
+  (let ((count 0))
+    (labels ((walk (x)
+               (when (consp x)
+                 (let ((head (car x)))
+                   (cond ((eq head 'quote) (return-from walk))
+                         ((member head '(lambda #+sbcl sb-int:named-lambda))
+                          (incf count))
+                         ((and (member head '(flet labels)) (consp (cdr x))
+                               (listp (cadr x)))
+                          (incf count (length (cadr x))))))
+                 (when (> count +most-functions+)
+                   (return-from too-many-functions-p t))
+                 (loop for tail = x then (cdr tail)
+                       while (consp tail)
+                       do (walk (car tail))))))
+      (walk form)
+      nil)))
 
 (defparameter +large-form+ 2000
   "A compiled top-level form of more conses than this is compiled by the

@@ -547,4 +547,31 @@ other
 (#f #t #f)
 (#t #f #f #f #t #t #t)
 ")
+ ;; A form of more functions than the host compiler can compile as one:
+ ;; 700 unwind-protects, 350 handler-cases and 2100 nested methods (Bugs08 L7)
+ (many-functions-in-one-form
+  "(define-macro cleanups (depth copies)
+  (bind ((one (for ((i 0 (+ i 1))
+                    (form 1 (list 'unwind-protect form '(set! count (+ count 1)))))
+                   ((= i depth) form))))
+    (cons '+ (for ((j 0 (+ j 1)) (forms '() (cons one forms))) ((= j copies) forms)))))
+(define-macro handlers (depth copies)
+  (bind ((one (for ((i 0 (+ i 1)) (form 1 (list 'handler-case form '((<error>) 0))))
+                   ((= i depth) form))))
+    (cons '+ (for ((j 0 (+ j 1)) (forms '() (cons one forms))) ((= j copies) forms)))))
+(define-macro nest-methods (n)
+  (for ((i 0 (+ i 1)) (form 42 (list 'method '() form)))
+       ((= i n) form)))
+(define count 0)
+(print (cleanups 100 7))
+(print count)
+(print (handlers 50 7))
+(define f (nest-methods 2100))
+(define-method call-all (f n) (if (= n 0) f (call-all (f) (- n 1))))
+(print (call-all f 2100))"
+  "7
+700
+7
+42
+")
 )

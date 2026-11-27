@@ -443,6 +443,27 @@ made-specially
 (print (list x (f 3) (g 3) (h 3) (+ (h 1) 10)))"
   "(3 4 ((4 3)) 3 13)
 ")
+ ;; A local method called once, not in tail position -- in a bind-exit --
+ ;; where the value goes on to a label of its own: a loop's result form,
+ ;; the base case of a local loop, a nested bind-methods (Bugs08 C3).
+ (single-contified-call-in-a-loop-result
+  "(define-method t1 (n)
+  (list (dotimes (i n (bind-methods ((g () i)) (bind-exit (k) (g)))))))
+(define-method t2 (c)
+  (list (for ((i 0 (+ i 1))) ((= i 2) (bind-methods ((f () i)) (bind-exit (k) (when c (k 9)) (f)))))))
+(define-method t3 ()
+  (list (for ((i 0 (+ i 1)))
+             ((= i 2) (bind-methods ((f (n) (if (= n 0) i (f (- n 1))))) (bind-exit (k) (f 3)))))))
+(define-method t4 ()
+  (list (bind-methods ((g (x) (if (= x 0) (bind-methods ((f () x)) (bind-exit (k) (f))) (g (- x 1)))))
+          (g 2))))
+(define-method t5 ()
+  (list (bind-methods ((g () 1)) (bind-methods ((f () 2) (h () (f))) (bind-exit (k) (h))))))
+(define-method t6 (c)
+  (list (while c (set! c #f) (bind-methods ((f () 1)) (bind-exit (k) (f))))))
+(print (list (t1 2) (t2 #f) (t2 #t) (t3) (t4) (t5) (t6 #t)))"
+  "((2) (2) (9) (2) (0) (2) (#f))
+")
  ;; A cond of hundreds of clauses and an and of hundreds of forms, nested
  ;; deeper than the C is indented (Bugs06 C4): returned, and as an argument.
  (long-cond-and-and

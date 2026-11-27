@@ -837,7 +837,12 @@ with constant keywords it takes."
   (gen-jump (ir-fn-required target) (ir-call-arguments e))
   (emit "goto ~a;" (group-label group target))
   (when (eq e (group-entry group))
-    (emit "~a:;" (dest-label (group-dest group)))))
+    (emit "~a:;" (dest-label (group-dest group)))
+    ;; The values are in DEST now.  If DEST goes on to a label of its own
+    ;; -- an enclosing group's, or an exit's -- so does the call: the
+    ;; group's blocks follow, not what comes after DEST.
+    (when (and (dest-label dest) (not (eq dest (group-dest group))))
+      (emit "goto ~a;" (dest-label dest)))))
 
 (defun group-label (group fn)
   (or (gethash fn (group-labels group))

@@ -215,87 +215,30 @@ the keyword arguments REST."
 (add-method dylan/size (one-arg 'string <byte-string> #'length))
 (add-method dylan/size (one-arg 'string <unicode-string> #'length))
 
-(add-method dylan/class-for-copy
-            (dylan%function->method
-             (make-param-list `((string ,<unicode-string>)) nil nil nil)
-             (lambda (x)
-               (declare (ignore x))
-               <unicode-string>)))
-
-(add-method dylan/class-for-copy
-            (dylan%function->method one-string
-                                    (lambda (x)
-                                      (declare (ignore x))
-                                      <byte-string>)))
+(dolist (class (list <byte-string> <unicode-string>))
+  (add-method dylan/empty?
+              (one-arg 'string class (lambda (s) (bool (zerop (length s)))))))
 
 ;;;;
 ;;;; Functions for Sequences (page 104)
 ;;;;
-(dolist (class (list <byte-string> <unicode-string>))
-  (add-method
-   dylan/add
-   (dylan%function->method
-    (make-param-list `((string ,class) (object ,<object>)) nil nil nil)
-    (lambda (the-string new-element)
-      (check-byte-character the-string new-element)
-      (string-like the-string
-                   (concatenate 'string (string new-element) the-string))))))
-
 (add-method
  dylan/concatenate
  (dylan%function->method
   (make-param-list `((byte-string ,<byte-string>)) nil 'rest nil)
   (lambda (string-1 &rest rest)
     (check-bounded "concatenate" rest)
-    ;; A new string, even of one argument (chapter 12)
-    (let ((result (copy-seq string-1)))
-      (dolist (s (mapcar (lambda (seq) (library-as <byte-string> seq))
-                         rest)
-               result)
-        (setf result (concatenate 'string result s)))))))
+    ;; Byte strings, most often, at once, if the class-for-copy is
+    ;; <byte-string>; else as any sequence, as the compiled library has it
+    (let ((class (dylan-call dylan/class-for-copy string-1)))
+      (if (and (eq class <byte-string>)
+               (every (lambda (s) (eq (get-type s) <byte-string>)) rest))
+          ;; A new string, even of one argument (chapter 12)
+          (let ((result (copy-seq string-1)))
+            (dolist (s rest result)
+              (setf result (concatenate 'string result s))))
+          (concatenate-as-class class (cons string-1 rest)))))))
 
-(add-method
- dylan/concatenate
- (dylan%function->method
-  (make-param-list `((unicode-string ,<unicode-string>)) nil 'rest nil)
-  (lambda (string-1 &rest rest)
-    (check-bounded "concatenate" rest)
-    (as-unicode-string
-     (apply #'concatenate 'string string-1
-            (mapcar (lambda (seq) (library-as <unicode-string> seq)) rest))))))
-
-;;; Any other <string>, of a class of the program's own
-(add-method
- dylan/concatenate
- (dylan%function->method
-  (make-param-list `((string ,<string>)) nil 'rest nil)
-  (lambda (string-1 &rest rest)
-    (check-bounded "concatenate" rest)
-    (list->sequence-like string-1
-                         (mapcan #'sequence->list (cons string-1 rest))))))
-
-(dolist (class (list <byte-string> <unicode-string>))
-  (add-method
-   dylan/reverse
-   (dylan%function->method
-    (make-param-list `((string ,class)) nil nil nil)
-    (lambda (string-1)
-      (let ((result (make-string (length string-1))))
-        (do ((from (- (length string-1) 1) (- from 1))
-             (to 0 (+ to 1)))
-            ((< from 0) (string-like string-1 result))
-          (setf (char result to) (char string-1 from))))))))
-
-(dolist (class (list <byte-string> <unicode-string>))
-  (add-method
-   dylan/reverse!
-   (dylan%function->method
-    (make-param-list `((string ,class)) nil nil nil)
-    (lambda (string-1)
-      (do ((from (- (length string-1) 1) (- from 1))
-           (to 0 (+ to 1)))
-          ((<= from to) string-1)
-        (rotatef (char string-1 to) (char string-1 from)))))))
 
 ;;;; Operations on Strings (page 119)
 
@@ -404,9 +347,8 @@ the keyword arguments REST."
 (dolist (class (list <byte-string> <unicode-string>))
   (add-method
    dylan/element
-   (dylan%dylan-callable->method
-    (make-param-list `((byte-string ,class) (index ,<integer>))
-                     nil nil '(:default))
+   (element-method
+    class
     (lambda (multiple-values next-method string-value index &rest rest)
       (declare (ignore multiple-values))
       (dylan%keyword-validate next-method rest '(:default))

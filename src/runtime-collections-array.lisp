@@ -50,22 +50,6 @@
                   dylan/set-array-value! dylan/set-array-dimensions!))
 (declaim (ftype function storage-less-array-p)) ; runtime-collections-vector.lisp
 
-(add-method
- dylan/shallow-copy
- (dylan%function->method
-  (make-param-list `((array ,<array>)) nil nil nil)
-  (lambda (array)
-    (let* ((dimensions (dylan-call dylan/dimensions array))
-           (new-array (library-make <array> :dimensions dimensions))
-           (key-sequence (dylan-call dylan/key-sequence array)))
-      (do ((state (initial-state key-sequence)
-                  (next-state key-sequence state)))
-          ((not state)
-           (library-as (dylan-call dylan/class-for-copy array)
-                       new-array))
-        (let ((key (current-element key-sequence state)))
-          (library-element-setter new-array key
-                      (library-element array key))))))))
 
 (add-method
  dylan/as
@@ -334,7 +318,7 @@ in a compiled program."
 (add-method
  dylan/element
  (dylan%dylan-callable->method
-  (make-param-list `((array ,<array>) (index ,<sequence>))
+  (make-param-list `((array ,<%general-array>) (index ,<sequence>))
                    nil nil '(:default))
   (lambda (multiple-values next-method array-instance index-sequence &rest rest)
     (declare (ignore multiple-values))

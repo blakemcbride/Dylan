@@ -5461,4 +5461,105 @@ after
 13: #((1 3) (2 4))
 14: (made made made)
 ")
+ ;; A program's element and size methods on <list> are called for the
+ ;; library's lists, as no library method is more specific (Bugs08 B7)
+ (program-methods-on-list
+  "(define-method element ((l <list>) k #key default) 'mine)
+(define-method size ((l <list>)) 'mine)
+(print (list (element '(1 2 3) 1) (first '(1 2 3)) (second (list 1 2 3)) (third '(1 2 3))
+             (element '() 0) (size '()) (size '(1))))
+(define-method element ((l <pair>) k #key default) 'pair)
+(print (list (element '(1 2 3) 1) (first '(1 2 3)) (element '() 0)))"
+  "(mine mine mine mine mine mine mine)
+(pair pair mine)
+")
+ ;; A program's methods on <vector>: which are called for the library's
+ ;; vectors and strings, the same in both implementations (Bugs08 B7)
+ (program-methods-on-vector
+  "(define-method p (n l) (format #t \"~a: ~s~%\" n l))
+(define-method m? (f) (handler-case (if (id? (f) (quote mine)) (quote mine) (quote lib)) ((<error> condition: c) (quote err))))
+(define-method size ((x <vector>)) 'mine)
+(define-method empty? ((x <vector>)) 'mine)
+(define-method copy-sequence ((x <vector>) #key start end) 'mine)
+(define-method fill! ((x <vector>) v #key start end) 'mine)
+(define-method reverse! ((x <vector>)) 'mine)
+(define-method concatenate ((x <vector>) #rest more) 'mine)
+(define-method add ((x <vector>) e) 'mine)
+(define-method sort! ((x <vector>) #key test stable) 'mine)
+(define-method reverse ((x <vector>)) 'mine)
+(define-method remove! ((x <vector>) e #key test count) 'mine)
+(define-method element ((x <vector>) k #key default) 'mine)
+(define-method class-for-copy ((x <vector>)) 'mine)
+(p \"vec\" (list (m? (method () (size (vector 1 2)))) (m? (method () (empty? (vector 1 2)))) (m? (method () (copy-sequence (vector 1 2)))) (m? (method () (fill! (vector 1 2) #\\a))) (m? (method () (reverse! (vector 1 2)))) (m? (method () (concatenate (vector 1 2)))) (m? (method () (add (vector 1 2) #\\a))) (m? (method () (sort! (vector 1 2)))) (m? (method () (reverse (vector 1 2)))) (m? (method () (remove! (vector 1 2) #\\a))) (m? (method () (element (vector 1 2) 0))) (m? (method () (class-for-copy (vector 1 2))))))
+(p \"sv\" (list (m? (method () (size (as <stretchy-vector> '(1 2))))) (m? (method () (empty? (as <stretchy-vector> '(1 2))))) (m? (method () (copy-sequence (as <stretchy-vector> '(1 2))))) (m? (method () (fill! (as <stretchy-vector> '(1 2)) #\\a))) (m? (method () (reverse! (as <stretchy-vector> '(1 2))))) (m? (method () (concatenate (as <stretchy-vector> '(1 2))))) (m? (method () (add (as <stretchy-vector> '(1 2)) #\\a))) (m? (method () (sort! (as <stretchy-vector> '(1 2))))) (m? (method () (reverse (as <stretchy-vector> '(1 2))))) (m? (method () (remove! (as <stretchy-vector> '(1 2)) #\\a))) (m? (method () (element (as <stretchy-vector> '(1 2)) 0))) (m? (method () (class-for-copy (as <stretchy-vector> '(1 2)))))))
+(p \"str\" (list (m? (method () (size (copy-sequence \"ab\")))) (m? (method () (empty? (copy-sequence \"ab\")))) (m? (method () (copy-sequence (copy-sequence \"ab\")))) (m? (method () (fill! (copy-sequence \"ab\") #\\a))) (m? (method () (reverse! (copy-sequence \"ab\")))) (m? (method () (concatenate (copy-sequence \"ab\")))) (m? (method () (add (copy-sequence \"ab\") #\\a))) (m? (method () (sort! (copy-sequence \"ab\")))) (m? (method () (reverse (copy-sequence \"ab\")))) (m? (method () (remove! (copy-sequence \"ab\") #\\a))) (m? (method () (element (copy-sequence \"ab\") 0))) (m? (method () (class-for-copy (copy-sequence \"ab\"))))))
+(p \"ustr\" (list (m? (method () (size (as <unicode-string> \"ab\")))) (m? (method () (empty? (as <unicode-string> \"ab\")))) (m? (method () (copy-sequence (as <unicode-string> \"ab\")))) (m? (method () (fill! (as <unicode-string> \"ab\") #\\a))) (m? (method () (reverse! (as <unicode-string> \"ab\")))) (m? (method () (concatenate (as <unicode-string> \"ab\")))) (m? (method () (add (as <unicode-string> \"ab\") #\\a))) (m? (method () (sort! (as <unicode-string> \"ab\")))) (m? (method () (reverse (as <unicode-string> \"ab\")))) (m? (method () (remove! (as <unicode-string> \"ab\") #\\a))) (m? (method () (element (as <unicode-string> \"ab\") 0))) (m? (method () (class-for-copy (as <unicode-string> \"ab\"))))))"
+  "vec: (lib lib lib lib mine mine mine mine lib mine lib mine)
+sv: (lib mine mine mine mine mine err mine mine lib lib mine)
+str: (lib lib lib mine mine err mine mine mine mine lib mine)
+ustr: (lib lib lib mine mine mine mine mine mine mine lib mine)
+")
+ ;; A program's methods on <string> and <sequence>: which are called for the
+ ;; library's strings, ranges, lists and deques (Bugs08 B7)
+ (program-methods-on-string-and-sequence
+  "(define-method p (n l) (format #t \"~a: ~s~%\" n l))
+(define-method m? (f) (handler-case (if (id? (f) (quote mine)) (quote mine) (quote lib)) ((<error> condition: c) (quote err))))
+(define-method size ((x <string>)) 'mine)
+(define-method empty? ((x <string>)) 'mine)
+(define-method copy-sequence ((x <string>) #key start end) 'mine)
+(define-method reverse ((x <string>)) 'mine)
+(define-method reverse! ((x <string>)) 'mine)
+(define-method class-for-copy ((x <string>)) 'mine)
+(define-method concatenate ((x <string>) #rest more) 'mine)
+(define-method add ((x <string>) e) 'mine)
+(define-method element ((x <string>) k #key default) 'mine)
+(define-method sort ((x <sequence>) #key test stable) 'mine)
+(define-method concatenate ((x <sequence>) #rest more) 'mine)
+(define-method add ((x <sequence>) e) 'mine)
+(define-method empty? ((x <sequence>)) 'mine)
+(p \"str\" (list (m? (method () (size (copy-sequence \"ab\")))) (m? (method () (empty? (copy-sequence \"ab\")))) (m? (method () (copy-sequence (copy-sequence \"ab\")))) (m? (method () (reverse (copy-sequence \"ab\")))) (m? (method () (reverse! (copy-sequence \"ab\")))) (m? (method () (class-for-copy (copy-sequence \"ab\")))) (m? (method () (concatenate (copy-sequence \"ab\")))) (m? (method () (add (copy-sequence \"ab\") #\\a))) (m? (method () (element (copy-sequence \"ab\") 0))) (m? (method () (sort (copy-sequence \"ab\"))))))
+(p \"ustr\" (list (m? (method () (size (as <unicode-string> \"ab\")))) (m? (method () (empty? (as <unicode-string> \"ab\")))) (m? (method () (copy-sequence (as <unicode-string> \"ab\")))) (m? (method () (reverse (as <unicode-string> \"ab\")))) (m? (method () (reverse! (as <unicode-string> \"ab\")))) (m? (method () (class-for-copy (as <unicode-string> \"ab\")))) (m? (method () (concatenate (as <unicode-string> \"ab\")))) (m? (method () (add (as <unicode-string> \"ab\") #\\a))) (m? (method () (element (as <unicode-string> \"ab\") 0))) (m? (method () (sort (as <unicode-string> \"ab\"))))))
+(p \"range\" (list (m? (method () (size (range from: 0 up-to: 2)))) (m? (method () (empty? (range from: 0 up-to: 2)))) (m? (method () (copy-sequence (range from: 0 up-to: 2)))) (m? (method () (reverse (range from: 0 up-to: 2)))) (m? (method () (reverse! (range from: 0 up-to: 2)))) (m? (method () (class-for-copy (range from: 0 up-to: 2)))) (m? (method () (concatenate (range from: 0 up-to: 2)))) (m? (method () (add (range from: 0 up-to: 2) #\\a))) (m? (method () (element (range from: 0 up-to: 2) 0))) (m? (method () (sort (range from: 0 up-to: 2))))))
+(p \"list\" (list (m? (method () (size (list 1 2)))) (m? (method () (empty? (list 1 2)))) (m? (method () (copy-sequence (list 1 2)))) (m? (method () (reverse (list 1 2)))) (m? (method () (reverse! (list 1 2)))) (m? (method () (class-for-copy (list 1 2)))) (m? (method () (concatenate (list 1 2)))) (m? (method () (add (list 1 2) #\\a))) (m? (method () (element (list 1 2) 0))) (m? (method () (sort (list 1 2))))))
+(p \"deque\" (list (m? (method () (size (as <deque> '(1 2))))) (m? (method () (empty? (as <deque> '(1 2))))) (m? (method () (copy-sequence (as <deque> '(1 2))))) (m? (method () (reverse (as <deque> '(1 2))))) (m? (method () (reverse! (as <deque> '(1 2))))) (m? (method () (class-for-copy (as <deque> '(1 2))))) (m? (method () (concatenate (as <deque> '(1 2))))) (m? (method () (add (as <deque> '(1 2)) #\\a))) (m? (method () (element (as <deque> '(1 2)) 0))) (m? (method () (sort (as <deque> '(1 2)))))))"
+  "str: (lib lib lib mine mine mine err mine lib mine)
+ustr: (lib lib lib mine mine mine mine mine lib mine)
+range: (lib lib lib lib lib lib mine mine lib mine)
+list: (lib lib lib lib lib lib mine lib lib mine)
+deque: (lib mine lib lib lib lib mine lib lib mine)
+")
+ ;; reverse!, sort! and fill! write the library's own sequences directly,
+ ;; and remove! reads them by their iteration protocol (Bugs08 B7)
+ (library-writes-its-own-sequences
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method current-element ((v <stretchy-vector>) (i <integer>)) (list 's (element v i)))
+(define-method current-element ((v <deque>) (i <integer>)) (list 'd (element v i)))
+(define-method (setter current-element) ((v <simple-object-vector>) (i <integer>) x) (set! (element v i) (list 'w x)))
+(define-method (setter current-element) ((v <stretchy-vector>) (i <integer>) x) (set! (element v i) (list 'w x)))
+(define-method (setter current-element) ((v <deque>) (i <integer>) x) (set! (element v i) (list 'w x)))
+(define-method (setter current-element) ((v <byte-string>) (i <integer>) x) (set! (element v i) (as-uppercase x)))
+(define-method f (n) (list (vector 3 1 2) (as <stretchy-vector> '(3 1 2)) (as <deque> '(3 1 2)) (copy-sequence \"cab\")))
+(define-method each (name g) (for ((l (f 0) (cdr l)) (i 0 (+ i 1))) ((empty? l)) (p (format #f \"~a ~a\" name i) (method () (g (car l))))))
+(define-method key (a) (if (instance? a <character>) (as <integer> a) (if (instance? a <list>) (second a) a)))
+(each \"reverse!\" (method (s) (reverse! s) s))
+(each \"sort!\" (method (s) (sort! s test: (method (a b) (< (key a) (key b)))) s))
+(each \"fill!\" (method (s) (fill! s (element s 0) start: 1) s))
+(each \"remove!\" (method (s) (remove! s (element s 1) test: (method (a b) (= (key a) (key b))))))"
+  "reverse! 0: #(2 1 3)
+reverse! 1: {<stretchy-vector> 2 1 3}
+reverse! 2: {<deque> 2 1 3}
+reverse! 3: \"bac\"
+sort! 0: #(1 2 3)
+sort! 1: {<stretchy-vector> (s 1) (s 2) (s 3)}
+sort! 2: {<deque> (d 1) (d 2) (d 3)}
+sort! 3: \"abc\"
+fill! 0: #(3 3 3)
+fill! 1: {<stretchy-vector> 3 (w 3) (w 3)}
+fill! 2: {<deque> 3 (w 3) (w 3)}
+fill! 3: \"cCC\"
+remove! 0: #(3 2)
+remove! 1: {<stretchy-vector> (s 3) (s 2)}
+remove! 2: {<deque> (d 3) (d 2)}
+remove! 3: \"cb\"
+")
 )

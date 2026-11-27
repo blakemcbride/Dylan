@@ -330,10 +330,17 @@ module: dylan
 ;;; order, and is the result.
 (define %replace-elements!
   (method (s l)
-    (for ((state (initial-state s) (next-state s state))
-          (l l (cdr l)))
-         ((or (not state) (id? l '())) s)
-      (set! (current-element s state) (car l)))))
+    (if (or (%library-vector? s) (id? (%object-class s) <deque>))
+        ;; One of the library's own is written as the library reads it,
+        ;; not by a program's methods on the iteration protocol, as the
+        ;; interpreter writes it (Bugs08 B7)
+        (for ((l l (cdr l)) (i 0 (binary+ i 1)))
+             ((id? l '()) s)
+          (%library-element-setter s i (car l)))
+        (for ((state (initial-state s) (next-state s state))
+              (l l (cdr l)))
+             ((or (not state) (id? l '())) s)
+          (set! (current-element s state) (car l))))))
 
 ;;; A deque's too as the library reads it, as the interpreter's method
 ;;; reads it (Bugs08 B5)

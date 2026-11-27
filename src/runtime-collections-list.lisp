@@ -160,9 +160,8 @@
                                              :type <list>)))
                     (t length))))))
 
-(add-method dylan/size
-            (one-arg 'pair <empty-list>
-                     (lambda (pair) (declare (ignore pair)) 0)))
+(add-method dylan/empty?
+            (one-arg 'list <list> (lambda (list) (bool (not (consp list))))))
 
 (add-method
  dylan/member?
@@ -196,21 +195,6 @@
                          (lambda (list-1 val)
                            ;; Like the book (p. 117)
                            (dylan-call dylan/cons val list-1))))
-
-(add-method
- dylan/concatenate
- (dylan%function->method
-  at-least-one-list
-  (lambda (list-1 &rest rest)
-    (check-bounded "concatenate" (cons list-1 rest))
-    ;; A new list: every list is copied, the last too.
-    (let ((result '()))
-      (dolist (l (cons list-1 (mapcar (lambda (seq) (library-as <list> seq))
-                                      rest)))
-        (loop for tail = l then (list-rest (cdr tail))
-              while tail
-              do (push (car tail) result)))
-      (nreverse result)))))
 
 (add-method dylan/reverse
             (dylan%function->method
@@ -398,8 +382,8 @@ until the walk, a step at a time, meets SLOW, moved half as fast."
 
 (add-method
  dylan/element
- (dylan%dylan-callable->method
-  (make-param-list `((list ,<list>) (index ,<integer>)) nil nil '(:default))
+ (element-method
+  <list>
   (lambda (multiple-values next-method list-1 index &rest rest)
     (declare (ignore multiple-values))
     (dylan%keyword-validate next-method rest '(:default))

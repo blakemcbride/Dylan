@@ -47,11 +47,6 @@
 
 (in-package #:dylan)
 
-(add-method                             ; To override <array> handling
- dylan/shallow-copy
- (dylan%function->method
-  (make-param-list `((vector ,<vector>)) nil nil nil)
-  (lambda (seq) (dylan-call dylan/copy-sequence seq))))
 
 (add-method
  dylan/as
@@ -187,10 +182,29 @@
 ;;;
 ;;; Functions for collections
 ;;;
+;;; On the classes the compiled library's are (Bugs08 B7)
+(dolist (class (list <simple-object-vector> <stretchy-vector>))
+  (add-method dylan/size (one-arg 'sov class (lambda (vect) (length (vector-value vect))))))
+
+(add-method dylan/empty?
+            (one-arg 'sov <simple-object-vector> (lambda (v) (bool (zerop (length v))))))
+
+;;; fill! of a simple vector: its own elements, as the compiled library
+;;; fills one
 (add-method
- dylan/size
- (one-arg 'sov <vector>
-          (lambda (vect) (length (vector-value vect)))))
+ dylan/fill!
+ (dylan%dylan-callable->method
+  (make-param-list `((vector ,<simple-object-vector>) (value ,<object>))
+                   nil nil '(:start :end))
+  (lambda (multiple-values next-method vector new-value &rest rest)
+    (declare (ignore multiple-values))
+    (dylan%keyword-validate next-method rest '(:start :end))
+    (let* ((start (dylan%find-keyword rest :start (lambda () 0)))
+           (end (check-start-end "fill!: bad start: or end: for ~s: ~s ~s"
+                                 vector start
+                                 (dylan%find-keyword rest :end (lambda () dylan%false)))))
+      (fill vector new-value :start start :end end)
+      vector))))
 
 ;;;
 ;;; Functions for sequences
@@ -200,13 +214,6 @@
 ;;; the default methods.  (Thomas's methods on <vector> stored into a
 ;;; simple vector, which signals, and concatenated by calling concatenate
 ;;; again, which came back to the program's method.)
-
-(add-method
- dylan/add
- (dylan%function->method
-  one-simple-object-vector-and-an-object
-  (lambda (sov new-element)
-    (coerce (cons new-element (coerce sov 'list)) 'simple-vector))))
 
 (add-method
  dylan/add
@@ -249,18 +256,6 @@
       (set-stretchy-dimensions! s-vector (list (+ size 1)))
       s-vector))))
 
-(add-method
- dylan/concatenate
- (dylan%function->method
-  (make-param-list `((sov ,<simple-object-vector>)) nil 'rest nil)
-  (lambda (vector-1 &rest rest)
-    (check-bounded "concatenate" rest)
-    (let ((result (coerce vector-1 'list)))
-      (dolist (v (mapcar (lambda (seq)
-                           (library-as <simple-object-vector> seq))
-                         rest)
-                 (coerce result 'simple-vector))
-        (setf result (append result (coerce v 'list))))))))
 
 
 (add-method
@@ -271,13 +266,13 @@
   (lambda (multiple-values next-method s-vector value &rest rest)
     (declare (ignore multiple-values))
     (dylan%keyword-validate next-method rest '(:test :count))
+    ;; Its elements as its iteration gives them, as the compiled library
+    ;; reads them (Bugs08 B7)
     (let* ((test? (dylan%find-keyword rest :test (lambda () dylan/id?)))
-           (count (dylan%find-keyword
-                   rest :count
-                   (lambda ()
-                     (car (dylan-call dylan/get-array-dimensions s-vector)))))
-           (old-vector (dylan-call dylan/get-array-value s-vector))
-           (new-vector (remove-elements old-vector value test? count)))
+           (count (dylan%find-keyword rest :count (lambda () nil)))
+           (new-vector (coerce (remove-from-list (sequence->list s-vector)
+                                                 value test? count)
+                               'simple-vector)))
       (dylan-call dylan/set-array-value! s-vector new-vector)
       (dylan-call dylan/set-array-dimensions! s-vector
                   (list (length new-vector)))
@@ -310,64 +305,6 @@
           ((< from 0) result)
         (setf (aref result to) (aref vector-1 from)))))))
 
-(add-method
- dylan/reverse
- (dylan%function->method
-  one-stretchy-vector
-  (lambda (s-vector)
-    ;; An instance of the class-for-copy (chapter 12)
-    (if (eq (dylan-call dylan/class-for-copy s-vector) <stretchy-vector>)
-        (let* ((vector-1 (dylan-call dylan/get-array-value s-vector))
-               (result (make-array (length vector-1)))
-               (result-s-vector (library-make <stretchy-vector>)))
-          (do ((from (- (length vector-1) 1) (- from 1))
-               (to 0 (+ to 1)))
-              ((< from 0) result)
-            (setf (aref result to) (aref vector-1 from)))
-          (dylan-call dylan/set-array-value! result-s-vector result)
-          (dylan-call dylan/set-array-dimensions! result-s-vector
-                      (list (length result)))
-          result-s-vector)
-        (copy-like s-vector (reverse (sequence->list s-vector)))))))
-
-(add-method
- dylan/reverse!
- (dylan%function->method
-  one-simple-object-vector
-  (lambda (vector-1)
-    (do ((from (- (length vector-1) 1) (- from 1))
-         (to 0 (+ to 1)))
-        ((<= from to) vector-1)
-      (rotatef (aref vector-1 to) (aref vector-1 from))))))
-
-(add-method
- dylan/reverse!
- (dylan%function->method
-  one-stretchy-vector
-  (lambda (s-vector)
-    (let ((vector-1 (dylan-call dylan/get-array-value s-vector)))
-      (do ((from (- (length vector-1) 1) (- from 1))
-           (to 0 (+ to 1)))
-          ((<= from to) s-vector)
-        (rotatef (aref vector-1 to) (aref vector-1 from)))))))
-
-(add-method
- dylan/sort!
- (dylan%dylan-callable->method
-  (make-param-list `((stretchy-vector ,<stretchy-vector>))
-                   nil nil '(:test :stable))
-  (lambda (multiple-values next-method s-vector &rest rest)
-    (declare (ignore multiple-values))
-    (dylan%keyword-validate next-method rest '(:test :stable))
-    (let ((test? (dylan%find-keyword rest :test (lambda () dylan/<))))
-      (dylan%find-keyword rest :stable (lambda () nil)) ; Ignored
-      (dylan-call dylan/set-array-value!
-                  s-vector
-                  (library-as <simple-object-vector>
-                              (merge-sort-list (library-as <list> s-vector)
-                                               (lambda (x y)
-                                                 (true? (dylan-call test? x y))))))
-      s-vector))))                      ; Not the internal simple vector
 
 (defparameter dylan/vector
   (dylan%function->method
@@ -384,12 +321,7 @@
 ;;; Collection Keys
 ;;;
 
-(add-method
- dylan/element
- (dylan%dylan-callable->method
-  (make-param-list `((vector ,<vector>) (index ,<integer>))
-                   nil nil '(:default))
-  (lambda (multiple-values next-method vector index &rest rest)
+(defun vector-element-at (multiple-values next-method vector index &rest rest)
     (declare (ignore multiple-values))
     (dylan%keyword-validate next-method rest '(:default))
     (if (storage-less-array-p vector)
@@ -409,28 +341,14 @@
                  (dylan-call
                   dylan/error
                   "element: there is no element at the index ~s"
-                  index)))))))))
+                  index)))))))
 
 ;;; Any other key: the index it denotes, if any (INDEX-KEY), as for any
 ;;; sequence.  (Without this, the <explicit-key-collection> method would
-;;; take it, since a vector is an <array>.)
-(add-method
- dylan/element
- (dylan%dylan-callable->method
-  (make-param-list `((vector ,<vector>) (key ,<object>))
-                   nil nil '(:default))
-  (lambda (multiple-values next-method vector key &rest rest)
-    (declare (ignore multiple-values))
-    (dylan%keyword-validate next-method rest '(:default))
-    (let ((index (index-key key)))
-      (if index
-          (apply #'library-element vector index rest)
-          (dylan%find-keyword
-           rest :default
-           (lambda ()
-             (dylan-call dylan/error
-                         "element: there is no element at the index ~s"
-                         key))))))))
+;;; take it, since a vector is an <array>.)  On the classes the compiled
+;;; library's methods are (Bugs08 B7).
+(dolist (class (list <vector> <simple-object-vector> <stretchy-vector>))
+  (add-method dylan/element (element-method class #'vector-element-at)))
 
 ;;;
 ;;; Mutable Collections

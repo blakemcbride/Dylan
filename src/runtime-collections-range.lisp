@@ -264,8 +264,8 @@ K0, K0 + D, K0 + 2D, ...: on RANGE's grid if RANGE is a range of floats."
 ;;; gives it (runtime-collections-iterate.lisp), found without the walk.
 (add-method
  dylan/element
- (dylan%dylan-callable->method
-  (make-param-list `((range ,<range>) (key ,<integer>)) nil nil '(:default))
+ (element-method
+  <range>
   (lambda (multiple-values next-method range key &rest rest)
     (declare (ignore multiple-values))
     (dylan%keyword-validate next-method rest '(:default))
@@ -355,16 +355,18 @@ K0, K0 + D, K0 + 2D, ...: on RANGE's grid if RANGE is a range of floats."
 ;;;; Functions for Sequences (page 104)
 ;;;;
 
+;;; A list, the class-for-copy of a range, by the next method, as for any
+;;; sequence (chapter 12), as the compiled library has it; add! makes one
+;;; too.
 (add-method
  dylan/add
- (dylan%function->method
+ (dylan%dylan-callable->method
   one-range-and-an-object
-  ;; A list, the class-for-copy of a range, as for any sequence (chapter
-  ;; 12); add! makes one too.
-  (lambda (the-range new-element)
+  (lambda (multiple-values next-method the-range new-element)
+    (declare (ignore multiple-values))
     (unless (collection-size the-range)
       (dylan-call dylan/error "add: the range is unbounded"))
-    (cons new-element (sequence->list the-range)))))
+    (funcall next-method nil nil the-range new-element))))
 
 (add-method
  dylan/add!
@@ -395,21 +397,32 @@ K0, K0 + D, K0 + 2D, ...: on RANGE's grid if RANGE is a range of floats."
                the-range)
               (t (dylan-call dylan/error "add: the range is unbounded"))))))))
 
+(add-method dylan/empty?
+            (one-arg 'range <range>
+                     (lambda (range)
+                       (let ((n (collection-size range))) (bool (and n (zerop n)))))))
+
+;;; sort and sort! of an unbounded range: as the range as a sequence, as
+;;; the compiled library has them
 (add-method
- dylan/remove!
+ dylan/sort
  (dylan%dylan-callable->method
-  (make-param-list `((range ,<range>) (value ,<object>))
-                   nil nil '(:count :test))
-  (lambda (multiple-values next-method range value &rest rest)
+  (make-param-list `((range ,<range>)) nil nil '(:test :stable))
+  (lambda (multiple-values next-method range &rest rest)
     (declare (ignore multiple-values))
-    (dylan%keyword-validate next-method rest '(:count :test))
-    (check-range-bounded "remove!" range)
-    (let ((test (dylan%find-keyword rest :test (lambda () dylan/id?)))
-          (count (dylan%find-keyword rest :count
-                                     (lambda () (collection-size range)))))
-      (if count
-          (dylan-call dylan/remove range value :test test :count count)
-          (dylan-call dylan/remove range value :test test))))))
+    (unless (collection-size range)
+      (dylan-call dylan/error "as: the range is unbounded"))
+    (apply next-method nil nil range rest))))
+
+(add-method
+ dylan/sort!
+ (dylan%dylan-callable->method
+  (make-param-list `((range ,<range>)) nil nil '(:test :stable))
+  (lambda (multiple-values next-method range &rest rest)
+    (declare (ignore multiple-values))
+    (unless (collection-size range)
+      (dylan-call dylan/error "as: the range is unbounded"))
+    (apply next-method nil nil range rest))))
 
 (add-method
  dylan/remove-duplicates!
@@ -438,17 +451,17 @@ K0, K0 + D, K0 + 2D, ...: on RANGE's grid if RANGE is a range of floats."
                                                      (lambda () dylan%false)))))
       (sub-range range start 1 (and end (- end start)))))))
 
+;;; A list, the class-for-copy of a range, by the next method, as for any
+;;; sequence (chapter 12), as the compiled library has it.
 (add-method
  dylan/concatenate
- (dylan%function->method
+ (dylan%dylan-callable->method
   (make-param-list `((range ,<range>)) nil 'rest nil)
-  ;; A list, the class-for-copy of a range, as for any sequence (chapter
-  ;; 12).
-  (lambda (range-1 &rest rest)
+  (lambda (multiple-values next-method range-1 &rest rest)
+    (declare (ignore multiple-values))
     (unless (collection-size range-1)
       (dylan-call dylan/error "concatenate: the range is unbounded"))
-    (check-bounded "concatenate" rest)
-    (mapcan #'sequence->list (cons range-1 rest)))))
+    (apply next-method nil nil range-1 rest))))
 
 (defun range-reverse (range)
   "The bounded RANGE reversed, from the last element by -BY, as many as

@@ -67,7 +67,8 @@ as if that is one of its classes."
    'add one-sequence-and-an-object
    ;; Made of the class-for-copy as the compiled library makes it
    (lambda (sequence new-element)
-     (copy-like sequence (cons new-element (sequence->list sequence))))))
+     ;; Its elements as the compiled library reads them (%own-elements)
+     (copy-like sequence (cons new-element (own-elements sequence))))))
 
 (defparameter dylan/add!
   (dylan%generic-fn 'add! one-sequence-and-an-object
@@ -181,6 +182,18 @@ methods call, not the generic function (Bugs02 B10)."
                          (setf state (next-state seq state))
                          (push cur-element kept))))
                  (return (copy-like seq (nreverse kept)))))))
+
+(defun remove-from-list (elements value test? count)
+  "The list ELEMENTS without up to COUNT (#f or NIL: all) elements TEST?
+finds the same as VALUE, as REMOVE-ELEMENTS removes them."
+  (let ((count (false->nil count))
+        (changed 0)
+        (kept '()))
+    (dolist (element elements (nreverse kept))
+      (if (and (or (null count) (true? (dylan-call dylan/binary< changed count)))
+               (true? (dylan-call test? element value)))
+          (incf changed)
+          (push element kept)))))
 
 (defparameter dylan/remove!
   (dylan%generic-fn
@@ -427,12 +440,36 @@ unbounded range, which has no end to stop at."
    (lambda (seq-1 &rest rest)
      (check-bounded "concatenate" (cons seq-1 rest))
      ;; concatenate-as of the class-for-copy, as in the compiled library
-     (let ((class (dylan-call dylan/class-for-copy seq-1)))
-       (unless (subclass? class <mutable-sequence>)
-         (dylan-call dylan/error
-                     "concatenate-as: the class is not a mutable sequence: ~s"
-                     class))
-       (sequence-of-class class (mapcan #'sequence->list (cons seq-1 rest)))))))
+     (concatenate-as-class (dylan-call dylan/class-for-copy seq-1) (cons seq-1 rest)))))
+
+(declaim (ftype function concatenated-elements))
+
+(defun concatenate-as-class (class sequences)
+  "SEQUENCES concatenated as CLASS, the class-for-copy of the first."
+  (unless (true? (library-instance? class <class>))
+    (dylan-call dylan/error
+                "concatenate-as: the class is not a mutable sequence: ~s" class))
+  (unless (subclass? class <mutable-sequence>)
+    (dylan-call dylan/error
+                "concatenate-as: the class is not a mutable sequence: ~s" class))
+  (sequence-of-class class (concatenated-elements class sequences)))
+
+(defun concatenated-elements (class sequences)
+  "The elements of SEQUENCES in order, as the compiled library's
+%concatenate-as reads them: directly if CLASS is <byte-string> and they are
+byte strings, or <simple-object-vector> and they are simple vectors or
+strings; else a list's itself and any other's by its iteration protocol."
+  (flet ((all-of (&rest classes)
+           (every (lambda (s) (member (get-type s) classes)) sequences)))
+    (if (or (and (eq class <byte-string>) (all-of <byte-string>))
+            (and (eq class <simple-object-vector>)
+                 (all-of <simple-object-vector> <byte-string> <unicode-string>)))
+        (loop for s in sequences append (coerce s 'list))
+        (loop for s in sequences
+              append (if (listp s)
+                         (loop for tail = s then (list-rest (cdr tail))
+                               while tail collect (car tail))
+                         (sequence->list s))))))
 
 ;;; Chapter 12: the elements of INSERT-SEQUENCE overwrite those of the
 ;;; sequence from START (default 0) on, in place; an error is signaled if
@@ -487,7 +524,8 @@ unbounded range, which has no end to stop at."
   (dylan%generic-fn
    'reverse one-sequence
    (lambda (seq-1)
-     (copy-like seq-1 (reverse (sequence->list seq-1))))))
+     ;; Its elements as the compiled library reads them (%own-elements)
+     (copy-like seq-1 (reverse (own-elements seq-1))))))
 
 ;;; Sequences that can reuse storage for reverse! and sort! should
 ;;; (chapter 12): a mutable sequence gets its elements back in the new
@@ -496,17 +534,33 @@ unbounded range, which has no end to stop at."
   (true? (library-instance? sequence <mutable-sequence>)))
 
 (defun replace-elements! (sequence elements)
-  (loop for state = (initial-state sequence) then (next-state sequence state)
-        while (and state elements)
-        do (set-current-element sequence state (pop elements)))
+  (if (and (library-instance-p sequence) (not (listp sequence)))
+      ;; One of the library's own but a list is written as the library
+      ;; reads it, not by a program's methods on the iteration protocol,
+      ;; as the compiled library writes it (Bugs08 B7)
+      (loop for element in elements
+            for i from 0
+            do (library-element-setter sequence i element))
+      (loop for state = (initial-state sequence) then (next-state sequence state)
+            while (and state elements)
+            do (set-current-element sequence state (pop elements))))
   sequence)
 
+;;; reverse! and sort! have methods on <sequence> and <mutable-sequence>,
+;;; as in the compiled library (Bugs08 B7)
 (defparameter dylan/reverse!
   (dylan%generic-fn 'reverse! one-sequence
-                    (lambda (seq-1)
-                      (if (mutable-sequence-p seq-1)
-                          (replace-elements! seq-1 (reverse (sequence->list seq-1)))
-                          (dylan-call dylan/reverse seq-1)))))
+                    (lambda (seq-1) (dylan-call dylan/reverse seq-1))))
+
+;;; A deque's elements too as the library reads them (Bugs08 B5)
+(add-method
+ dylan/reverse!
+ (dylan%function->method
+  (make-param-list `((sequence ,<mutable-sequence>)) nil nil nil)
+  (lambda (seq)
+    (replace-elements! seq (reverse (if (eq (get-type seq) <deque>)
+                                        (library-elements seq)
+                                        (own-elements seq)))))))
 
 ;;; The compiled library's stable merge sort: runs of WIDTH merged into
 ;;; runs twice as long, from one vector to the other, an element of the
@@ -572,17 +626,26 @@ unbounded range, which has no end to stop at."
   (lambda (multiple-values next-method seq &rest rest)
     (declare (ignore multiple-values))
     (dylan%keyword-validate next-method rest '(:test :stable))
-    (when (consp seq)
-      (check-range-bounded "sort!" seq))
     (let* ((test? (dylan%find-keyword rest :test (lambda () dylan/<)))
            (stable (dylan%find-keyword rest :stable (lambda () dylan%false))))
-      ;; A mutable sequence is sorted in place, its elements put back in
-      ;; order, with no copy of it made (which its class may not allow).
-      (if (mutable-sequence-p seq)
-          (replace-elements! seq (merge-sort-list (library-as <list> seq)
+      (dylan-call dylan/sort seq :test test? :stable stable)))))
+
+;;; A mutable sequence is sorted in place, its elements put back in order,
+;;; with no copy of it made (which its class may not allow).
+(add-method
+ dylan/sort!
+ (dylan%dylan-callable->method
+  (make-param-list `((sequence ,<mutable-sequence>)) nil nil '(:test :stable))
+  (lambda (multiple-values next-method seq &rest rest)
+    (declare (ignore multiple-values))
+    (dylan%keyword-validate next-method rest '(:test :stable))
+    (when (consp seq)
+      (check-range-bounded "sort!" seq))
+    (let ((test? (dylan%find-keyword rest :test (lambda () dylan/<))))
+      (dylan%find-keyword rest :stable (lambda () dylan%false)) ; Ignored
+      (replace-elements! seq (merge-sort-list (library-as <list> seq)
                                               (lambda (x y)
-                                                (true? (dylan-call test? x y)))))
-          (dylan-call dylan/sort seq :test test? :stable stable))))))
+                                                (true? (dylan-call test? x y)))))))))
 
 ;;; First, second, third and last take default: (design note 2): the value
 ;;; when the sequence has no such element, which is otherwise an error.

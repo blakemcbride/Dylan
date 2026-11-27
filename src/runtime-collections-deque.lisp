@@ -265,16 +265,12 @@
   (lambda (multiple-values next-method deque value &rest rest)
     (declare (ignore multiple-values))
     (dylan%keyword-validate next-method rest '(:test :count))
-    (let ((test? (dylan%find-keyword rest :test (lambda () dylan/id?)))
-          (left (false->nil (dylan%find-keyword rest :count (lambda () nil))))
-          (kept '()))
-      (dotimes (i (deque-count deque))
-        (let ((element (deque-ref deque i)))
-          (if (and (or (null left) (> left 0))
-                   (true? (dylan-call test? element value)))
-              (when left (decf left))
-              (push element kept))))
-      (deque-refill deque (nreverse kept))))))
+    ;; Its elements as its iteration gives them, as the compiled library
+    ;; reads them (Bugs08 B7)
+    (deque-refill deque
+                  (remove-from-list (sequence->list deque) value
+                                    (dylan%find-keyword rest :test (lambda () dylan/id?))
+                                    (dylan%find-keyword rest :count (lambda () nil)))))))
 
 (add-method
  dylan/remove-duplicates!
@@ -288,54 +284,6 @@
                                   :test test?)))
       (deque-refill old-deque (iterate->list #'identity new-deque))))))
 
-(add-method
- dylan/concatenate
- (dylan%function->method
-  (make-param-list `((deque ,<deque>)) nil t nil)
-  (lambda (deque-1 &rest rest)
-    (check-bounded "concatenate" rest)
-    ;; An instance of the class-for-copy (chapter 12)
-    (if (eq (dylan-call dylan/class-for-copy deque-1) <deque>)
-        (let ((result-deque (library-make <deque>)))
-          (dolist (collection (cons deque-1 rest) result-deque)
-            (iterate! (lambda (element)
-                        (dylan%push-last result-deque element))
-                      collection)))
-        (copy-like deque-1 (mapcan #'sequence->list (cons deque-1 rest)))))))
-
-(add-method
- dylan/reverse
- (dylan%function->method
-  one-deque
-  (lambda (deque-1)
-    ;; An instance of the class-for-copy (chapter 12)
-    (if (eq (dylan-call dylan/class-for-copy deque-1) <deque>)
-        (let ((result (library-make <deque>)))
-          (do ((state (initial-state deque-1)
-                      (next-state deque-1 state)))
-              ((not state) result)
-            (dylan%push result (current-element deque-1 state))))
-        (copy-like deque-1 (reverse (sequence->list deque-1)))))))
-
-(add-method
- dylan/reverse!
- (dylan%function->method
-  one-deque
-  (lambda (deque)
-    (deque-refill deque (nreverse (deque-elements deque))))))
-
-(add-method
- dylan/sort!
- (dylan%dylan-callable->method
-  (make-param-list `((deque ,<deque>)) nil nil '(:test :stable))
-  (lambda (multiple-values next-method deque &rest rest)
-    (declare (ignore multiple-values))
-    (dylan%keyword-validate next-method rest '(:test :stable))
-    (let* ((test? (dylan%find-keyword rest :test (lambda () dylan/<)))
-           (deque-list (merge-sort-list (iterate->list #'identity deque)
-                                    (lambda (x y) (true? (dylan-call test? x y))))))
-      (dylan%find-keyword rest :stable (lambda () nil)) ; Ignored
-      (deque-refill deque deque-list)))))
 
 (defparameter dylan/push
   (dylan%generic-fn 'push one-deque-and-a-value #'dylan%push))

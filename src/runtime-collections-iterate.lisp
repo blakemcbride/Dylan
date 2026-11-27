@@ -231,6 +231,22 @@
   (dylan-call (if (library-instance-p collection) *library-current-key* dylan/current-key)
               collection state))
 
+(defun library-vector-p (sequence)
+  "Whether SEQUENCE is a direct instance of one of the library's vectors,
+strings or stretchy vectors, as the compiled library's %library-vector?."
+  (let ((class (get-type sequence)))
+    (or (eq class <simple-object-vector>) (eq class <byte-string>)
+        (eq class <unicode-string>) (eq class <stretchy-vector>))))
+
+(defun own-elements (sequence)
+  "The elements of SEQUENCE as a list: one of the library's vectors,
+strings or stretchy vectors as the library reads them (Bugs08 B5), any
+other by its iteration protocol, as the compiled library's %own-elements
+reads them."
+  (if (library-vector-p sequence)
+      (library-elements sequence)
+      (iterate->list #'identity sequence)))
+
 (defun library-elements (collection)
   "The elements of COLLECTION, which has an end, as a list, by the iteration
 protocol as the library answers it for its own classes (Bugs08 B6)."
@@ -823,35 +839,39 @@ or REST's default:."
                             key))
                (t default))))))
 
-(add-method
- dylan/element
- (dylan%dylan-callable->method
-  (make-param-list `((sequence ,<sequence>) (key ,<integer>))
-                   nil nil '(:default))
-  (lambda (multiple-values next-method seq key &rest rest)
-    (declare (ignore multiple-values))
-    (dylan%keyword-validate next-method rest '(:default))
-    (element-by-protocol seq key rest))))
-
 ;;; A sequence's keys are integers: any other key denotes the index
 ;;; INDEX-KEY finds, if any, and is otherwise absent, so that the answer is
-;;; default:, as chapter 12 says.
+;;; default:, as chapter 12 says.  The library's element methods on
+;;; sequences are on the classes the compiled library's are, and take any
+;;; key, so that a program's method on a class the library names is
+;;; chosen as it is there (Bugs08 B7).
+(defun element-method (class integer-function)
+  "A method of element on CLASS and any key: an integer key is
+INTEGER-FUNCTION's, a method's function; any other is INDEX-KEY's index."
+  (dylan%dylan-callable->method
+   (make-param-list `((collection ,class) (key ,<object>)) nil nil '(:default))
+   (lambda (multiple-values next-method collection key &rest rest)
+     (if (integerp key)
+         (apply integer-function multiple-values next-method collection key rest)
+         (progn
+           (dylan%keyword-validate next-method rest '(:default))
+           (let ((index (index-key key)))
+             (if index
+                 (apply #'library-element collection index rest)
+                 (dylan%find-keyword
+                  rest :default
+                  (lambda ()
+                    (dylan-call dylan/error
+                                "element: there is no element at the index ~s"
+                                key))))))))))
+
 (add-method
  dylan/element
- (dylan%dylan-callable->method
-  (make-param-list `((sequence ,<sequence>) (key ,<object>))
-                   nil nil '(:default))
-  (lambda (multiple-values next-method seq key &rest rest)
-    (declare (ignore multiple-values))
-    (dylan%keyword-validate next-method rest '(:default))
-    (let ((index (index-key key)))
-      (if index
-          (apply #'library-element seq index rest)
-          (dylan%find-keyword rest :default
-                              (lambda ()
-                                (dylan-call dylan/error
-                                            "element: there is no element at the index ~s"
-                                            key))))))))
+ (element-method <sequence>
+                 (lambda (multiple-values next-method seq key &rest rest)
+                   (declare (ignore multiple-values))
+                   (dylan%keyword-validate next-method rest '(:default))
+                   (element-by-protocol seq key rest))))
 
 (defparameter dylan/key-sequence
   (dylan%generic-fn

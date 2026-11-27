@@ -759,9 +759,25 @@ static size_t find_heap_limit(void) {
 }
 
 void dy_gc_init(void) {
-    check(mps_arena_create_k(&arena, mps_arena_class_vm(), mps_args_none),
-          "make its arena");
     heap_limit = find_heap_limit();
+    /* What it commits is held to what a full heap and a collection
+     * copying all of it need (mps_arena_commit_limit_set, below). */
+    const char *commit = getenv("DYLAN_MPS_COMMIT_LIMIT");
+    size_t commit_limit = commit ? (size_t)atoll(commit) : 2 * heap_limit;
+    /* The address space it reserves at the start is that much, or the
+     * MPS's 256 MB if there is no limit: it reserves more only when what
+     * it commits reaches what it has reserved, and while what is free of
+     * that is less than about 0.8 of what is in use, it collects
+     * everything at each refill of an allocation point -- with live data
+     * past about 140 MB, every megabyte allocated (Bugs08 C23).
+     * Reserved, the space is not memory used.  DYLAN_MPS_ARENA_SIZE
+     * (bytes) says otherwise. */
+    const char *size = getenv("DYLAN_MPS_ARENA_SIZE");
+    size_t arena_size = size ? (size_t)atoll(size) : commit_limit;
+    MPS_ARGS_BEGIN(args) {
+        if (arena_size) MPS_ARGS_ADD(args, MPS_KEY_ARENA_SIZE, arena_size);
+        check(mps_arena_create_k(&arena, mps_arena_class_vm(), args), "make its arena");
+    } MPS_ARGS_END(args);
     /* Memory freed is kept, not given back to the system: given back, it
      * must be faulted in afresh when the nursery next fills, which can
      * take longer than the collecting.  DYLAN_MPS_SPARE (the fraction of
@@ -776,8 +792,6 @@ void dy_gc_init(void) {
      * Else, kept, it is counted against the process, which in a cgroup
      * the kernel kills.  DYLAN_MPS_COMMIT_LIMIT (bytes; 0 for none) says
      * otherwise. */
-    const char *commit = getenv("DYLAN_MPS_COMMIT_LIMIT");
-    size_t commit_limit = commit ? (size_t)atoll(commit) : 2 * heap_limit;
     /* One below what is committed already is not set */
     if (commit_limit) (void)mps_arena_commit_limit_set(arena, commit_limit);
     const char *pause = getenv("DYLAN_MPS_PAUSE");

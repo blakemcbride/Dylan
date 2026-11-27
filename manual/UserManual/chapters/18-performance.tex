@@ -478,6 +478,17 @@ these:
   a quarter to a half less memory. A program's memory under the MPS is otherwise
   about twice what it is under the Boehm collector, since the collector
   lets the heap double between collections of everything.
+\item[\code{DYLAN\_MPS\_ARENA\_SIZE}] The address space, in bytes,
+  the collector reserves when the program starts: by default twice the
+  most the heap may hold (Section~\ref{sec:conditions-handler-bind}), so a
+  half of the memory the program may have. Reserved, it is not memory
+  used. The collector reserves more only when what it uses reaches what
+  it has reserved, and starts a collection of everything whenever what is
+  left of that is small beside the live data: with its own default of
+  256~MB, a program with a few hundred megabytes live --- a deep
+  recursion that keeps an object at each level, say --- collected
+  everything at almost every megabyte it allocated, and ran 20 to 50
+  times slower.
 \item[\code{DYLAN\_MPS\_PAUSE}] The longest the collector should
   work at once, in seconds, before giving the program a turn; the
   collector's default is 0.1. The MPS collects incrementally, protecting

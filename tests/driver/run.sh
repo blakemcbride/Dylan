@@ -576,6 +576,18 @@ if (ulimit -s unlimited) 2>/dev/null; then
     (ulimit -s unlimited; ulimit -v 3145728; ./down) > down.out 2>&1; status=$?
     check "the stack exhausted with no stack limit" sh -c "test $status = 0 && grep -q 'ERR: the stack is exhausted' down.out && grep -q '^after' down.out"
 fi
+# Such a recursion keeping an object at each level, which the stack pins:
+# with a few hundred megabytes of them, the MPS collected everything at
+# almost every megabyte allocated, for a minute (Bugs08 C23)
+cat > pinned.dyl <<'EOF2'
+(define-method deep (n) (handler-case (+ 1 (deep (+ n 1))) ((<type-error>) 0)))
+(print (handler-case (deep 0) ((<error> condition: c) (format #f "ERR: ~a" c))))
+EOF2
+"$dylanc" -o pinned pinned.dyl >/dev/null 2>&1
+if (ulimit -s unlimited) 2>/dev/null; then
+    (ulimit -s unlimited; ulimit -v 3145728; timeout 30 ./pinned) > pinned.out 2>&1; status=$?
+    check "a deep recursion pinning objects, in time" sh -c "test $status = 0 && grep -q 'ERR: the stack is exhausted' pinned.out"
+fi
 # A caught "out of memory" while a symbol is made leaves the table of
 # symbols usable: in an address space with no room for a second copy of
 # the name, the next symbol is made (Bugs07 C5).  The heap holds more

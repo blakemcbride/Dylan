@@ -4561,4 +4561,33 @@ zero
 zero
 1
 ")
+ ;; find-method of a dotted list is a <type-error> of its tail (design
+ ;; note 16); a circular list is the specializers of no method (Bugs08 B13)
+ (find-method-of-a-dotted-list
+  "(define-method try (f) (handler-case (f) ((<type-error> condition: c) (format #f \"TYPE-ERR: ~a\" c)) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-generic-function dd (x))
+(define-method dd ((x <integer>)) x)
+(print (try (method () (find-method dd (cons <integer> 2)))))
+(print (try (method () (find-method dd (list* <integer> <string> 2)))))
+(print (try (method () (find-method dd 5))))
+(print (try (method () (find-method dd (list <integer>)))))
+(print (try (method () (find-method dd (list <string>)))))
+(print (try (method () (find-method dd (list <integer> <integer>)))))
+(print (try (method () (size (cons 1 2)))))
+(define c (bind ((x (list <integer> <integer>))) (set! (cdr (cdr x)) x) x))
+(print (try (method () (find-method dd c))))
+(define c1 (bind ((x (list <integer>))) (set! (cdr x) x) x))
+(print (try (method () (find-method dd c1))))
+(print (try (method () (find-method dd '()))))"
+  "\"TYPE-ERR: 2 is not an instance of {the class <list>}\"
+\"TYPE-ERR: 2 is not an instance of {the class <list>}\"
+\"ERR: not a list: 5\"
+{a method on dd}
+#f
+#f
+\"TYPE-ERR: 2 is not an instance of {the class <list>}\"
+#f
+#f
+#f
+")
 )

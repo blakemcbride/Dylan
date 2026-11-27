@@ -581,6 +581,15 @@ PRIMITIVE(find_method) {
     need(self, argc, 2, 2);
     DyVector *methods = DY_PTR(dy_generic_methods(DY_OBJ(as_generic(a0))));
     if (a1 != DY_EMPTY && !dy_kind_p(a1, DY_KIND_PAIR)) dy_error("not a list", a1);
+    /* A circular list is the specializers of no method; an improper one
+     * is a <type-error> of its tail (design note 16), as size gives it. */
+    D slow = a1, end = a1;
+    for (intptr_t count = 1; dy_kind_p(end, DY_KIND_PAIR); end = dy_tail(end), count++)
+        if (!(count & 1)) {
+            slow = dy_tail(slow);
+            if (slow == dy_tail(end)) return DY_FALSE;
+        }
+    if (end != DY_EMPTY) dy_check_type(end, dy_wrapper_list.class);
     for (intptr_t i = 0; i < DY_INT_VALUE(methods->size); i++) {
         D specs = ((DyFunction *)DY_PTR(methods->data[i]))->specializers;
         if (specs == DY_FALSE) specs = dy_list_to_vector(specializer_list(methods->data[i]));

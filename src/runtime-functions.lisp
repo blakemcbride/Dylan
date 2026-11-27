@@ -165,10 +165,16 @@
                       (check-generic-function generic-function)
                       (unless (listp specializers)
                         (dylan-call dylan/error "not a list: ~s" specializers))
-                      (or-false
-                       (and (= (length specializers)
-                               (generic-function.nrequired generic-function))
-                            (find-method generic-function specializers))))))
+                      ;; A circular list is the specializers of no method;
+                      ;; an improper one is a <type-error> of its tail
+                      ;; (design note 16), as size gives it.
+                      (let ((length (dylan-list-length specializers)))
+                        (cond ((= length -1) dylan%false)
+                              ((cdr (cl:last specializers))
+                               (improper-list-tail (cdr (cl:last specializers))))
+                              (t (or-false
+                                  (and (= length (generic-function.nrequired generic-function))
+                                       (find-method generic-function specializers)))))))))
 
 (defparameter dylan/generic-function-methods
   (dylan%generic-fn 'generic-function-methods one-object

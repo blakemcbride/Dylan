@@ -298,6 +298,33 @@ a
 \"ERR: keyword argument not accepted: d:\"
 5
 ")
+ ;; The same for next-method given arguments of its own, and for a #key
+ ;; method of a generic function that takes only #rest (Bugs08 L6)
+ (keyword-pairs-checked-for-next-method
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-method nm ((x <object>) #key a) (list 'object a))
+(define-method nm ((x <integer>) #key a) (next-method x a: 1 99))
+(print (try (method () (nm 1))))
+(define-method nm2 ((x <object>) #key a) (list 'object a))
+(define-method nm2 ((x <integer>) #key a) (next-method x 99))
+(print (try (method () (nm2 1))))
+(define-method nm3 ((x <object>) #key a) (list 'object a))
+(define-method nm3 ((x <integer>) #key a) (next-method x \"a\" 99))
+(print (try (method () (nm3 1))))
+(define-method nm4 ((x <object>) #key a) (list 'object a))
+(define-method nm4 ((x <integer>) #key a) (next-method x a: 5))
+(print (try (method () (nm4 1))))
+(define-generic-function gg (x #rest r))
+(define-method gg ((x <integer>) #key a) a)
+(print (try (method () (gg 1 2))))
+(print (try (method () (gg 1 a: 2))))"
+  "\"ERR: the arguments after the required ones are not keyword/value pairs\"
+\"ERR: the arguments after the required ones are not keyword/value pairs\"
+\"ERR: the arguments after the required ones are not keyword/value pairs\"
+(object 5)
+\"ERR: the arguments after the required ones are not keyword/value pairs\"
+2
+")
 
  ;; initialize methods, their keywords accepted by make, and the method
  ;; on <object> as their next method.

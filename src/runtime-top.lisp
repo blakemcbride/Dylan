@@ -114,10 +114,12 @@
   "Chapter 6: a method called through a generic function or NEXT-METHOD
 does not complain about keyword arguments it does not take -- the generic
 function has checked them against all the applicable methods -- so only a
-direct call (NEXT-METHOD #f) is checked here."
+direct call (NEXT-METHOD #f) is checked for them here.  But the arguments
+must be keyword/value pairs however it is called: NEXT-METHOD may be
+given arguments of its own, which nothing else has checked (Bugs07 B17)."
   (cond ((or (functionp next-method)
              (eq next-method next-method/last-applicable))
-         t)
+         (validate-keywords arglist t #'keyword-error))
         (t
          (validate-keywords arglist allowed #'keyword-error))))
 

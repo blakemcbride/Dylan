@@ -1024,8 +1024,11 @@ DYLAN-USER-SYMBOL, for a prefix put before it."
           (t name))))
 
 (defun dylan-user-symbol (name)
-  "The Dylan symbol a program means by NAME (already canonicalized)."
+  "The Dylan symbol a program means by NAME (already canonicalized): for
+#KEY, #REST and #NEXT, the symbol the reader gives for those words."
   (dylan-symbol
+   (if (or (string= name "#KEY") (string= name "#REST") (string= name "#NEXT"))
+       (concatenate 'string "!" (subseq name 1))
    (if (or (and (> (length name) 0) (char= (char name 0) #\!))
            (and (>= (length name) 6)
                 (or (string= "DYLAN/" name :end2 6)
@@ -1033,7 +1036,7 @@ DYLAN-USER-SYMBOL, for a prefix put before it."
            (and (>= (length name) 2) (string= "%%" name :end2 2))
            (find #\@ name))
        (concatenate 'string "%%" name)
-       name)))
+       name))))
 
 (defun read-dylan-token (stream)
   (let ((token (with-output-to-string (out)

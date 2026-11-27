@@ -445,6 +445,18 @@ other
   "(element size car Mine Test: Mine Test: STATE format)
 \"vector\"
 ")
+ ;; '#rest and the symbol named \"#rest\" are one symbol; \"!rest\" names
+ ;; another (Bugs08 L15)
+ (parameter-word-symbols
+  "(print (as <string> '#rest))
+(print (id? '#rest (as <symbol> (as <string> '#rest))))
+(print (list (id? '#key (as <symbol> \"#KEY\")) (id? '#next (as <symbol> \"#next\"))))
+(print (list (as <symbol> \"!rest\") (id? (as <symbol> \"!rest\") '#rest)))"
+  "\"#rest\"
+#t
+(#t #t)
+(!rest #f)
+")
  ;; Calls, apply and values take any number of arguments and values: past
  ;; the 1024 of the thread's own area, the rest go in its overflow.
  (many-arguments-and-values

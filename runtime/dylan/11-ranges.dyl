@@ -48,15 +48,17 @@ module: dylan
       ;; With by: 0 every value is FROM: the range is unbounded if FROM is
       ;; within the bound, and empty if not.
       ;; Of integers, the counts are exact whatever the size of the bound
-      ;; less FROM (%range-steps).
+      ;; less FROM (%range-steps).  Of others, only the quotient counts:
+      ;; %divide of the difference by BY would compute a remainder, which
+      ;; may overflow where the count does not.
       (when up-to
         (cond ((zero? by) (unless (binary< from up-to) (limit 0)))
               ((%integers? up-to from by) (limit (%range-steps 1 up-to from by)))
-              (else: (limit (%max 0 (%divide 1 (binary- up-to from) by))))))
+              (else: (limit (%max 0 (%divide 1 (%number-div (binary- up-to from) by) 1))))))
       (when through
         (cond ((zero? by) (when (binary< through from) (limit 0)))
               ((%integers? through from by) (limit (%range-steps 2 through from by)))
-              (else: (limit (%max 0 (binary+ (%divide 0 (binary- through from) by) 1))))))
+              (else: (limit (%max 0 (binary+ (%divide 0 (%number-div (binary- through from) by) 1) 1))))))
       (bind ((r (%make <range>)))
         (set! (%from r) from)
         (set! (%by r) by)

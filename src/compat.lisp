@@ -1439,6 +1439,10 @@ stream."
   "The address the calling function's frame is at."
   (sb-sys:sap-int (sb-vm::current-sp)))
 
+(defun implementation-specific/call-with-overflow-as-infinity (thunk)
+  "Call THUNK with a float overflow giving an infinity, not an error."
+  (sb-int:with-float-traps-masked (:overflow) (funcall thunk)))
+
 (defun implementation-specific/stack-bounds ()
   "The lowest address of the calling thread's control stack, and its size."
   (let ((low (sb-sys:sap-int (sb-vm::current-thread-offset-sap

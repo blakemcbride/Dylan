@@ -223,7 +223,9 @@ K0, K0 + D, K0 + 2D, ...: on RANGE's grid if RANGE is a range of floats."
         (set-range-start! new (range-element-at origin step base))
         (set-range-step! new (range-result (* stride (range-number step)) step))
         (set-range-count! new n)
-        (set-range-end! new (and n (if (plusp n) (range-ref new (- n 1)) (range-start new))))
+        (set-range-end! new (and n (implementation-specific/call-with-overflow-as-infinity
+                                    (lambda ()
+                                      (if (plusp n) (range-ref new (- n 1)) (range-start new))))))
         new)
       (let ((from (range-ref range k0))
             (by (* d (range-step range))))
@@ -246,7 +248,7 @@ K0, K0 + D, K0 + 2D, ...: on RANGE's grid if RANGE is a range of floats."
     ;; END is on the range's grid (see RANGE), so (END - START)/STEP is an
     ;; integer -- up to float rounding, which ROUND undoes.
     (cond
-      ((or (zerop step) (range-grid range)) (range-count range))
+      ((or (zerop step) (range-grid range) (range-count range)) (range-count range))
       (end
        (if (funcall (if (plusp step) #'< #'>) end start)
            0
@@ -501,7 +503,9 @@ there are: the library's own, which reverse! uses, not a program's reverse
               rest :default
               (lambda ()
                 (dylan-call dylan/error "last: the sequence is empty"))))
-            (t end))))))
+            ;; Computed again: the end kept is an infinity if the last
+            ;; element is too large for a float, which is an error here
+            (t (range-ref range (- (collection-size range) 1))))))))
 
 ;;;;
 ;;;; Operations on Ranges (page 118)
@@ -575,28 +579,31 @@ there are: the library's own, which reverse! uses, not a program's reverse
                       (dylan%find-keyword rest :through (lambda () nil)))))
            (by (range-number given-by))
            (size (false->nil (dylan%find-keyword rest :size (lambda () nil))))
-           (by-negative? (minusp by))
-           ;; The last element each given bound allows.  Chapter 12: the
-           ;; range is the largest satisfying every bound given, so the
-           ;; tightest of them applies.  (The Scheme took the loosest.)
-           (bounds (append
+           ;; The number of elements each given bound allows, as the
+           ;; compiled library counts them.  Chapter 12: the range is the
+           ;; largest satisfying every bound given, so the least applies.
+           ;; (The Scheme took the loosest.)
+           (counts (append
                     (when up-to
-                      (list (+ from (* (ceiling (- (/ (- up-to from) by) 1))
-                                       by))))
+                      (list (max 0 (ceiling (/ (- up-to from) by)))))
                     (when through
-                      (list (+ from (* (floor (/ (- through from) by)) by))))
+                      (list (max 0 (+ (floor (/ (- through from) by)) 1))))
                     (when size
-                      (list (+ from (* (- size 1) by))))))
-           (max-through (and bounds
-                             (apply (if by-negative? #'max #'min) bounds))))
+                      (list size))))
+           (count (and counts (apply #'min counts))))
       (let ((range (dylan%make-<object> <range>)))
         (dylan-call dylan/set-range-start! range given-from)
         (dylan-call dylan/set-range-step! range given-by)
-        (dylan-call dylan/set-range-count! range nil)
-        (if (not (or up-to through size))
-            (dylan-call dylan/set-range-end! range nil)
-            (dylan-call dylan/set-range-end! range
-                        (range-result max-through given-from given-by)))
+        (dylan-call dylan/set-range-count! range count)
+        ;; The last element, or the one before the first if there is none.
+        ;; Nothing in chapter 12 computes it, so one past the largest float
+        ;; is an infinity here, not an error: the size is the count, and
+        ;; last computes the element again.
+        (dylan-call dylan/set-range-end! range
+                    (and count
+                         (implementation-specific/call-with-overflow-as-infinity
+                          (lambda ()
+                            (range-element-at given-from given-by (- count 1))))))
         range))))))
 
 (add-method

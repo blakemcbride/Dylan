@@ -4796,6 +4796,52 @@ y
 #(1 2 3)
 \"ERR: replace-subsequence!: the sequence is too short\"
 ")
+ ;; A range of floats whose last element is too large for a float is
+ ;; made: only computing that element is the error.  The count of an
+ ;; up-to: bound needs no remainder, which may overflow (Bugs08 L13)
+ (range-whose-last-element-overflows
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(print (try (method () (* 1e308 10.0))))
+(print (try (method () (size (range from: 0.0 by: 1e308 size: 3)))))
+(print (try (method () (first (range from: 1e308 by: 1e308 size: 3)))))
+(print (try (method () (member? 5 (range from: 0 by: 1e308 size: 3)))))
+(print (try (method () (last (range from: 0.0 by: 1e308 size: 3)))))
+(print (try (method () (element (range from: 0.0 by: 1e308 size: 3) 1))))
+(print (try (method () (as <list> (range from: 0.0 by: 1e308 size: 3)))))
+(print (try (method () (reverse (range from: 0.0 by: 1e308 size: 3)))))
+(print (try (method () (size (range from: 0.0 by: 1e308 up-to: 1.7e308)))))
+(print (try (method () (= (range from: 0.0 by: 1e308 size: 3) (range from: 0.0 by: 1e308 size: 3)))))
+(print (try (method () (range from: 0.0 by: 1e308 size: 3))))
+(print (try (method () (copy-sequence (range from: 0.0 by: 1e308 size: 3)))))
+(print (try (method () (copy-sequence (range from: 0.0 by: 1e308 size: 3) start: 1))))
+(print (try (method () (copy-sequence (range from: 0.0 by: 1e308 size: 3) end: 2))))
+(print (try (method () (size (range from: 0.0 by: -1e308 up-to: -1.7e308)))))
+(print (try (method () (size (range from: 0.0 by: 1e308 through: 1.7e308)))))
+(print (try (method () (size (range from: 0.0 by: 1e308 up-to: 2e300)))))
+(print (try (method () (list (size (range from: 1 up-to: 10 by: 2)) (last (range from: 1 through: 10 by: 3)) (last (range from: 10 by: -3 through: 0))))))
+(print (try (method () (list (size (range from: 0.5 up-to: 3)) (size (range from: 1/2 through: 3)) (last (range from: 1/2 through: 3)) (size (range up-to: -5)) (last (range from: 0.1 by: 0.1 size: 3))))))
+(print (try (method () (list (member? 1.7976931348623157e308 (range from: 0.0 by: 1e308 size: 3)) (member? 1e308 (range from: 0.0 by: 1e308 size: 3))))))"
+  "\"ERR: arithmetic error: floating-point-overflow\"
+3
+1.0e308
+#f
+\"ERR: arithmetic error: floating-point-overflow\"
+1.0e308
+\"ERR: arithmetic error: floating-point-overflow\"
+\"ERR: arithmetic error: floating-point-overflow\"
+2
+#t
+{range 0.0 by 1.0e308 size 3}
+{range 0.0 by 1.0e308 size 3}
+{range 1.0e308 by 1.0e308 size 2}
+{range 0.0 by 1.0e308 size 2}
+2
+2
+1
+(5 10 1)
+(3 3 5/2 0 0.30000000000000004)
+\"ERR: arithmetic error: floating-point-overflow\"
+")
  ;; A setter of the library is named (setter x) (Bugs08 L16)
  (library-setter-names
   "(print (list (setter slot-value) (setter element) (setter size)))"

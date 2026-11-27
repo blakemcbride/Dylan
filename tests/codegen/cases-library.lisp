@@ -2307,6 +2307,27 @@ error
 \"ERR: out of memory\"
 1000000
 ")
+ ;; An array with a zero dimension has no elements, whatever the others
+ ;; are (Bugs08 L14)
+ (array-with-a-huge-and-a-zero-dimension
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define a (make <array> dimensions: (list 17592186044416 0)))
+(print (list a (size a) (dimensions a) (empty? a)))
+(print (try (method () (aref a 0 0))))
+(print (try (method () (aref a 5 0))))
+(print (as <list> a))
+(define b (make <array> dimensions: (list 0 4611686018427387903)))
+(print (list b (size b) (dimensions b)))
+(print (try (method () (make <array> dimensions: (list 3 0 17592186044416)))))
+(print (map (method (x) x) (make <array> dimensions: (list 2 0))))"
+  "({<array>} 0 (17592186044416 0) #t)
+\"ERR: aref: the index 0 is out of bounds\"
+\"ERR: aref: the index 0 is out of bounds\"
+()
+({<array>} 0 (0 4611686018427387903))
+{<array>}
+{<array>}
+")
  ;; Growing or shrinking a sequence past a megabyte an element at a time
  ;; does not collect the heap each time (Bugs07 L7).
  (size-setter-past-a-megabyte

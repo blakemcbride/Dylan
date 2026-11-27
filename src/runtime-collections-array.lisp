@@ -223,7 +223,12 @@ simple object vector."
             (return-from make-array-method
               (make-array (car dim-list) :initial-element fill-value)))
           (dylan-call dylan/set-array-value! instance
-                      (make-multi-dimensional-array dim-list fill-value))
+                      ;; With no elements, no rows: a huge dimension
+                      ;; beside a zero one needs none, and no index can
+                      ;; reach them (LOCATE-ARRAY-ELEMENT checks first)
+                      (if (zerop (cl:reduce #'* dim-list))
+                          (make-array 0)
+                          (make-multi-dimensional-array dim-list fill-value)))
           (dylan-call dylan/set-array-dimensions! instance dim-list)
           instance))))))))
 

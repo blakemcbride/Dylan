@@ -44,6 +44,14 @@ module: dylan
   ;; The condition whose message print writes to it (%condition-text)
   (%message-of init-value: #f))
 
+;;; A stream is not copied: a copy would share its buffer, or its file,
+;;; with the original, as the interactive implementation's streams cannot
+;;; be copied at all.
+(define-method shallow-copy ((s <%fd-stream>))
+  (error "shallow-copy: cannot copy: ~s" s))
+(define-method shallow-copy ((s <string-stream>))
+  (error "shallow-copy: cannot copy: ~s" s))
+
 ;;; A string stream for the library's own use is made as L makes one:
 ;;; not by make, nor initialized by initialize, whose methods a program
 ;;; may add, but copied from one made before any program's method is.

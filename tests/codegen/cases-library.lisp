@@ -5109,4 +5109,17 @@ after
 {table 0 => -1 1 => -2}
 after
 ")
+ ;; shallow-copy of one of the library's streams is refused: a copy would
+ ;; share its buffer or file (Bugs08 B11)
+ (shallow-copy-of-a-stream
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(print (try (method () (bind ((s (make <string-stream>)) (c (begin (format s \"ab\") (shallow-copy s)))) (format c \"cd\") (list (stream-contents s) (stream-contents c))))))
+(print (try (method () (shallow-copy *standard-output*))))
+(print (try (method () (shallow-copy *standard-error*))))
+(print (try (method () (class-for-copy (make <string-stream>)))))"
+  "\"ERR: shallow-copy: cannot copy: {stream}\"
+\"ERR: shallow-copy: cannot copy: {stream}\"
+\"ERR: shallow-copy: cannot copy: {stream}\"
+{the class <string-stream>}
+")
 )

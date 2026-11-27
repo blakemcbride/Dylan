@@ -1072,7 +1072,27 @@ then does, once they are computed (IR-DEFINE-CLASS-START)."
      ;; if a definition that exited runs once more
      (dolist (sd (gethash node *sdef-of-node*))
        (emit "~a = 0;" (sdef-c sd "stored"))))
-    (:options (emit "~a = 1;" (class-done-c node)))))
+    (:options (emit "~a = 1;" (class-done-c node))
+     ;; The instances made meanwhile have every slot now
+     (emit "dy_end_early(&~a);" (class-early-c node)))))
+
+(defun class-early-c (node)
+  "The C name of the weak list of the instances made while the options of
+the define-class NODE are computed (IR-DEFINE-CLASS-START), which are given
+each slot's initial value when its options are stored, as in L (Bugs08
+B3).  CLASS-DONE-C declares it."
+  (class-done-c node)
+  (format nil "~a_early" (gclass-ready-c (gethash (ir-define-class-var node) *gclasses*))))
+
+(defun class-window-node (info)
+  "The define-class of the class INFO if its options are computed after
+the class is made (IR-DEFINE-CLASS-START), else NIL."
+  (let ((g (defined-gclass info)))
+    (and g
+         (loop for sd in (gclass-sdefs g)
+               for d = (sdef-definer sd)
+               when (and (ir-define-class-p d) (ir-define-class-start d))
+                 return d))))
 
 (defvar *class-done-flags* nil
   "The define-class nodes whose options are computed, to the C names of
@@ -1083,6 +1103,8 @@ their flags that say the definition finished.")
       (let ((name (format nil "~a_done" (gclass-ready-c (gethash (ir-define-class-var node)
                                                                    *gclasses*)))))
         (declare-object "static int ~a;" name)
+        (declare-object "static D ~a_early = DY_EMPTY;"
+                        (gclass-ready-c (gethash (ir-define-class-var node) *gclasses*)))
         (setf (gethash node *class-done-flags*) name))))
 
 (defun gen-class-cancel (node)
@@ -1094,7 +1116,10 @@ removed from their generic functions, which stay."
   (let ((g (gethash (ir-define-class-var node) *gclasses*)))
     (emit "if (!~a) {" (class-done-c node))
     (emit "~a = 0;" (gclass-ready-c g))
+    (emit "dy_end_early(&~a);" (class-early-c node))
     (dolist (sd (gethash node *sdef-of-node*))
+      ;; A slot whose options were not stored has no methods yet
+      (emit "if (~a) {" (sdef-c sd "stored"))
       (dolist (var (list (sdef-getter sd) (sdef-setter sd)))
         (let ((gf (and var (gethash var *gfuns*))))
           (dolist (m (and gf (gfun-methods gf)))
@@ -1106,7 +1131,8 @@ removed from their generic functions, which stay."
                 (emit "dy_set_method_flag(&~a, 0);" (gmethod-flag-c m)))
               (emit "dy_remove_methods(~a, (const D[]){ ~a }, 1);"
                     (address (gfun-c-name gf)) (method-object-c-expr m))
-              (emit "dy_unlock_methods();"))))))
+              (emit "dy_unlock_methods();")))))
+      (emit "}"))
     (emit "}")))
 
 (defun foreign-accessor-p (sd g)
@@ -1160,9 +1186,25 @@ cannot replace it: the library's functions rely on it (chapter 11)."
   "Code storing the options of the slot INDEX of the define-class NODE,
 computed after the class was made (IR-DEFINE-CLASS-START): from now on
 the slot is the class's (STORED-LATER-P)."
-  (let ((sd (nth index (gethash node *sdef-of-node*))))
+  (let* ((sds (gethash node *sdef-of-node*))
+         (sd (nth index sds))
+         (g (gethash (ir-define-class-var node) *gclasses*)))
     (gen-slot-initialization sd)
-    (emit "~a = 1;" (sdef-c sd "stored"))))
+    ;; As in L, which adds a class's slots one at a time: the class's slot
+    ;; descriptors are its superclasses' and those of its slots stored so
+    ;; far, and the slot's getter and setter are defined now (Bugs08 B3,
+    ;; B4)
+    (when (dynamic-slots-p (gclass-info g))
+      (emit "dy_lock_slots();")
+      (emit-class-slots g node (1+ index))
+      (emit "dy_unlock_slots();"))
+    (unless (library-location-p (ir-node-location node))
+      (gen-slot-accessors sd))
+    (emit "~a = 1;" (sdef-c sd "stored"))
+    ;; The instances made so far take its initial value
+    (when (eq (sdef-allocation sd) :instance)
+      (emit "dy_initialize_early(&~a, ~a);" (class-early-c node)
+            (address (sdef-descriptor-c sd))))))
 
 (defun gen-slot-options (node)
   (when (ir-define-slot-p node)
@@ -1191,6 +1233,36 @@ the slot is the class's (STORED-LATER-P)."
     (gen-slot-initialization sd))
   (emit-respecification-check node))
 
+(defun gen-slot-accessors (sd)
+  "Code making the getter and setter of the program's slot SD generic
+functions, with its methods (chapter 6)."
+  (dolist (var (list (sdef-getter sd) (sdef-setter sd)))
+    (let ((g (and var (gethash var *gfuns*))))
+      (when g
+        (let ((methods (remove-if-not (lambda (m)
+                                        (and (eq (gmethod-sdef m) sd) (added-when-run-p m)))
+                                      (append (gfun-methods g) (gfun-incongruent g)))))
+          (flet ((own ()
+                   (dolist (line (generic-definition-c g)) (emit "~a" line))
+                   (dolist (m methods)
+                     (if (gethash m *incongruent*)
+                         ;; Not congruent with the generic function (chapter 6)
+                         (emit-incongruent (gethash m *incongruent*) var)
+                         (dolist (line (method-attachment-c m)) (emit "~a" line))))))
+            ;; Or to another generic function the variable holds
+            (let ((foreign (find-if (lambda (m)
+                                      (or (gmethod-copies m) (gmethod-foreign-errors m)
+                                          (gmethod-made m)))
+                                    methods)))
+              (if foreign
+                  (progn
+                    (emit-foreign-attachment foreign var #'own)
+                    ;; whose slot descriptor names it (chapter 11)
+                    (emit "{ D v = ~a; if (v != DY_UNBOUND && dy_kind_p(v, DY_KIND_GENERIC)) ~a.~a = v; }"
+                          (global-c-name var) (sdef-descriptor-c sd)
+                          (if (eq var (sdef-getter sd)) "getter" "setter")))
+                  (own)))))))))
+
 (defun gen-class-definition-rest (node)
   (when (ir-define-class-p node)
     (let ((g (gethash (ir-define-class-var node) *gclasses*)))
@@ -1204,35 +1276,12 @@ the slot is the class's (STORED-LATER-P)."
             do (emit "if (!dy_identical(~a, ~a)) dy_error(~a, 0);"
                      c1 c2 (c-utf8-literal message)))))
   ;; A program's slots' getters and setters are generic functions from
-  ;; now on, with these methods (chapter 6).
+  ;; now on, with these methods (chapter 6); those of a slot whose options
+  ;; are stored later, once they are (GEN-SLOT-STORE).
   (unless (library-location-p (ir-node-location node))
     (dolist (sd (gethash node *sdef-of-node*))
-      (dolist (var (list (sdef-getter sd) (sdef-setter sd)))
-        (let ((g (and var (gethash var *gfuns*))))
-          (when g
-            (let ((methods (remove-if-not (lambda (m)
-                                            (and (eq (gmethod-sdef m) sd) (added-when-run-p m)))
-                                          (append (gfun-methods g) (gfun-incongruent g)))))
-              (flet ((own ()
-                       (dolist (line (generic-definition-c g)) (emit "~a" line))
-                       (dolist (m methods)
-                         (if (gethash m *incongruent*)
-                             ;; Not congruent with the generic function (chapter 6)
-                             (emit-incongruent (gethash m *incongruent*) var)
-                             (dolist (line (method-attachment-c m)) (emit "~a" line))))))
-                ;; Or to another generic function the variable holds
-                (let ((foreign (find-if (lambda (m)
-                                          (or (gmethod-copies m) (gmethod-foreign-errors m)
-                                              (gmethod-made m)))
-                                        methods)))
-                  (if foreign
-                      (progn
-                        (emit-foreign-attachment foreign var #'own)
-                        ;; whose slot descriptor names it (chapter 11)
-                        (emit "{ D v = ~a; if (v != DY_UNBOUND && dy_kind_p(v, DY_KIND_GENERIC)) ~a.~a = v; }"
-                              (global-c-name var) (sdef-descriptor-c sd)
-                              (if (eq var (sdef-getter sd)) "getter" "setter")))
-                      (own)))))))))
+      (unless (stored-later-p sd)
+        (gen-slot-accessors sd)))
     ;; The setter of a slot this define-slot replaces with one that has no
     ;; setter method in its generic function is detached
     ;; (DETACHES-SETTER-P).
@@ -1257,7 +1306,7 @@ the slot is the class's (STORED-LATER-P)."
             ;; As no define-slot on a superclass changes them meanwhile
             ;; in another thread, unseen (dy_define_class_slot)
             (emit "dy_lock_slots();")
-            (emit-class-slots g node)
+            (emit-class-slots g node (if (ir-define-class-start node) 0 nil))
             (emit "~a = ++dy_class_serial;" (gclass-ready-c g))
             (emit "dy_unlock_slots();"))
           (emit "~a = 1;" (gclass-ready-c g)))))
@@ -1322,13 +1371,16 @@ defined then (chapter 6), before anything is changed."
                      (if supers (format nil "(const D[]){ ~{~a~^, ~} }" supers) "NULL")
                      (length supers))))))))
 
-(defun emit-class-slots (g node)
+(defun emit-class-slots (g node &optional count)
   "Code giving the program's class G, whose define-class NODE runs, its
-slot descriptors: its superclasses' as they are now, then its own."
+slot descriptors: its superclasses' as they are now, then its own, or the
+first COUNT of them."
   (let* ((info (gclass-info g))
          (supers (super-slots-c info))
          (own (mapcar (lambda (sd) (address (sdef-descriptor-c sd)))
                       (gethash node *sdef-of-node*))))
+    (when count
+      (setf own (subseq own 0 count)))
     (emit "{")
     (emit "    const D supers[] = { ~{~a~^, ~} };" (or supers '("DY_UNBOUND")))
     (if own
@@ -2721,8 +2773,17 @@ by code that the compiler has found does not let it escape."
                                   when (consp k) append k)))))
     (setf (class-info-maker info) name)
     (emit-object "D ~a(D self, D a0, D a1, D a2, D a3, intptr_t argc) {" name)
-    (emit-object "    return ~a(dy_make_instance(&~a), self, a0, a1, a2, a3, argc);~%}"
-                 filler (wrapper-c-name info))
+    (let* ((node (class-window-node info))
+           (last (and node (car (last (gethash node *sdef-of-node*))))))
+      (if last
+          ;; An instance made while its define-class's options are computed
+          ;; is given the slots stored later (GEN-SLOT-STORE); one the
+          ;; filler fills on the stack does not live till then.
+          (emit-object "    D x = ~a(dy_make_instance(&~a), self, a0, a1, a2, a3, argc);~%    if (DY_UNLIKELY(!~a)) dy_note_early(&~a, x);~%    return x;~%}"
+                       filler (wrapper-c-name info) (sdef-c last "stored")
+                       (class-early-c node))
+          (emit-object "    return ~a(dy_make_instance(&~a), self, a0, a1, a2, a3, argc);~%}"
+                       filler (wrapper-c-name info))))
     (when (slot-changing-class-p info)
       ;; Its slots are what define-slots have made them so far
       (emit-program-class info

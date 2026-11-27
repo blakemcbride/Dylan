@@ -832,6 +832,40 @@ void dy_define_class_slot(const DyProgramClass *owner, D d) {
     }
 }
 
+void dy_note_early(D *early, D x) {
+    pthread_mutex_lock(&early_lock);
+    *early = dy_weak_add(*early, x);
+    pthread_mutex_unlock(&early_lock);
+}
+
+/* As initialize_early: the value is computed for each instance, and
+ * written with early_lock held */
+void dy_initialize_early(D *early, D d) {
+    DY_CHECK_STACK();
+    pthread_mutex_lock(&early_lock);
+    D todo = dy_weak_members(*early);
+    pthread_mutex_unlock(&early_lock);
+    DySlotDescriptor *s = descriptor(d);
+    for (; todo != DY_EMPTY; todo = dy_tail(todo)) {
+        D value = s->init_function != DY_UNBOUND
+            ? DY_CALL(s->init_function, 0, 0, 0, 0, 0) : s->init_value;
+        if (value != DY_UNBOUND && s->type != DY_UNBOUND) dy_check_type(value, s->type);
+        pthread_mutex_lock(&early_lock);
+        D *place = dy_instance_slot(dy_head(todo), (int32_t)s->number);
+        if (place) *place = value;
+        pthread_mutex_unlock(&early_lock);
+    }
+    /* The init function's first value alone (Bugs08 C16) */
+    dy_thread->mv_count = 1;
+}
+
+void dy_end_early(D *early) {
+    pthread_mutex_lock(&early_lock);
+    dy_weak_drop(*early);
+    *early = DY_EMPTY;
+    pthread_mutex_unlock(&early_lock);
+}
+
 void dy_define_slot_done(const DyProgramClass *k) {
     pthread_mutex_lock(&early_lock);
     /* Atomic: dy_fill_slots reads it with no lock first */

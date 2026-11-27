@@ -991,6 +991,13 @@ bool dy_native_slot_initialized(D *table, D x, D descriptor);
 /* A define-slot that gives K's instances a slot can run no more: one
  * fewer is pending, and with none, the early instances are let go. */
 void dy_define_slot_done(const DyProgramClass *k);
+/* While a define-class computes its slots' options, the instances of its
+ * class made meanwhile, in the weak list *EARLY: X is one; each takes the
+ * initial value of the slot DESCRIPTOR once its options are stored; the
+ * options are all stored, or the definition is cancelled. */
+void dy_note_early(D *early, D x);
+void dy_initialize_early(D *early, D descriptor);
+void dy_end_early(D *early);
 /* Initialize the slots of X, an instance of K, from the keyword arguments
  * A0... (from index 1) as make does; answer them, as a list. */
 D dy_fill_slots(D x, const DyProgramClass *k, D self, intptr_t argc, D a0, D a1,

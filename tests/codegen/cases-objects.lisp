@@ -4341,14 +4341,15 @@ after
 ")
  ;; A slot option that signals, or exits, cancels the definition
  ;; (chapter 5): the class is not defined, nor below its superclasses,
- ;; and its slots' generic functions have no methods for it; run again,
- ;; it is defined (Bugs07 C6).
+ ;; and its slots' generic functions have no methods for it -- the slot
+ ;; whose option exits, and those after it, have none, as their options
+ ;; did not run (Bugs08 B4); run again, it is defined (Bugs07 C6).
  (define-class-cancelled-by-slot-option
   "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
 (define-class <base> (<object>))
-(print (try (method () (define-class <q> (<base>) (r init-value: 1) (s init-value: (error \"boom\")) (u init-value: 3)))))
+(print (try (method () (define-class <q> (<base>) (r init-value: 1) (cancelled-slot init-value: (error \"boom\")) (u init-value: 3)))))
 (print (try (method () <q>)))
-(print (list (direct-subclasses <base>) (size (generic-function-methods r)) (size (generic-function-methods s))))
+(print (list (direct-subclasses <base>) (size (generic-function-methods r)) (try (method () cancelled-slot))))
 (print (try (method () (define-class <t> (<base>) (a init-value: 1) (b type: (error \"type boom\"))))))
 (print (try (method () (make <t>))))
 (print (bind-exit (k) (define-class <q2> (<base>) (c init-value: 1) (d init-value: (k 'left)))))
@@ -4361,7 +4362,7 @@ after
 (print (list (p (make <w>)) (q (make <w>)) (direct-subclasses <base>)))"
   "\"ERR: boom\"
 \"ERR: the variable <q>@dylan-user has no value\"
-(() 0 0)
+(() 0 \"ERR: the variable cancelled-slot@dylan-user has no value\")
 \"ERR: type boom\"
 \"ERR: the variable <t>@dylan-user has no value\"
 left
@@ -4700,5 +4701,104 @@ zero
 (1 1)
 added
 (7 1)
+")
+ ;; An instance made while a slot option is computed: the later slots are
+ ;; not the class's yet, and the instance gets them when they are (Bugs08 B3)
+ (early-instance-gets-later-slots
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define early #f)
+(define-class <a> (<object>)
+  (y init-value: (begin (set! early (make <a>))
+                        (p \"x\" (method () (x early)))
+                        (p \"set x\" (method () (set! (x early) 7)))
+                        (p \"make x:\" (method () (make <a> x: 3)))
+                        (p \"descriptors\" (method () (size (slot-descriptors <a>))))
+                        0))
+  (x init-value: 5 init-keyword: x:))
+(p \"after x\" (method () (x early)))
+(p \"after descriptors\" (method () (size (slot-descriptors <a>))))
+(define early2 #f)
+(define-class <a2> (<object>)
+  (y2 init-value: (begin (set! early2 (make <a2>)) 0))
+  (x2 init-value: 5))
+(p \"x2\" (method () (x2 early2)))
+(p \"y2\" (method () (y2 early2)))"
+  "x: \"ERR: the variable x@dylan-user has no value\"
+set x: \"ERR: the variable (setter x)@dylan-user has no value\"
+make x:: \"ERR: keyword argument not accepted: x:\"
+descriptors: 0
+after x: 5
+after descriptors: 2
+x2: 5
+y2: 0
+")
+ ;; A slot option sees the getters of the slots before it, not its own or
+ ;; those after it, however the option is written (Bugs08 B4)
+ (slot-options-see-earlier-getters
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-class <c> (<object>) (s init-value: 1) (t init-value: s))
+(p \"1\" (method () (t (make <c>))))
+
+(p \"3\" (method () (define-class <e> (<object>) (t3 init-value: s3) (s3 init-value: (list 1))) (t3 (make <e>))))
+(p \"3 again\" (method () (list s3 t3)))
+(define-method m (k)
+  (define-class <f> (<object>) (x init-value: 1) (y init-value: (if k (error \"no\") 2)))
+  <f>)
+(p \"first\" (method () (m #t)))
+(p \"y\" (method () (list y)))
+(p \"x\" (method () (list x)))
+(define-class <h> (<object>)
+  (a init-value: (begin (p \"a var\" (method () a)) (p \"b var\" (method () b)) 1))
+  (b init-value: (begin (p \"a var 2\" (method () a)) (p \"b var 2\" (method () b)) 2)))
+(p \"b\" (method () (b (make <h>))))"
+  "1: {the generic function s}
+3: \"ERR: the variable s3@dylan-user has no value\"
+3 again: \"ERR: the variable s3@dylan-user has no value\"
+first: \"ERR: no\"
+y: \"ERR: the variable y@dylan-user has no value\"
+x: ({the generic function x})
+a var: \"ERR: the variable a@dylan-user has no value\"
+b var: \"ERR: the variable b@dylan-user has no value\"
+a var 2: {the generic function a}
+b var 2: \"ERR: the variable b@dylan-user has no value\"
+b: 2
+")
+ ;; Instances made while slot options are computed: init functions, types,
+ ;; required keywords, subclasses, define-slot, and a definition that exits
+ ;; and runs again (Bugs08 B3)
+ (instances-made-while-options-are-computed
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define early '())
+(define n 0)
+(define-class <a> (<object>)
+  (y init-value: (begin (set! early (cons (make <a>) early)) 0))
+  (z init-function: (method () (set! n (+ n 1)) (list 'z n)))
+  (w type: <integer> init-value: (begin (set! early (cons (make <a>) early)) 9))
+  (v required-init-keyword: v:))
+(p \"early\" (method () (map (method (e) (list (y e) (z e) (w e))) early)))
+(p \"v\" (method () (map (method (e) (v e)) early)))
+(p \"later\" (method () (bind ((a (make <a> v: 1))) (list (y a) (z a) (w a) (v a)))))
+(define-class <b> (<a>) (u init-value: 3))
+(p \"sub\" (method () (bind ((b (make <b> v: 2))) (list (y b) (z b) (w b) (v b) (u b)))))
+(define-slot <a> extra init-value: (begin (set! early (cons (make <a> v: 0) early)) 'e))
+(p \"extra\" (method () (map extra early)))
+(define-method def (k)
+  (define-class <c> (<object>)
+    (q init-value: (begin (set! early (make <c>)) (if k (error \"stop\") 1)))
+    (r init-value: 2))
+  (list (q early) (r early)))
+(p \"def #f\" (method () (def #f)))
+(p \"def #t\" (method () (def #t)))
+(p \"q after\" (method () (list q)))
+(p \"def #f again\" (method () (def #f)))"
+  "early: ((0 (z 2) 9) (0 (z 1) 9))
+v: \"ERR: the slot v is not initialized\"
+later: (0 (z 3) 9 1)
+sub: (0 (z 4) 9 2 3)
+extra: (e e e)
+def #f: (1 2)
+def #t: \"ERR: stop\"
+q after: ({the generic function q})
+def #f again: (1 2)
 ")
 )

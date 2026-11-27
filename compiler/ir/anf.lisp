@@ -174,7 +174,11 @@ makes of the list of them."
        ;; definition (chapter 5): the cleanup of an unwind-protect around
        ;; it all, the IR-DEFINE-CLASS-START :CANCEL.
        (let* ((var (define-class-node-var node))
-              (start (and (some #'computed-slot-option-p (define-class-node-slots node))
+              (own (loop for s in (define-class-node-slots node)
+                         collect (slot-spec-getter s)
+                         when (slot-spec-setter s) collect (slot-spec-setter s)))
+              (start (and (some (lambda (s) (computed-slot-option-p s own))
+                                (define-class-node-slots node))
                           (make-ir-define-class-start var)))
               (cancel (and start (make-ir-define-class-start var :cancel)))
               (stores '()))
@@ -205,10 +209,15 @@ makes of the list of them."
                                 (lambda (slots)
                                   (make-ir-define-slot owner (first slots))))))))))
 
-(defun computed-slot-option-p (slot)
+(defun computed-slot-option-p (slot &optional own)
   "Has SLOT a type, init-value or init-function that is computed by more
-than a constant, a variable or a method?"
-  (some (lambda (n) (and n (not (typep n '(or constant ref method-node)))))
+than a constant, a variable or a method?  A variable of OWN, the getters
+and setters its define-class defines, is computed: it has its value only
+once its slot's options are (Bugs08 B4)."
+  (some (lambda (n)
+          (and n
+               (or (not (typep n '(or constant ref method-node)))
+                   (and (ref-p n) (member (ref-var n) own)))))
         (list (slot-spec-type slot) (slot-spec-init-value slot)
               (slot-spec-init-function slot))))
 

@@ -4590,4 +4590,29 @@ zero
 #f
 #f
 ")
+ ;; make <generic-function> takes a list of keys as key?:, or any other true
+ ;; value as #key alone (Bugs08 B12)
+ (generic-function-key-p-not-a-list
+  "(define g1 (make <generic-function> required: 1 key?: #t))
+(print (bind ((#rest r (function-arguments g1))) r))
+(define g2 (make <generic-function> required: 1 key?: (vector a: b:)))
+(print (bind ((#rest r (function-arguments g2))) r))
+(define g3 (make <generic-function> required: 1 key?: '(a: b:)))
+(print (bind ((#rest r (function-arguments g3))) r))
+(define g4 (make <generic-function> required: 1 key?: '()))
+(print (bind ((#rest r (function-arguments g4))) r))
+(define g5 (make <generic-function> required: 1 key?: \"ab\"))
+(print (bind ((#rest r (function-arguments g5))) r))
+(define g6 (make <generic-function> required: 1 key?: 5 rest?: #t))
+(print (bind ((#rest r (function-arguments g6))) r))
+(define g7 (make <generic-function> required: 2))
+(print (bind ((#rest r (function-arguments g7))) r))"
+  "(1 #f ())
+(1 #f ())
+(1 #f (a: b:))
+(1 #f ())
+(1 #f ())
+(1 #t ())
+(2 #f #f)
+")
 )

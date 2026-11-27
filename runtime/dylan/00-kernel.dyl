@@ -186,7 +186,8 @@ module: dylan
 
 ;;; rest?: and key?: are what function-arguments tells of it (chapter 10);
 ;;; key? may be, as in the interactive implementation, the keys themselves:
-;;; a list of them is checked, as there, to hold keywords only.
+;;; a list of them is checked, as there, to hold keywords only.  Any other
+;;; true value, another sequence included, is #key alone, as there.
 (define-method make ((class (singleton <generic-function>)) #key (required %no-default)
                      debug-name rest? key?)
   (unless (and (%instance? required <integer>) (not (negative? required)))
@@ -200,7 +201,7 @@ module: dylan
       (check key?)))
   (%make-generic-function required debug-name (if rest? #t #f)
                           (cond ((not key?) #f)
-                                ((%instance? key? <sequence>) key?)
+                                ((%instance? key? <list>) key?)
                                 (else: '()))))
 
 ;;; initialize (chapter 6).  Its method on <object>, which does nothing,

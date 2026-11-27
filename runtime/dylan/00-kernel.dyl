@@ -176,11 +176,19 @@ module: dylan
 ;;; made at run time has no methods, and none can be added.
 
 ;;; rest?: and key?: are what function-arguments tells of it (chapter 10);
-;;; key? may be, as in the interactive implementation, the keys themselves.
+;;; key? may be, as in the interactive implementation, the keys themselves:
+;;; a list of them is checked, as there, to hold keywords only.
 (define-method make ((class (singleton <generic-function>)) #key (required %no-default)
                      debug-name rest? key?)
   (unless (and (%instance? required <integer>) (not (negative? required)))
     (error "make: a <generic-function> needs required:, an integer not below 0"))
+  (when (%instance? key? <pair>)
+    (bind-methods ((check (l)
+                     (unless (id? l '())
+                       (unless (%instance? (car l) <keyword>)
+                         (error "invalid keywords" key?))
+                       (check (cdr l)))))
+      (check key?)))
   (%make-generic-function required debug-name (if rest? #t #f)
                           (cond ((not key?) #f)
                                 ((%instance? key? <sequence>) key?)

@@ -1409,6 +1409,27 @@ neg
 (1 #t #f)
 (1 #f #f)
 ")
+ ;; A list given as key?: is the keys, which must be keywords; a method
+ ;; can then be added (Bugs08 C6).
+ (make-generic-function-key-list-checked
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-method fa (g) (bind ((#rest r (function-arguments g))) r))
+(print (try (method () (make <generic-function> required: 1 key?: (list 1 2)))))
+(print (try (method () (make <generic-function> required: 1 key?: (list 'a \"b\")))))
+(print (try (method () (make <generic-function> required: 1 key?: (list a: 'b)))))
+(print (try (method () (make <generic-function> required: 1 key?: '(a: . 5)))))
+(print (list (fa (make <generic-function> required: 1 key?: (list a: b:)))
+             (fa (make <generic-function> required: 1 key?: '()))))
+(define g (make <generic-function> required: 1 key?: (list 1 2)))
+(define-method g ((x <integer>) #key a) (list x a))
+(print 'not-reached)"
+  "\"ERR: invalid keywords (1 2)\"
+\"ERR: invalid keywords (a b)\"
+\"ERR: invalid keywords (a: b)\"
+\"ERR: not a list: 5\"
+((1 #f (a: b:)) (1 #f ()))
+"
+  :error "invalid keywords (1 2)")
 
  ;; Chapter 14: angle, as Common Lisp's phase -- a float, of the
  ;; argument's format

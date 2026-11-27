@@ -294,9 +294,10 @@ void dy_check_class_slots(const D *supers, intptr_t n, const D *own, intptr_t m)
 /* ------------------------------------------------------- Next methods */
 
 /* The changes to which methods are attached (dylan.h): DY_METHODS_NOW is
- * a #[address, old value, next] whose next is #f, which the next change
- * fills.  A method entered holds the one current then; those no method
- * holds are garbage. */
+ * a #[address, old value, next, resolved] whose next is #f, which the
+ * next change fills; resolved is the next methods resolved as of it
+ * (dy_next_as_of).  A method entered holds the one current then; those no
+ * method holds are garbage. */
 _Atomic(D) dy_methods_now = DY_FALSE;
 
 static DyNextIndex *next_index;
@@ -314,7 +315,7 @@ void dy_set_next_index(DyNextIndex *index) {
     qsort(index, (size_t)n, sizeof *index, by_next);
     next_index = index;
     next_count = n;
-    if (atomic_load(&dy_methods_now) == DY_FALSE) atomic_store(&dy_methods_now, dy_make_vector(3, DY_FALSE));
+    if (atomic_load(&dy_methods_now) == DY_FALSE) atomic_store(&dy_methods_now, dy_make_vector(4, DY_FALSE));
 }
 
 static const DyNextIndex *next_steps(D next) {
@@ -329,8 +330,8 @@ static const DyNextIndex *next_steps(D next) {
 }
 
 static void note_change(const void *address, D old) {
-    if (atomic_load(&dy_methods_now) == DY_FALSE) atomic_store(&dy_methods_now, dy_make_vector(3, DY_FALSE));
-    D fresh = dy_make_vector(3, DY_FALSE);
+    if (atomic_load(&dy_methods_now) == DY_FALSE) atomic_store(&dy_methods_now, dy_make_vector(4, DY_FALSE));
+    D fresh = dy_make_vector(4, DY_FALSE);
     DyVector *v = DY_PTR(atomic_load_explicit(&dy_methods_now, memory_order_relaxed));
     v->data[0] = DY_INT((intptr_t)address);
     v->data[1] = old;
@@ -372,50 +373,93 @@ static int attached_at(const DyNextStep *s, D at) {
     return value_at((const void *)s->flag, now, at) != DY_INT(0);
 }
 
-/* env[0] is a compiled next method, env[1] the place it runs as of */
-static D next_as_of_entry(D self, D a0, D a1, D a2, D a3, intptr_t argc) {
+/* The first of X's steps attached as of AT, or NULL */
+static const DyNextStep *attached_step(const DyNextIndex *x, D at) {
+    for (intptr_t i = 0; i < x->count; i++)
+        if (attached_at(&x->steps[i], at)) return &x->steps[i];
+    return NULL;
+}
+
+/* A compiled next method as it was at a place: env[0] is the step that
+ * was attached first (DY_INT of its address), or DY_INT(0) if none was;
+ * env[1] the step's method, or the generic function if none; env[2] the
+ * next method after it, likewise resolved. */
+static D resolved_next_entry(D self, D a0, D a1, D a2, D a3, intptr_t argc) {
     DyFunction *c = DY_PTR(self);
-    D at = c->env[1];
-    const DyNextIndex *x = next_steps(c->env[0]);
-    for (intptr_t i = 0; i < x->count; i++) {
-        const DyNextStep *s = &x->steps[i];
-        if (!attached_at(s, at)) continue;
-        D object = s->object;
+    if (c->env[0] == DY_INT(0)) dy_no_applicable_method(c->env[1]);
+    const DyNextStep *s = (const DyNextStep *)DY_INT_VALUE(c->env[0]);
+    D object = c->env[1];
+    dy_thread->next_method = c->env[2];
+    if (s->entry) DY_TAIL_CALL_DIRECT(s->entry, object, a0, a1, a2, a3, argc);
+    DY_TAIL_CALL_DIRECT(dy_entry(object), object, a0, a1, a2, a3, argc);
+}
+
+static D resolve_next(const DyNextIndex *x, D at) {
+    const DyNextStep *s = attached_step(x, at);
+    D object = x->generic, after = DY_FALSE;
+    if (s) {
+        object = s->object;
         if (s->closure)
             object = value_at((const void *)s->closure,
                               atomic_load_explicit(s->closure, memory_order_acquire), at);
-        D next = DY_FALSE;
-        if (s->next) {
-            const DyNextIndex *r = next_steps(DY_OBJ(s->next));
-            for (intptr_t j = 0; j < r->count; j++)
-                if (attached_at(&r->steps[j], at)) {
-                    next = dy_next_as_of(DY_OBJ(s->next), at);
-                    break;
-                }
-        }
-        dy_thread->next_method = next;
-        if (s->entry) DY_TAIL_CALL_DIRECT(s->entry, object, a0, a1, a2, a3, argc);
-        DY_TAIL_CALL_DIRECT(dy_entry(object), object, a0, a1, a2, a3, argc);
+        if (s->next && attached_step(next_steps(DY_OBJ(s->next)), at))
+            after = dy_next_as_of(DY_OBJ(s->next), at);
     }
-    /* (Not reached: a next method is given only if one was attached.) */
-    dy_no_applicable_method(x->generic);
+    D c = dy_make_closure(resolved_next_entry, 3);
+    DyFunction *f = DY_PTR(c);
+    f->env[0] = s ? DY_INT((intptr_t)s) : DY_INT(0);
+    f->env[1] = object;
+    f->env[2] = after;
+    return c;
 }
 
+/* What was attached at a place never changes, though finding it means
+ * walking every change since, so a next method is resolved as of a place
+ * once: the place's fourth element is a list of #[next, resolved, rest],
+ * which threads add to with no lock. */
 D dy_next_as_of(D next, D at) {
-    if (next == DY_FALSE || at == atomic_load_explicit(&dy_methods_now, memory_order_acquire)
-        || !next_steps(next))
+    if (next == DY_FALSE || at == DY_FALSE
+        || at == atomic_load_explicit(&dy_methods_now, memory_order_acquire))
         return next;
-    D c = dy_make_closure(next_as_of_entry, 2);
-    DyFunction *f = DY_PTR(c);
-    f->env[0] = next;
-    f->env[1] = at;
-    return c;
+    const DyNextIndex *x = next_steps(next);
+    if (!x) return next;
+    _Atomic(D) *resolved = (_Atomic(D) *)&((DyVector *)DY_PTR(at))->data[3];
+    for (D e = atomic_load_explicit(resolved, memory_order_acquire); e != DY_FALSE;
+         e = ((DyVector *)DY_PTR(e))->data[2])
+        if (((DyVector *)DY_PTR(e))->data[0] == next) return ((DyVector *)DY_PTR(e))->data[1];
+    D r = resolve_next(x, at);
+    D e = dy_make_vector(3, DY_FALSE);
+    DyVector *v = DY_PTR(e);
+    v->data[0] = next;
+    v->data[1] = r;
+    /* AT itself, kept on the stack, holds it where it was */
+    resolved = (_Atomic(D) *)&((DyVector *)DY_PTR(at))->data[3];
+    D old = atomic_load_explicit(resolved, memory_order_acquire);
+    do v->data[2] = old;
+    while (!atomic_compare_exchange_weak_explicit(resolved, &old, e, memory_order_release,
+                                                  memory_order_acquire));
+    return r;
+}
+
+/* The next method a kept or captured one holds in ENV[0], as of the place
+ * in ENV[1].  Once resolved, it is kept in ENV[0], and ENV[1] is #f, so
+ * the changes since need not be kept. */
+static D settled_next(D *env) {
+    D at = __atomic_load_n(&env[1], __ATOMIC_ACQUIRE);
+    D next = __atomic_load_n(&env[0], __ATOMIC_RELAXED);
+    if (at == DY_FALSE) return next;
+    D resolved = dy_next_as_of(next, at);
+    if (resolved != next) {
+        __atomic_store_n(&env[0], resolved, __ATOMIC_RELAXED);
+        __atomic_store_n(&env[1], DY_FALSE, __ATOMIC_RELEASE);
+    }
+    return resolved;
 }
 
 /* env[0] is the next method, env[1] the place it runs as of */
 static D kept_next_entry(D self, D a0, D a1, D a2, D a3, intptr_t argc) {
     DyFunction *c = DY_PTR(self);
-    D next = dy_next_as_of(c->env[0], c->env[1]);
+    D next = settled_next(c->env);
     DY_TAIL_CALL(next, a0, a1, a2, a3, argc);
 }
 
@@ -432,7 +476,7 @@ D dy_keep_next(D next, D at) {
  * argument count, env[3..] the arguments. */
 static D captured_next_entry(D self, D a0, D a1, D a2, D a3, intptr_t argc) {
     DyFunction *c = DY_PTR(self);
-    D next = dy_next_as_of(c->env[0], c->env[1]);
+    D next = settled_next(c->env);
     if (argc == 0) {
         argc = DY_INT_VALUE(c->env[2]);
         dy_reserve_arguments(argc);

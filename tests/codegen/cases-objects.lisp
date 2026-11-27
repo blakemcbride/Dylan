@@ -112,6 +112,40 @@ object
 (integer (number (2) (object (2))) (number (9) (object (9))))
 ")
 
+ ;; The same, with the next method called again after each change, and a
+ ;; kept one called before and after more: each call costs the same,
+ ;; however many changes there have been (Bugs08 C25).
+ (next-method-as-dispatched-again
+  "(define-method h ((x <object>)) (list 'object x))
+(define-method h ((x <number>)) (list 'number (next-method)))
+(define-method replace-object (i) (define-method h ((x <object>)) (list 'object i)))
+(define-method h ((x <integer>))
+  (for ((i 0 (+ i 1)) (seen '() (cons (next-method) seen)))
+       ((= i 3) (reverse! seen))
+    (replace-object i)))
+(print (h 7))
+(print (h 7))
+(define-method k ((x <object>)) 'old-object)
+(define-method k ((x <integer>)) (method () (next-method)))
+(define kept (k 1))
+(define-method k ((x <object>)) 'new-object)
+(print (list (kept) (kept)))
+(define-method k ((x <object>)) 'newer-object)
+(print (list (kept) ((k 1))))
+(define-method base ((x <object>)) 0)
+(define-method set-hook (i) (define-method hook ((x <integer>)) i))
+(define-method base ((x <integer>))
+  (for ((i 0 (+ i 1)) (sum 0 (+ sum 1 (next-method))))
+       ((= i 100000) sum)
+    (set-hook i)))
+(print (base 1))"
+  "((number (object 7)) (number (object 7)) (number (object 7)))
+((number (object 2)) (number (object 2)) (number (object 2)))
+(old-object old-object)
+(old-object newer-object)
+100000
+")
+
  ;; Classes neither of which is a subclass of the other are ordered by
  ;; the precedence list of the argument's class.
  (multiple-inheritance

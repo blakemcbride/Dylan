@@ -501,6 +501,29 @@ found
 \\\"q\\\"1/2\"
 (#t #t)
 ")
+ ;; A dotted list as an array's indices or dimensions, or made a range,
+ ;; is the <type-error> of its tail (design note 16; Bugs08 C21)
+ (dotted-list-as-indices-is-a-type-error
+  "(define-method t1 (f)
+  (handler-case (f)
+    ((<type-error> condition: c) (format #f \"type-error: ~a\" c))
+    ((<error> condition: c) (format #f \"error: ~a\" c))))
+(define a (make <array> dimensions: '(2 2)))
+(print (t1 (method () (element a '(1 . 2)))))
+(print (t1 (method () (make <array> dimensions: '(2 . 3)))))
+(print (t1 (method () (as <range> '(1 . 2)))))
+(print (t1 (method () (set! (element a '(1 . 2)) 'x))))
+(print (t1 (method () (element a '(1 . 2) default: 0))))
+(print (t1 (method () (as <range> '(1 2 . 3)))))
+(print (list (element a '(1 1)) (dimensions (make <array> dimensions: '(2 3))) (as <range> '(1 2 3))))"
+  "\"type-error: 2 is not an instance of {the class <list>}\"
+\"type-error: 3 is not an instance of {the class <list>}\"
+\"type-error: 2 is not an instance of {the class <list>}\"
+\"type-error: 2 is not an instance of {the class <list>}\"
+\"type-error: 2 is not an instance of {the class <list>}\"
+\"type-error: 3 is not an instance of {the class <list>}\"
+(#f (2 3) {range 1 by 1 size 3})
+")
  ;; A program's methods do not change the library's own work on its own
  ;; data (Bugs02 B10, Bugs08 C15): one program for each method
  (library-own-sort-of-keys

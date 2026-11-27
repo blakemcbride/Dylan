@@ -554,10 +554,11 @@ module: dylan
 ;;; The collection C as a list, as the library's own as makes one, not by
 ;;; the generic function, whose methods a program may add (Bugs02 B10):
 ;;; a list itself, or the elements as C's iteration gives them.  An
-;;; unbounded range is as's error.
+;;; unbounded range is as's error, and a list whose tail is not a list
+;;; the <type-error> of the tail (design note 16; Bugs08 C21).
 (define %list-of
   (method (c)
-    (cond ((%instance? c <list>) c)
+    (cond ((%instance? c <list>) (%list-size c) c)
           ((%instance? c <sequence>)
            (%check-range-bounded "as" c)
            (%iterated-elements c))

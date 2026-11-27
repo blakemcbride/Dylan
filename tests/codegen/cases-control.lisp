@@ -321,6 +321,37 @@ aborted
   "\"caught: bottom\"
 #t
 ")
+ ;; Chapter 8: an exit through an unwind-protect returns the exit's
+ ;; values, not the cleanup's, whatever values the cleanup made
+ ;; (Bugs08 C1) ...
+ (exit-through-cleanup-with-values
+  "(print (bind-exit (k) (unwind-protect (k 'exited) (values 5 1))))
+(print (bind-exit (k) (unwind-protect (k 'exited) (truncate/ 7 2))))
+(print (handler-case (unwind-protect (error \"boom\") (truncate/ 7 2))
+         ((<error>) 'caught)))"
+  "exited
+exited
+caught
+")
+ ;; ... and whatever exits the cleanup took itself, as one that closes
+ ;; something quietly does: the error the exit is handling is not lost
+ ;; (Bugs08 C2).
+ (exit-through-cleanup-that-exits
+  "(define-method quiet-close () (handler-case (error \"close failed\") ((<error>) #f)))
+(print (handler-case (unwind-protect (error \"real\") (quiet-close))
+         ((<error> condition: c) (format #f \"caught: ~a\" c))))
+(print (bind-exit (k) (unwind-protect (k 1) (quiet-close))))
+(print (bind ((#rest r (bind-exit (k) (unwind-protect (k 1 2) (quiet-close))))) r))
+(print (bind ((#rest r (bind-exit (k) (unwind-protect (k) (quiet-close))))) r))
+(print (bind-exit (k)
+         (unwind-protect (unwind-protect (k 'outer) (quiet-close))
+           (bind-exit (j) (j 'inner)))))"
+  "\"caught: real\"
+1
+(1 2)
+()
+outer
+")
 
  ;; Chapter 8: it is an error for a case key to appear in more than one
  ;; match list; no two strings are id?.

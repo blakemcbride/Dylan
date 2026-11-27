@@ -71,11 +71,15 @@ static Saved save_values(D primary) {
     return s;
 }
 
+/* One value is put back in mv[0] too: an exit in flight reads it there
+ * (dy_call_with_exit), and the cleanup run in between may have left its
+ * own values, or its own exit's, in the thread. */
 static D restore_values(Saved s) {
     DyThread *t = dy_thread;
     dy_reserve_values(s.count);
     t->mv_count = s.count;
     if (s.values) memcpy(t->mv, s.values, s.count * sizeof(D));
+    else if (s.count == 1) t->mv[0] = s.primary;
     return s.primary;
 }
 

@@ -130,6 +130,18 @@ EOF
     timeout 60 systemd-run --user --scope -q -p MemoryMax=1G -p MemorySwapMax=0 \
         ./oomlarge > oomlarge.out 2>&1; status=$?
     check "a large request past the heap limit, in a cgroup" sh -c "test $status = 0 && printf '\"out of memory\"\n1000000\n' | cmp -s - oomlarge.out"
+    # A string stream keeps a byte a character until a wide one comes:
+    # 16 MB of text fits under a 128 MB heap limit (Bugs08 C13)
+    cat > bigstream.dyl <<'EOF'
+(define s (make <string-stream>))
+(define chunk (make <string> size: 1000000 fill: #\a))
+(dotimes (i 16) (display chunk stream: s))
+(print (size (stream-contents s)))
+EOF
+    "$dylanc" -o bigstream bigstream.dyl >/dev/null 2>&1
+    timeout 60 systemd-run --user --scope -q -p MemoryMax=512M -p MemorySwapMax=0 \
+        ./bigstream > bigstream.out 2>&1; status=$?
+    check "16 MB in a string stream, in a cgroup" sh -c "test $status = 0 && printf '16000000\n' | cmp -s - bigstream.out"
     # The Boehm collector's heap is full at the same limit, not killed by
     # the kernel first (Bugs08 C11)
     timeout 120 systemd-run --user --scope -q -p MemoryMax=1G -p MemorySwapMax=0 \

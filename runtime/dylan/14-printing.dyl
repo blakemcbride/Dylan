@@ -35,9 +35,11 @@ module: dylan
   (%fd init-keyword: fd:))
 
 (define-class <string-stream> (<stream>)
-  ;; Its characters so far: the first %fill of %buffer, a vector of the
-  ;; library's own, which no program's method reads or makes (Bugs02 B10)
-  (%buffer init-function: (method () (%make-vector 32 #f)))
+  ;; Its characters so far: the first %fill of %buffer, a string of the
+  ;; library's own, which no program's method reads or makes (Bugs02
+  ;; B10).  A <byte-string> until a wide character is put, then a
+  ;; <unicode-string>: a byte a character, not a word (Bugs08 C13).
+  (%buffer init-function: (method () (%make-byte-string 32 #\space)))
   (%fill init-value: 0)
   ;; The condition whose message print writes to it (%condition-text)
   (%message-of init-value: #f))
@@ -49,18 +51,37 @@ module: dylan
 (define %new-string-stream
   (method ()
     (bind ((s (%shallow-copy %blank-string-stream)))
-      (set! (%buffer s) (%make-vector 32 #f))
+      (set! (%buffer s) (%make-byte-string 32 #\space))
       s)))
 
-;;; Room in S's buffer for N more characters
+;;; Room in S's buffer for N more characters, wide ones if WIDE?
 (define %stream-room
-  (method (s n)
+  (method (s n wide?)
     (bind ((buffer (%buffer s))
-           (fill (%fill s)))
-      (when (binary< (%vector-size buffer) (binary+ fill n))
-        (bind ((new (%make-vector (%max (binary+ fill n) (binary* 2 (%vector-size buffer))) #f)))
+           (fill (%fill s))
+           (size (%vector-size buffer))
+           (widen? (and wide? (id? (%object-class buffer) <byte-string>))))
+      (when (or widen? (binary< size (binary+ fill n)))
+        (bind ((new-size (if (binary< size (binary+ fill n))
+                             (%max (binary+ fill n) (binary* 2 size))
+                             size))
+               (new (if (id? (%object-class buffer) <byte-string>)
+                        (if widen?
+                            (%make-unicode-string new-size #\space)
+                            (%make-byte-string new-size #\space))
+                        (%make-unicode-string new-size #\space))))
           (%replace-vector! new 0 buffer 0 fill)
           (set! (%buffer s) new))))))
+
+;;; Whether the library's string X has a character beyond a byte
+(define %wide-string?
+  (method (x)
+    (and (id? (%object-class x) <unicode-string>)
+         (bind-methods ((scan (i)
+                          (and (binary< i (%vector-size x))
+                               (or (%wide-character? (%vector-element x i))
+                                   (scan (binary+ i 1))))))
+           (scan 0)))))
 
 (define *standard-output* (make <%fd-stream> fd: 1))
 (define *standard-error* (make <%fd-stream> fd: 2))
@@ -69,7 +90,7 @@ module: dylan
 (define-generic-function %put (stream x))
 (define-method %put ((s <%fd-stream>) x) (%write-fd (%fd s) x))
 (define-method %put ((s <string-stream>) (c <character>))
-  (%stream-room s 1)
+  (%stream-room s 1 (%wide-character? c))
   (%vector-element-setter (%buffer s) (%fill s) c)
   (set! (%fill s) (binary+ (%fill s) 1)))
 ;;; The library's strings are read as the library reads them, not by the
@@ -77,7 +98,7 @@ module: dylan
 (define-method %put ((s <string-stream>) (x <string>))
   (if (%library-string? x)
       (bind ((n (%vector-size x)))
-        (%stream-room s n)
+        (%stream-room s n (%wide-string? x))
         (%replace-vector! (%buffer s) (%fill s) x 0 n)
         (set! (%fill s) (binary+ (%fill s) n)))
       (for-each ((c x)) () (%put s c))))
@@ -86,14 +107,12 @@ module: dylan
   (method (s)
     (unless (id? (%object-class s) <string-stream>)
       (error "stream-contents: not a string stream: ~s" s))
-    ;; Its characters, copied straight into the string (Bugs08 C13)
+    ;; Its characters, copied straight into a string of the buffer's
+    ;; class, which is a <unicode-string> only once a wide character was
+    ;; put (Bugs08 C13)
     (bind ((chars (%buffer s))
-           (count (%fill s))
-           (narrow? (for ((i 0 (binary+ i 1)))
-                         ((or (binary= i count)
-                              (%wide-character? (%vector-element chars i)))
-                          (binary= i count)))))
-      (%replace-vector! (if narrow?
+           (count (%fill s)))
+      (%replace-vector! (if (id? (%object-class chars) <byte-string>)
                             (%make-byte-string count #\space)
                             (%make-unicode-string count #\space))
                         0 chars 0 count))))

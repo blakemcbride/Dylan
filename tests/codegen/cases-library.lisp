@@ -501,6 +501,28 @@ found
 \\\"q\\\"1/2\"
 (#t #t)
 ")
+ ;; A string stream's contents are a <byte-string> until a wide
+ ;; character is put, a narrow <unicode-string> included (Bugs08 C13)
+ (string-stream-widens-for-a-wide-character
+  "(define s (make <string-stream>))
+(display \"ab\" stream: s)
+(display (as <unicode-string> \"cd\") stream: s)
+(print (list (stream-contents s) (object-class (stream-contents s))))
+(display (as <character> 955) stream: s)
+(display \"ef\" stream: s)
+(print (list (stream-contents s) (object-class (stream-contents s)) (size (stream-contents s))))
+(define u (make <string-stream>))
+(display (as <unicode-string> (list #\\x (as <character> 937))) stream: u)
+(dotimes (i 100) (display \"z\" stream: u))
+(print (list (size (stream-contents u)) (object-class (stream-contents u)) (element (stream-contents u) 1)))
+(print (format #f \"~a ~s\" (as <unicode-string> (list (as <character> 955))) \"q\"))
+(print (object-class (format #f \"~a\" 12)))"
+  "(\"abcd\" {the class <byte-string>})
+(\"abcdλef\" {the class <unicode-string>} 7)
+(102 {the class <unicode-string>} #\\Ω)
+\"λ \\\"q\\\"\"
+{the class <byte-string>}
+")
  ;; Many symbols, interned, in a table and given a slot, are found again
  ;; after collections, which may now move them (Bugs08 C22)
  (interned-symbols-after-collections

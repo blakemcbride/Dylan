@@ -249,4 +249,31 @@ alive
 (called added (int 1999) (sym 1999))
 "
   :compiler-only t)
+ ;; An instance copied in another thread while a define-slot gives its
+ ;; class a slot: a copy made before the instance has the slot's value is
+ ;; given it as well (Bugs08 C26; with --sanitize thread, no race).
+ (copy-while-define-slot
+  "(define-class <pc> (<object>) (pa init-keyword: pa:))
+(define first-one (make <pc> pa: 0))
+(define copies '())
+(define l (make <lock>))
+(define-method copier ()
+  (dotimes (i 20000)
+    (bind ((c (shallow-copy first-one)))
+      (with-lock (l) (set! copies (cons c copies)))))
+  'done)
+(define t (make-thread copier))
+(define-method started? () (with-lock (l) (not (empty? copies))))
+(for () ((started?)))
+(define-slot <pc> pb init-function: (method () (dotimes (i 20000) i) (list 2)))
+(print (join-thread t))
+(print (size copies))
+(print (every? (method (c) (slot-initialized? c pb)) copies))
+(print (pb (first copies)))"
+  "done
+20000
+#t
+(2)
+"
+  :compiler-only t)
 )

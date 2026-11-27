@@ -2713,6 +2713,19 @@ char
 (9 9 9)
 (2 2)
 ")
+ ;; All instances are given the slot (chapter 6), copies an init function
+ ;; makes of one not yet given it too (Bugs08 C26).
+ (define-slot-copies-made-meanwhile
+  "(define-class <q> (<object>) (qa init-keyword: qa:))
+(define q1 (make <q> qa: 1))
+(define q2 (make <q> qa: 2))
+(define copies '())
+(define-slot <q> qb init-function: (method () (set! copies (cons (shallow-copy q1) copies)) (size copies)))
+(print (every? (method (c) (slot-initialized? c qb)) copies))
+(print (list (slot-initialized? q1 qb) (slot-initialized? q2 qb)))"
+  "#t
+(#t #t)
+")
  ;; A generic function's parameter list is its first definition's to run
  ;; (chapter 6).  Definitions in a method or a branch run later than the
  ;; form they are in, if at all: where their order still decides which are

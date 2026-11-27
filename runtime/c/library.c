@@ -812,12 +812,7 @@ PRIMITIVE(shallow_copy) {
         memcpy(((DyVector *)DY_PTR(copy))->data, ((DyVector *)DY_PTR(a0))->data, n * sizeof(D));
         return copy;
     }
-    case DY_KIND_INSTANCE: {
-        DyInstance *copy = dy_alloc(w, DY_INSTANCE_BYTES(w->size));
-        memcpy(copy, DY_PTR(a0), sizeof(DyInstance) + w->size * sizeof(D));
-        dy_note_copy(DY_OBJ(copy));
-        return DY_OBJ(copy);
-    }
+    case DY_KIND_INSTANCE: return dy_copy_instance(a0);
     default: cannot_copy(a0);
     }
 }

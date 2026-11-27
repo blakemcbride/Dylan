@@ -624,21 +624,79 @@ static D put_slot(D slots, D d) {
  * that may still run, with what changes them in other threads */
 static pthread_mutex_t early_lock = PTHREAD_MUTEX_INITIALIZER;
 
+/* While a define-slot gives the early instances of a class the value of a
+ * slot (initialize_early), each copy made of one of them (in another
+ * thread, or by an init function) is noted in COPIES_DURING, as
+ * #[class, copy, source, state]: a copy made before its source was given
+ * the value is marked (state #t) when the source is, and then given a
+ * value of its own (state 0), as an instance made early is.  INITIALIZING
+ * lists the classes whose early instances are being given a value, once
+ * for each define-slot doing so.  Both with early_lock held; for a class,
+ * kept till its last define-slot is done (dy_define_slot_done). */
+static D initializing = DY_EMPTY;
+static D copies_during = DY_EMPTY;
+
+static bool initializing_p(D key) {
+    for (D l = initializing; l != DY_EMPTY; l = dy_tail(l))
+        if (dy_head(l) == key) return true;
+    return false;
+}
+
+/* KEY's first entry in INITIALIZING removed, or, if ALL, every one, and
+ * then, with none left, its copies noted */
+static void done_initializing(D key, bool all) {
+    D kept = DY_EMPTY;
+    bool found = false;
+    for (D l = initializing; l != DY_EMPTY; l = dy_tail(l))
+        if (dy_head(l) != key || (found && !all)) kept = dy_pair(dy_head(l), kept);
+        else found = true;
+    initializing = kept;
+    if (initializing_p(key)) return;
+    kept = DY_EMPTY;
+    for (D l = copies_during; l != DY_EMPTY; l = dy_tail(l))
+        if (DY_VECTOR_DATA(dy_head(l))[0] != key) kept = dy_pair(dy_head(l), kept);
+    copies_during = kept;
+}
+
 /* Give each instance of K made early, and alive, the initial value of the
- * slot D */
+ * slot D; the value is written with early_lock held, under which a copy
+ * is made and noted at once (dy_copy_instance) */
 static void initialize_early(const DyProgramClass *k, D d) {
     DY_CHECK_STACK();
+    D key = DY_INT((intptr_t)k);
     pthread_mutex_lock(&early_lock);
-    D early = dy_weak_members(*k->early);
+    initializing = dy_pair(key, initializing);
+    D todo = dy_weak_members(*k->early);
     pthread_mutex_unlock(&early_lock);
-    for (; early != DY_EMPTY; early = dy_tail(early)) {
-        DySlotDescriptor *s = descriptor(d);
-        D value = s->init_function != DY_UNBOUND
-            ? DY_CALL(s->init_function, 0, 0, 0, 0, 0) : s->init_value;
-        if (value != DY_UNBOUND && s->type != DY_UNBOUND) dy_check_type(value, s->type);
-        D *place = dy_instance_slot(dy_head(early), (int32_t)s->number);
-        if (place) *place = value;
+    while (todo != DY_EMPTY) {
+        for (; todo != DY_EMPTY; todo = dy_tail(todo)) {
+            DySlotDescriptor *s = descriptor(d);
+            D value = s->init_function != DY_UNBOUND
+                ? DY_CALL(s->init_function, 0, 0, 0, 0, 0) : s->init_value;
+            if (value != DY_UNBOUND && s->type != DY_UNBOUND) dy_check_type(value, s->type);
+            D x = dy_head(todo);
+            pthread_mutex_lock(&early_lock);
+            D *place = dy_instance_slot(x, (int32_t)s->number);
+            if (place) *place = value;
+            for (D l = copies_during; l != DY_EMPTY; l = dy_tail(l)) {
+                D *e = DY_VECTOR_DATA(dy_head(l));
+                if (e[0] == key && e[2] == x && e[3] == DY_FALSE) e[3] = DY_TRUE;
+            }
+            pthread_mutex_unlock(&early_lock);
+        }
+        pthread_mutex_lock(&early_lock);
+        for (D l = copies_during; l != DY_EMPTY; l = dy_tail(l)) {
+            D *e = DY_VECTOR_DATA(dy_head(l));
+            if (e[0] == key && e[3] == DY_TRUE) {
+                todo = dy_pair(e[1], todo);
+                e[3] = DY_INT(0);
+            }
+        }
+        pthread_mutex_unlock(&early_lock);
     }
+    pthread_mutex_lock(&early_lock);
+    done_initializing(key, false);
+    pthread_mutex_unlock(&early_lock);
     /* The init function's first value alone (Bugs08 C16) */
     dy_thread->mv_count = 1;
 }
@@ -739,9 +797,12 @@ void dy_define_class_slot(const DyProgramClass *owner, D d) {
 
 void dy_define_slot_done(const DyProgramClass *k) {
     pthread_mutex_lock(&early_lock);
-    if (--*k->pending == 0) {
+    /* Atomic: dy_fill_slots reads it with no lock first */
+    if (__atomic_sub_fetch(k->pending, 1, __ATOMIC_RELAXED) == 0) {
         dy_weak_drop(*k->early);
         *k->early = DY_EMPTY;
+        /* Left by an init function that signalled, if any */
+        done_initializing(DY_INT((intptr_t)k), true);
     }
     pthread_mutex_unlock(&early_lock);
 }
@@ -968,19 +1029,40 @@ D dy_fill_slots(D x, const DyProgramClass *k, D self, intptr_t argc, D a0, D a1,
         pthread_mutex_lock(&early_lock);
         if (*k->pending > 0) {
             *k->early = dy_weak_add(*k->early, x);
-            /* For a copy of X (dy_note_copy) */
+            /* For a copy of X (dy_copy_instance, which reads it with no
+             * lock) */
             DyClass *c = DY_PTR(dy_object_class(x));
-            if (c == DY_PTR(k->class)) c->program = k;
+            if (c == DY_PTR(k->class)) __atomic_store_n(&c->program, k, __ATOMIC_RELEASE);
         }
         pthread_mutex_unlock(&early_lock);
     }
     return keys;
 }
 
-void dy_note_copy(D copy) {
-    const DyProgramClass *k = ((DyClass *)DY_PTR(dy_object_class(copy)))->program;
-    if (!k || __atomic_load_n(k->pending, __ATOMIC_RELAXED) == 0) return;
+D dy_copy_instance(D x) {
+    DyWrapper *w = dy_wrapper_of(x);
+    DyInstance *copy = dy_alloc(w, DY_INSTANCE_BYTES(w->size));
+    size_t bytes = sizeof(DyInstance) + w->size * sizeof(D);
+    const DyProgramClass *k =
+        __atomic_load_n(&((DyClass *)DY_PTR(dy_object_class(x)))->program, __ATOMIC_ACQUIRE);
+    if (!k || __atomic_load_n(k->pending, __ATOMIC_RELAXED) == 0) {
+        memcpy(copy, DY_PTR(x), bytes);
+        return DY_OBJ(copy);
+    }
     pthread_mutex_lock(&early_lock);
-    if (*k->pending > 0) *k->early = dy_weak_add(*k->early, copy);
+    memcpy(copy, DY_PTR(x), bytes);
+    if (*k->pending > 0) {
+        *k->early = dy_weak_add(*k->early, DY_OBJ(copy));
+        D key = DY_INT((intptr_t)k);
+        if (initializing_p(key)) {
+            D e = dy_make_vector(4, DY_FALSE);
+            D *data = DY_VECTOR_DATA(e);
+            data[0] = key;
+            data[1] = DY_OBJ(copy);
+            data[2] = x;
+            copies_during = dy_pair(e, copies_during);
+        }
+    }
     pthread_mutex_unlock(&early_lock);
+    return DY_OBJ(copy);
 }

@@ -764,11 +764,22 @@ answer the class precedence list."
                                            (slot.type new-slot)
                                            (slot.getter new-slot))))
        (incf (class.instance-data-size class))
-       (map-over-population!
-        (class.instances class)
-        (lambda (instance)
-          (setf (aref (instance.data instance) index)
-                (get-initial-slot-value new-slot))))))
+       ;; Every instance is given the slot (chapter 6), a copy one of them
+       ;; made meanwhile by an init function too: one made before the
+       ;; instance it copies had the value, so not yet initialized, is
+       ;; given a value of its own, as in a compiled program.
+       (loop for instances = (population-members (class.instances class))
+               then (remove-if-not
+                     (lambda (instance)
+                       (eq (aref (instance.data instance) index)
+                           *the-uninitialized-slot-value*))
+                     (population-members (class.instances class)))
+             while instances
+             do (dolist (instance instances)
+                  (setf (aref (instance.data instance) index)
+                        (get-initial-slot-value new-slot)))
+             while (or (slot.init-function new-slot)
+                       (slot.has-initial-value? new-slot)))))
     ((each-subclass)
      (add-method (slot.getter new-slot)
                  (make-each-subclass-getter class

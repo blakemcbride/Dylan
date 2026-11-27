@@ -995,9 +995,9 @@ void dy_define_slot_done(const DyProgramClass *k);
  * A0... (from index 1) as make does; answer them, as a list. */
 D dy_fill_slots(D x, const DyProgramClass *k, D self, intptr_t argc, D a0, D a1,
                 D a2, D a3);
-/* COPY, a shallow copy of an instance, is to gain the slots a define-slot
- * gives its class later, as the instance copied is. */
-void dy_note_copy(D copy);
+/* A shallow copy of the instance X, which is to gain the slots a
+ * define-slot gives its class later, as X is. */
+D dy_copy_instance(D x);
 
 typedef struct DySingleton {       /* (singleton object)                */
     DyWrapper *wrapper;

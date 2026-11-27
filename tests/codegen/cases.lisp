@@ -527,4 +527,24 @@ other
 (print (area 3 4))"
   "24
 ")
+ ;; = with three or more arguments tests every pair once, the earlier
+ ;; argument first, until one fails (chapter 9; Bugs08 B8)
+ (equal-tests-every-pair
+  "(define-class <k> (<object>) (n init-keyword: n:))
+(define-method binary= ((a <k>) (b <k>)) (print (list (n a) (n b))) #t)
+(print (= (make <k> n: 1) (make <k> n: 2) (make <k> n: 3) (make <k> n: 4)))
+(define-class <j> (<object>) (m init-keyword: m:))
+(define-method binary= ((a <j>) (b <j>)) (< (abs (- (m a) (m b))) 2))
+(print (list (= (make <j> m: 1) (make <j> m: 2) (make <j> m: 3)) (= (make <j> m: 1) (make <j> m: 2)) (= (make <j> m: 2) (make <j> m: 1) (make <j> m: 3))))
+(print (list (= 1 1 1) (= 1 1 2) (= 2 1 1) (= 1 2 1) (= 1 1.0 1) (= '(1) '(1) '(1)) (apply = '(3 3 3 3))))"
+  "(1 2)
+(1 3)
+(1 4)
+(2 3)
+(2 4)
+(3 4)
+#t
+(#f #t #f)
+(#t #f #f #f #t #t #t)
+")
 )

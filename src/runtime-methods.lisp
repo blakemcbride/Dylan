@@ -123,10 +123,13 @@
 (defparameter dylan/=
   (dylan%function->method
    at-least-two-objects
+   ;; Chapter 9: true if every object is binary= to every other: each
+   ;; pair once, the earlier first, until one fails, as the compiled
+   ;; library compares them
    (lambda (obj1 obj2 &rest rest-objs)
-     (bool (and (true? (dylan-call dylan/binary= obj1 obj2))
-                (every (lambda (x) (true? (dylan-call dylan/binary= obj1 x)))
-                       rest-objs))))))
+     (bool (loop for (a . others) on (list* obj1 obj2 rest-objs)
+                 always (every (lambda (b) (true? (dylan-call dylan/binary= a b)))
+                               others))))))
 
 (defparameter dylan//=
   (dylan%function->method

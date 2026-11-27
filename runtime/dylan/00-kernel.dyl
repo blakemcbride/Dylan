@@ -30,15 +30,24 @@ module: dylan
 (define-method binary< ((x <character>) (y <character>))
   (%number< (%character->integer x) (%character->integer y)))
 
-;;; Each compares its arguments pair by pair, left to right, until a
-;;; pair fails: a loop down the #rest list, which is not copied.
+;;; = is true if every argument is binary= to every other (chapter 9):
+;;; each pair once, the earlier argument first -- the first with each of
+;;; the others, then the second, and so on -- until a pair fails.  The
+;;; #rest list is walked, not copied.
 (define =
   (method (x y #rest more)
-    (bind-methods ((through (a l)
+    (bind-methods ((each (a l)         ; A binary= to every one of L?
                      (cond ((id? l '()) #t)
-                           ((binary= a (car l)) (through (car l) (cdr l)))
+                           ((binary= a (car l)) (each a (cdr l)))
+                           (else: #f)))
+                   (all (l)            ; Every pair of L?
+                     (cond ((id? l '()) #t)
+                           ((each (car l) (cdr l)) (all (cdr l)))
                            (else: #f))))
-      (if (binary= x y) (through y more) #f))))
+      (if (and (binary= x y) (each x more) (each y more)) (all more) #f))))
+
+;;; The others compare their arguments pair by pair, left to right, until
+;;; a pair fails: a loop down the #rest list, which is not copied.
 
 (define /= (method (x y) (not (binary= x y))))
 

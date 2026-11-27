@@ -180,6 +180,10 @@
 (defvar *library-element* nil)
 (defvar *library-element-setter* nil)
 (defvar *library-as* nil)
+(defvar *library-initial-state* nil)
+(defvar *library-next-state* nil)
+(defvar *library-current-element* nil)
+(defvar *library-current-key* nil)
 
 (declaim (inline library-instance-p))
 (defun library-instance-p (object)
@@ -199,6 +203,26 @@
                   *library-element-setter*
                   dylan/setter/element/)
               collection key new-value))
+
+;;; The iteration protocol as the library answers it for its own
+;;; classes: the printer reads their elements so (Bugs08 B5).
+(defun library-initial-state (collection)
+  (dylan-call (if (library-instance-p collection) *library-initial-state* dylan/initial-state)
+              collection))
+
+(defun library-next-state (collection state)
+  (dylan-call (if (library-instance-p collection) *library-next-state* dylan/next-state)
+              collection state))
+
+(defun library-current-element (collection state)
+  (dylan-call (if (library-instance-p collection)
+                  *library-current-element*
+                  dylan/current-element)
+              collection state))
+
+(defun library-current-key (collection state)
+  (dylan-call (if (library-instance-p collection) *library-current-key* dylan/current-key)
+              collection state))
 
 (defun snapshot-generic-function (generic-function)
   "A generic function with GENERIC-FUNCTION's parameters and methods."
@@ -223,6 +247,10 @@ size, element, (setter element) and as."
           *library-element* (snapshot-generic-function dylan/element)
           *library-element-setter* (snapshot-generic-function dylan/setter/element/)
           *library-as* (snapshot-generic-function dylan/as)
+          *library-initial-state* (snapshot-generic-function dylan/initial-state)
+          *library-next-state* (snapshot-generic-function dylan/next-state)
+          *library-current-element* (snapshot-generic-function dylan/current-element)
+          *library-current-key* (snapshot-generic-function dylan/current-key)
           *library-classes* classes)))
 
 (defun library-as (class collection)

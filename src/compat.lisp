@@ -493,14 +493,16 @@ would exhaust SBCL's binding stack."
                  (dylan-call dylan/print-object x target (bool escape))
                  (dylan-print x stream escape)))
            (elements (collection)
-             ;; The elements of a collection, separated by spaces
-             (loop for state = (dylan-call dylan/initial-state collection)
-                     then (dylan-call dylan/next-state collection state)
+             ;; The elements of a collection, separated by spaces: of one
+             ;; of the library's own classes as the library reads them,
+             ;; not by a program's methods on the iteration protocol
+             ;; (Bugs08 B5)
+             (loop for state = (library-initial-state collection)
+                     then (library-next-state collection state)
                    for first = t then nil
                    while (true? state)
                    do (unless first (write-char #\Space stream))
-                      (rec (dylan-call dylan/current-element collection
-                                       state)))))
+                      (rec (library-current-element collection state)))))
     (cond
       ((null object) (out "()"))
       ((eq object t) (out "#t"))
@@ -568,13 +570,13 @@ would exhaust SBCL's binding stack."
             (write-char #\} stream))
            ((subclass? class <table>)
             (out "{table")
-            (loop for state = (dylan-call dylan/initial-state object)
-                    then (dylan-call dylan/next-state object state)
+            (loop for state = (library-initial-state object)
+                    then (library-next-state object state)
                   while (true? state)
                   do (write-char #\Space stream)
-                     (rec (dylan-call dylan/current-key object state))
+                     (rec (library-current-key object state))
                      (out " => ")
-                     (rec (dylan-call dylan/current-element object state)))
+                     (rec (library-current-element object state)))
             (write-char #\} stream))
            ;; Any other sequence, or an array: its class and its elements.
            ;; An array with no storage from the library prints as any

@@ -12,6 +12,27 @@ module: dylan
           (l '() (cons (current-element s state) l)))
          ((not state) (%list-reverse l)))))
 
+;;; The elements of S as a list, as the library reads them: a vector,
+;;; string or stretchy vector of its own by %library-element, not by a
+;;; program's methods on the iteration protocol, as the interpreter's
+;;; methods for them read them (Bugs08 B5); any other sequence by the
+;;; protocol.
+(define %library-vector?
+  (method (s)
+    (bind ((c (%object-class s)))
+      (or (id? c <simple-object-vector>) (id? c <byte-string>)
+          (id? c <unicode-string>) (id? c <stretchy-vector>)))))
+
+(define %direct-elements
+  (method (s)
+    (for ((i (binary- (%library-size s) 1) (binary- i 1))
+          (l '() (cons (%library-element s i %no-default) l)))
+         ((binary< i 0) l))))
+
+(define %own-elements
+  (method (s)
+    (if (%library-vector? s) (%direct-elements s) (%elements s))))
+
 (define %copy-like
   (method (s elements)
     (%from-list (class-for-copy s) elements)))
@@ -20,7 +41,7 @@ module: dylan
 
 (define-generic-function add (sequence new-element))
 (define-method add ((s <sequence>) new-element)
-  (%copy-like s (cons new-element (%elements s))))
+  (%copy-like s (cons new-element (%own-elements s))))
 
 (define-generic-function add! (sequence new-element))
 (define-method add! ((s <sequence>) new-element) (add s new-element))
@@ -269,7 +290,7 @@ module: dylan
 ;;; Reversing and sorting
 
 (define-generic-function reverse (sequence))
-(define-method reverse ((s <sequence>)) (%copy-like s (%list-reverse (%elements s))))
+(define-method reverse ((s <sequence>)) (%copy-like s (%list-reverse (%own-elements s))))
 
 (define-generic-function reverse! (sequence))
 (define-method reverse! ((s <sequence>)) (reverse s))
@@ -284,8 +305,12 @@ module: dylan
          ((or (not state) (id? l '())) s)
       (set! (current-element s state) (car l)))))
 
+;;; A deque's too as the library reads it, as the interpreter's method
+;;; reads it (Bugs08 B5)
 (define-method reverse! ((s <mutable-sequence>))
-  (%replace-elements! s (%list-reverse (%elements s))))
+  (%replace-elements! s (%list-reverse (if (id? (%object-class s) <deque>)
+                                           (%direct-elements s)
+                                           (%own-elements s)))))
 
 ;;; A stable merge sort of V, a fresh simple object vector: runs of
 ;;; WIDTH merged into runs twice as long, from one vector to the other, an

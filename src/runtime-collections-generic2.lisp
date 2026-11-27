@@ -375,6 +375,26 @@ methods call, not the generic function (Bugs02 B10)."
                      (incf index))
                    (return (copy-like source (nreverse kept)))))))))
 
+;;; A vector's or a string's own elements, as the compiled library copies
+;;; them, not by a program's methods on the iteration protocol (Bugs08 B5)
+(dolist (class (list <simple-object-vector> <byte-string> <unicode-string>))
+  (add-method
+   dylan/copy-sequence
+   (dylan%dylan-callable->method
+    (make-param-list `((source ,class)) nil nil '(:start :end))
+    (lambda (multiple-values next-method source &rest rest)
+      (declare (ignore multiple-values))
+      (dylan%keyword-validate next-method rest '(:start :end))
+      (let* ((start (dylan%find-keyword rest :start (lambda () 0)))
+             (end (check-start-end "copy-sequence: bad start: or end: for ~s: ~s ~s"
+                                   source start
+                                   (dylan%find-keyword rest :end
+                                                       (lambda () dylan%false)))))
+        ;; By CLASS, so that each method is a closure of its own
+        (if (eq class <simple-object-vector>)
+            (subseq source start end)
+            (string-like source (subseq source start end))))))))
+
 (defun check-bounded (name sequences)
   "Signal an error if one of SEQUENCES is not a sequence, or is an
 unbounded range, which has no end to stop at."

@@ -1146,11 +1146,14 @@ class has too: TO."
                      (check-range-bounded "apply" sequence)
                      (check-as-bounded sequence))
                  (append early
-                         (if (listp sequence)
-                             (loop for tail = sequence then (list-rest (cdr tail))
-                                   while tail
-                                   collect (car tail))
-                             (iterate->list #'identity sequence))))))))
+                         (cond ((listp sequence)
+                                (loop for tail = sequence then (list-rest (cdr tail))
+                                      while tail
+                                      collect (car tail)))
+                               ;; A simple object vector's own elements, as
+                               ;; in the compiled library (Bugs08 B5)
+                               ((simple-vector-p sequence) (coerce sequence 'list))
+                               (t (iterate->list #'identity sequence)))))))))
       (unless (functionp fn)
         (dylan-call dylan/error "not a function: ~s" fn))
       (dylan-full-apply fn multiple-values next-method/not-generic arguments)))))

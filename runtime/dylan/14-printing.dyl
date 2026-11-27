@@ -143,13 +143,21 @@ module: dylan
 
 (define-generic-function print-object (object stream escape?))
 
+;;; The elements of a deque, vector, string or stretchy vector of the
+;;; library's own class as the library reads them (Bugs08 B5, as C14 for
+;;; simple object vectors); those of any other sequence by the iteration
+;;; protocol.
 (define %print-elements
   (method (s stream escape?)
-    (for ((state (initial-state s) (next-state s state))
-          (first? #t #f))
-         ((not state))
-      (unless first? (%put stream #\space))
-      (print-object (current-element s state) stream escape?))))
+    (if (or (%library-vector? s) (id? (%object-class s) <deque>))
+        (dotimes (i (%library-size s))
+          (unless (id? i 0) (%put stream #\space))
+          (print-object (%library-element s i %no-default) stream escape?))
+        (for ((state (initial-state s) (next-state s state))
+              (first? #t #f))
+             ((not state))
+          (unless first? (%put stream #\space))
+          (print-object (current-element s state) stream escape?)))))
 
 ;;; The name of a class or function, a symbol of the library's own class,
 ;;; as the library writes it, not by print-object, whose methods a
@@ -260,12 +268,18 @@ module: dylan
   (%put stream #\})
   x)
 
-;;; An array: <array> and its elements, in row-major order
+;;; An array: <array> and its elements, in row-major order, as the
+;;; library reads them (Bugs08 B5)
 (define-method print-object ((x <%general-array>) stream escape?)
   (%put stream "{<array>")
   (when (initial-state x)
     (%put stream #\space)
-    (%print-elements x stream escape?))
+    (if (id? (%object-class x) <%general-array>)
+        (bind ((data (%data x)))
+          (dotimes (i (%vector-size data))
+            (unless (id? i 0) (%put stream #\space))
+            (print-object (%vector-element data i) stream escape?)))
+        (%print-elements x stream escape?)))
   (%put stream #\})
   x)
 
@@ -280,14 +294,23 @@ module: dylan
   (%put stream #\})
   x)
 
+;;; A table: its keys and elements, of one of the library's own class as
+;;; the library reads them (Bugs08 B5)
 (define-method print-object ((x <table>) stream escape?)
   (%put stream "{table")
-  (for ((state (initial-state x) (next-state x state)))
-       ((not state))
-    (%put stream #\space)
-    (print-object (current-key x state) stream escape?)
-    (%put stream " => ")
-    (print-object (current-element x state) stream escape?))
+  (if (id? (%object-class x) <table>)
+      (for ((state (%table-from x 0) (%table-next x state)))
+           ((not state))
+        (%put stream #\space)
+        (print-object (car (car (cdr state))) stream escape?)
+        (%put stream " => ")
+        (print-object (cdr (car (cdr state))) stream escape?))
+      (for ((state (initial-state x) (next-state x state)))
+           ((not state))
+        (%put stream #\space)
+        (print-object (current-key x state) stream escape?)
+        (%put stream " => ")
+        (print-object (current-element x state) stream escape?)))
   (%put stream #\})
   x)
 

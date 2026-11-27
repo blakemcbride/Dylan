@@ -98,11 +98,14 @@ module: dylan
                              (else: (cons i (%vector-element buckets i))))))
         (scan i)))))
 
+(define %table-next
+  (method (t state)
+    (if (id? (cdr (cdr state)) '())
+        (%table-from t (binary+ (car state) 1))
+        (cons (car state) (cdr (cdr state))))))
+
 (define-method initial-state ((t <table>)) (%table-from t 0))
-(define-method next-state ((t <table>) (state <pair>))
-  (if (id? (cdr (cdr state)) '())
-      (%table-from t (binary+ (car state) 1))
-      (cons (car state) (cdr (cdr state)))))
+(define-method next-state ((t <table>) (state <pair>)) (%table-next t state))
 (define-method current-element ((t <table>) (state <pair>)) (cdr (car (cdr state))))
 (define-method current-key ((t <table>) (state <pair>)) (car (car (cdr state))))
 (define-method (setter current-element) ((t <table>) (state <pair>) new-value)

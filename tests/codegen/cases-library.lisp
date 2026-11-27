@@ -5276,4 +5276,72 @@ after
   "7
 #f
 ")
+ ;; A program's current-element on library vectors, deques, strings, arrays
+ ;; and tables: printing and the copying functions read them as the library
+ ;; does, and nothing is transformed twice (Bugs08 B5)
+ (current-element-on-library-sequences
+  "(define-method p (f) (format #t \"~s~%\" (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method current-element ((v <simple-object-vector>) (i <integer>)) (list 'e (element v i)))
+(define-method current-element ((v <deque>) (i <integer>)) (list 'e (element v i)))
+(define-method current-element ((v <stretchy-vector>) (i <integer>)) (list 'e (element v i)))
+(define-method current-element ((v <byte-string>) (i <integer>)) #\\e)
+(define-method current-element ((a <array>) (i <integer>)) 'e)
+(define-method current-element ((t <table>) s) 'e)
+(define v (vector 1 2))
+(define d (as <deque> '(1 2)))
+(define s (as <stretchy-vector> '(1 2)))
+(define b \"ab\")
+(define t (make <table>))
+(set! (element t 0) 'a)
+(p (method () (list d s (make <array> dimensions: '(1 2) fill: 0) t)))
+(p (method () (map identity d)))
+(p (method () (map identity s)))
+(p (method () (copy-sequence v)))
+(p (method () (copy-sequence d)))
+(p (method () (copy-sequence b)))
+(p (method () (shallow-copy v)))
+(p (method () (shallow-copy b)))
+(p (method () (reverse v)))
+(p (method () (reverse d)))
+(p (method () (reverse s)))
+(p (method () (reverse b)))
+(p (method () (reverse! (vector 2 1))))
+(p (method () (reverse! (as <stretchy-vector> '(2 1)))))
+(p (method () (reverse! (as <deque> '(2 1)))))
+(p (method () (add v 9)))
+(p (method () (add d 9)))
+(p (method () (add s 9)))
+(p (method () (add b #\\z)))
+(p (method () (add-new v 1)))
+(p (method () (add-new d 1)))
+(p (method () (apply list v)))
+(p (method () (apply list d)))
+(p (method () (concatenate v v)))
+(p (method () (choose (always #t) s)))"
+  "({<deque> 1 2} {<stretchy-vector> 1 2} {<array> 0 0} {table 0 => a})
+{<deque> (e 1) (e 2)}
+{<stretchy-vector> (e 1) (e 2)}
+#(1 2)
+{<deque> (e 1) (e 2)}
+\"ab\"
+#(1 2)
+\"ab\"
+#(2 1)
+{<deque> (e 2) (e 1)}
+{<stretchy-vector> 2 1}
+\"ba\"
+#(1 2)
+{<stretchy-vector> 1 2}
+{<deque> 1 2}
+#(9 1 2)
+{<deque> 9 (e 1) (e 2)}
+{<stretchy-vector> 1 2 9}
+\"zab\"
+#(1 1 2)
+{<deque> 1 (e 1) (e 2)}
+(1 2)
+((e 1) (e 2))
+#(1 2 1 2)
+{<stretchy-vector> (e 1) (e 2)}
+")
 )

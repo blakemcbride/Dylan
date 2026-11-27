@@ -4726,6 +4726,11 @@ y
 (1 2 1 2 1)
 (11 22 31)
 ")
+ ;; A setter of the library is named (setter x) (Bugs08 L16)
+ (library-setter-names
+  "(print (list (setter slot-value) (setter element) (setter size)))"
+  "({the generic function (setter slot-value)} {the generic function (setter element)} {the generic function (setter size)})
+")
  ;; A program's method on a vector class that only calls next-method
  ;; does not change add's or concatenate's result (Bugs07 L4).
  (vector-methods-calling-next-method

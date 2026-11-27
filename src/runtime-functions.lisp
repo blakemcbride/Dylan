@@ -402,7 +402,7 @@ a descriptor of a class INSTANCE is not an instance of is an error."
 
 (defparameter dylan/setter/slot-value/
   (dylan%generic-fn
-   'slot-value
+   'setter/slot-value/
    (make-param-list `((instance ,<object>) (slot-desc ,<slot-descriptor>)
                       (new-value ,<object>))
                     nil nil nil)

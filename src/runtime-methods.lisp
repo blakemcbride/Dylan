@@ -646,7 +646,7 @@ host's invalid operation for zero by zero."
                           (class.superclasses class)))))
 
 (defparameter dylan/setter/direct-superclasses/
-  (dylan%generic-fn 'direct-superclasses
+  (dylan%generic-fn 'setter/direct-superclasses/
                     (make-param-list `((class ,<class>)
                                        (new-superclass-list ,<sequence>))
                                      nil nil nil)

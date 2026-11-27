@@ -165,4 +165,11 @@
 \"ERR: no applicable method for extra\"
 \"ERR: and again\"
 ")
+ ;; (setter direct-superclasses) is named so (Bugs08 L16)
+ (setter-direct-superclasses-name
+  "(print (setter direct-superclasses))
+(print (handler-case (set! (direct-superclasses 5) 1) ((<error> condition: c) (format #f \"ERR: ~a\" c))))"
+  "{the generic function (setter direct-superclasses)}
+\"ERR: no applicable method for (setter direct-superclasses)\"
+")
 )

@@ -2068,7 +2068,8 @@ error
 2000
 ")
  ;; A collection too large for memory is the error out of memory, which a
- ;; handler can catch
+ ;; handler can catch, and the program goes on, whatever the size asked
+ ;; (Bugs08 C9)
  (out-of-memory
   "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
 (define huge 1000000000000000)
@@ -2086,6 +2087,9 @@ error
 (print (list (size dq) (first dq)))
 (set! (size dq) 3)
 (print (as <list> dq))
+(print (size (make <vector> size: 1000000)))
+(print (try (method () (size (make <vector> size: 1099511627776)))))
+(print (try (method () (size (make <byte-string> size: 17592186044416)))))
 (print (size (make <vector> size: 1000000)))"
   "\"ERR: out of memory\"
 \"ERR: out of memory\"
@@ -2097,6 +2101,9 @@ error
 \"ERR: out of memory\"
 (1 1)
 (1 #f #f)
+1000000
+\"ERR: out of memory\"
+\"ERR: out of memory\"
 1000000
 ")
  ;; Growing or shrinking a sequence past a megabyte an element at a time

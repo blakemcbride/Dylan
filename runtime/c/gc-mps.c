@@ -315,8 +315,7 @@ _Noreturn void dy_mps_out_of_memory(void) {
 /* A request of a megabyte or more that the memory system refused is the
  * error "out of memory", which a handler can catch: the program may well
  * have room for its handlers yet.  A smaller one means that memory is
- * gone, and is reported. */
-#define DY_LARGE_REQUEST (1024 * 1024)
+ * gone, and is reported.  (DY_LARGE_REQUEST is in dylan.h.) */
 
 _Noreturn void dy_mps_cannot_allocate(size_t bytes) {
     if (bytes >= DY_LARGE_REQUEST) dy_error("out of memory", 0);
@@ -447,9 +446,13 @@ static size_t nursery_bytes = 128 * 1024 * 1024;   /* set by dy_gc_init */
  * an eighth of it more than the last such collection left starts a
  * collection of everything; if that does not make room, the request is
  * refused, and the program reports it and ends (dy_mps_cannot_allocate).
- * A large request is left to the MPS, which refuses one it cannot meet:
- * when a collection starts while it is being made, it is made again, and
- * the first try, still referred to from the stack, would be counted. */
+ * A large request is checked the same way once, before it is made
+ * (dy_mps_large_request), and refused as an error a handler can catch:
+ * not at each try, for when a collection starts while it is being made,
+ * it is made again, and the first try, still referred to from the stack,
+ * would be counted.  Granted, it would leave too little for what follows,
+ * and refused by the MPS, it could leave memory committed in its place;
+ * either way the next small request would end the program. */
 static size_t heap_limit;
 static _Atomic size_t full_left;       /* in use after the last check's collection */
 static pthread_mutex_t full_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -471,6 +474,11 @@ static bool room_for(size_t in_use, size_t bytes) {
     atomic_store_explicit(&in_use_floor, in_use, memory_order_relaxed);
     pthread_mutex_unlock(&full_lock);
     return in_use + bytes <= heap_limit;
+}
+
+void dy_mps_large_request(size_t bytes) {
+    if (heap_limit && (bytes > heap_limit || !room_for(in_use_now(), bytes)))
+        dy_error("out of memory", 0);
 }
 
 mps_res_t dy_mps_fill(mps_addr_t *p, mps_ap_t ap, size_t bytes) {

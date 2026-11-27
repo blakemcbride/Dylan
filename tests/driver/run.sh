@@ -118,6 +118,18 @@ if systemd-run --user --scope -q true >/dev/null 2>&1; then
     timeout 60 systemd-run --user --scope -q -p MemoryMax=1G -p MemorySwapMax=0 \
         ./oomsmallm > oomsmall.out 2>&1; status=$?
     check "a heap of small objects full, in a cgroup" sh -c "test $status = 1 && printf 'Dylan error: out of memory\n' | cmp -s - oomsmall.out"
+    # A large request past the heap limit (a quarter of the cgroup's
+    # memory) is refused before it is made, as the error a handler can
+    # catch, and the program goes on (Bugs08 C10)
+    cat > oomlarge.dyl <<'EOF'
+(print (handler-case (size (make <vector> size: 50000000))
+         ((<error> condition: c) (format #f "~a" c))))
+(print (size (make <vector> size: 1000000)))
+EOF
+    "$dylanc" -o oomlarge oomlarge.dyl >/dev/null 2>&1
+    timeout 60 systemd-run --user --scope -q -p MemoryMax=1G -p MemorySwapMax=0 \
+        ./oomlarge > oomlarge.out 2>&1; status=$?
+    check "a large request past the heap limit, in a cgroup" sh -c "test $status = 0 && printf '\"out of memory\"\n1000000\n' | cmp -s - oomlarge.out"
 fi
 for o in -O0 -O1 -O3 -Os -g; do
     check "$o" "$dylanc" $o -o opt greet.dyl main.dyl

@@ -761,6 +761,15 @@ ok
 inner
 after
 ")
+ ;; The same, when each round goes through a local method compiled into
+ ;; its caller: its call of the caller is not the caller's tail call
+ ;; (Bugs08 C4).
+ (stack-exhausted-through-a-local-method
+  "(define stop #f)
+(define-method r () (bind-methods ((g () (r))) (if stop 0 (bind ((x (g))) x))))
+(print (handler-case (r) ((<error> condition: c) (format #f \"caught: ~a\" c))))"
+  "\"caught: the stack is exhausted\"
+")
  ;; The same, when each round goes through the runtime: an init-function
  ;; that makes an instance of its class, and do-handlers calling itself.
  (stack-exhausted-through-the-runtime

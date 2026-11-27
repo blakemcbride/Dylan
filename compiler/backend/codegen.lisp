@@ -1030,7 +1030,13 @@ and those of the fns contified into it."
   "Might FN's C function call another function other than in tail
 position, or exit locally with other than one value?  (If so, the count of
 values may have changed by the time it returns.)"
-  (labels ((walk (e)
+  ;; RETURNS: does a tail call here (IR-CALL-TAIL-P, which is relative to
+  ;; the function whose body it is in) return from the C function?  It
+  ;; does in FN's own body; in a contified function's, only if the group's
+  ;; values are FN's: a :TAIL group whose letrec is in tail position where
+  ;; that holds.  Elsewhere such a call delivers to a variable and goes on.
+  ;; TAIL: is E in tail position in the body it is in?
+  (labels ((walk (e returns tail)
              (typecase e
                (ir-call (if (eq (ir-call-kind e) :exit)
                             ;; Its values go to its bind-exit's destination,
@@ -1038,22 +1044,30 @@ values may have changed by the time it returns.)"
                             ;; count to theirs (DELIVER-VALUES).
                             (/= (length (ir-call-arguments e)) 1)
                             (and (not (gethash (call-target e) *groups*))
-                                 (not (ir-call-tail-p e)))))
+                                 (not (and returns (ir-call-tail-p e))))))
                ;; These call Dylan functions.
                (ir-prim (member (ir-prim-name e) '(:call-with-exit :unwind-protect :handler-bind)))
-               (ir-bind-exit (walk (ir-bind-exit-body e)))
-               (ir-let (or (walk (ir-let-value e)) (walk (ir-let-body e))))
-               (ir-mv-let (or (walk (ir-mv-let-value e)) (walk (ir-mv-let-body e))))
-               (ir-seq (some #'walk (ir-seq-forms e)))
-               (ir-if (or (walk (ir-if-then e)) (walk (ir-if-else e))))
-               (ir-letrec (or (some (lambda (f) (and (gethash f *groups*) (walk (ir-fn-body f))))
+               (ir-bind-exit (walk (ir-bind-exit-body e) returns tail))
+               (ir-let (or (walk (ir-let-value e) returns nil) (walk (ir-let-body e) returns tail)))
+               (ir-mv-let (or (walk (ir-mv-let-value e) returns nil)
+                              (walk (ir-mv-let-body e) returns tail)))
+               (ir-seq (loop for (f . more) on (ir-seq-forms e)
+                             thereis (walk f returns (and tail (null more)))))
+               (ir-if (or (walk (ir-if-then e) returns tail) (walk (ir-if-else e) returns tail)))
+               (ir-letrec (or (some (lambda (f)
+                                      (let ((group (gethash f *groups*)))
+                                        (and group
+                                             (walk (ir-fn-body f)
+                                                   (and returns tail
+                                                        (eq (group-mode group) :tail))
+                                                   t))))
                                     (ir-letrec-fns e))
-                              (walk (ir-letrec-body e))))
+                              (walk (ir-letrec-body e) returns tail)))
                (t nil)))
            (fn-walk (f)
-             (or (walk (ir-fn-body f))
+             (or (walk (ir-fn-body f) t t)
                  (and (listp (ir-fn-keys f))
-                      (some (lambda (k) (walk (ir-key-default k))) (ir-fn-keys f))))))
+                      (some (lambda (k) (walk (ir-key-default k) t nil)) (ir-fn-keys f))))))
     (fn-walk fn)))
 
 (defun gen-function (cfun)

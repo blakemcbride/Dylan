@@ -464,6 +464,20 @@ made-specially
 (print (list (t1 2) (t2 #f) (t2 #t) (t3) (t4) (t5) (t6 #t)))"
   "((2) (2) (9) (2) (0) (2) (#f))
 ")
+ ;; A tail call in a local method compiled into its caller returns from
+ ;; the caller only if the method's values are the caller's.  Here they
+ ;; are bound, or an exit's, so the caller answers one value (Bugs08 C4).
+ (contified-tail-call-is-not-the-callers
+  "(define-method t1 () (bind-methods ((g () (floor/ 7 2))) (bind ((x (g))) x)))
+(define-method t2 () (bind-methods ((g () (floor/ 7 2))) (bind-exit (k) (k (g)))))
+(define-method t3 () (bind-methods ((g (n) (if (> n 0) (g (- n 1)) (floor/ 7 2)))) (bind ((x (g 3))) x)))
+(define-method t4 () (bind-methods ((g () (floor/ 7 2))) (g)))
+(for-each ((f (list t1 t2 t3 t4))) () (print (bind ((#rest r (f))) r)))"
+  "(3)
+(3)
+(3)
+(3 1)
+")
  ;; A cond of hundreds of clauses and an and of hundreds of forms, nested
  ;; deeper than the C is indented (Bugs06 C4): returned, and as an argument.
  (long-cond-and-and

@@ -501,6 +501,102 @@ found
 \\\"q\\\"1/2\"
 (#t #t)
 ")
+ ;; A program's methods do not change the library's own work on its own
+ ;; data (Bugs02 B10, Bugs08 C15): one program for each method
+ (library-own-sort-of-keys
+  "(define-method sort ((l <list>) #key test stable) '())
+(define t (make <table>))
+(set! (element t 0) 'a)
+(set! (element t 1) 'b)
+(print (list (map-as <vector> list (vector 1 2) t) (any? (method (a b) a) (vector 1 2) t)))"
+  "(#((1 a) (2 b)) 1)
+")
+ (library-own-remove-duplicates
+  "(define-method remove-duplicates ((l <list>) #key test) '())
+(print (list (remove-duplicates! (as <stretchy-vector> '(1 1 2))) (remove-duplicates! (as <deque> '(1 1 2)))))"
+  "({<stretchy-vector> 1 2} {<deque> 1 2})
+")
+ (library-own-string-case
+  "(define-method map ((f <function>) (s <byte-string>) #rest more) \"mine\")
+(define-method map-into ((s <byte-string>) (f <function>) (c <collection>) #rest more) \"mine2\")
+(print (list (as-lowercase \"ABC\") (as-uppercase! (copy-sequence \"abc\"))))"
+  "(\"abc\" \"ABC\")
+")
+ (library-own-member-of-keys
+  "(define-method member? (v (l <list>) #key test) #f)
+(define t (make <table>))
+(set! (element t 0) 'a)
+(set! (element t 1) 'b)
+(print (map-into (vector 0 0) list t))"
+  "#((a) (b))
+")
+ (library-own-vector-as-list
+  "(define-method as ((c (singleton <list>)) (v <simple-object-vector>)) '(1 1))
+(print (dimensions (make <array> dimensions: (vector 2 3) fill: 0)))
+(pp (vector \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\" \"cccccccccccccccccccccccccccccc\"))"
+  "(2 3)
+#(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"
+  \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"
+  \"cccccccccccccccccccccccccccccc\")
+")
+ (library-own-list-as-vector
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-method as ((c (singleton <simple-object-vector>)) (v <list>)) #(mine))
+(define a (make <array> dimensions: '(2 2) fill: 0))
+(print (list (key-sequence a) (as <array> '(1 2)) (try (method () (= a (shallow-copy a))))))"
+  "((#(0 0) #(0 1) #(1 0) #(1 1)) #(1 2) #t)
+")
+ (library-own-range-as-list
+  "(define-method as ((c (singleton <list>)) (r <range>)) '())
+(print (list (map-as <table> - (vector 1 2)) (apply list (range from: 0 up-to: 3))
+             (shallow-copy (range from: 0 up-to: 3))))"
+  "({table 0 => -1 1 => -2} (0 1 2) (0 1 2))
+")
+ (library-own-truncate
+  "(define-method truncate/ ((a <integer>) (b <integer>)) (values 0 0))
+(print (key-sequence (make <array> dimensions: '(2 2) fill: 0)))"
+  "(#(0 0) #(0 1) #(1 0) #(1 1))
+")
+ (library-own-float-division
+  "(define-method ceiling/ ((a <float>) (b <float>)) (values 99 0))
+(define-method floor/ ((a <float>) (b <float>)) (values 99 0))
+(print (list (size (range from: 0.0 up-to: 1.0 by: 0.25)) (size (range from: 0.0 through: 1.0 by: 0.25))))"
+  "(4 5)
+")
+ (library-own-abs
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-method abs ((x <integer>)) 'mine)
+(print (list (lcm 4 6) (magnitude -3)
+             (try (method () (intersection (range from: 0 up-to: 20 by: 2) (range from: 0 up-to: 20 by: 3))))))"
+  "(12 3 {range 0 by 6 size 4})
+")
+ (library-own-float-rounding
+  "(define-method round ((x <float>)) 0)
+(define-method floor ((x <float>)) 0)
+(define-method ceiling ((x <float>)) 0)
+(print (list (member? 1.5 (range from: 0.0 by: 0.25 size: 10) test: =)
+             (intersection (range from: 0.0 by: 0.5) (range from: 1.0 up-to: 3.0 by: 0.25))))"
+  "(#t {range 1.0 by 0.5 size 4})
+")
+ (library-own-float-as-rational
+  "(define-method as ((c (singleton <rational>)) (x <float>)) 0)
+(define-method as ((c (singleton <integer>)) (x <float>)) 0)
+(print (member? 2.0 (range from: 0 up-to: 5) test: =))"
+  "#t
+")
+ (library-own-denominator
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-method denominator ((x <ratio>)) 1)
+(print (try (method () (intersection (range from: 0 up-to: 5 by: 1/2) (range from: 0 up-to: 5 by: 1/3)))))"
+  "{range 0 by 1 size 5}
+")
+ (library-own-names
+  "(define-method print-object ((x <symbol>) stream escape?) (format stream \"SYM\"))
+(print (format #f \"~a ~a ~a ~a\" <integer> car size (make <deque>)))
+(print 'x)"
+  "\"{the class <integer>} {method car} {the generic function size} {<deque>}\"
+SYM
+")
  ;; A program's methods on current-element, make and initialize do not
  ;; change how the library writes to its own string streams and reads
  ;; and prints its own strings and vectors (Bugs02 B10, Bugs08 C14)

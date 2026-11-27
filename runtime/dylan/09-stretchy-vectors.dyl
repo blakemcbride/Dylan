@@ -135,7 +135,7 @@ module: dylan
 
 ;;; In place too, as in the Common Lisp implementation
 (define-method remove-duplicates! ((v <stretchy-vector>) #key (test id?))
-  (bind ((kept (remove-duplicates (%elements v) test: test)))
+  (bind ((kept (%list-remove-duplicates (%elements v) test)))
     (set! (%count v) 0)
     (for-each ((e kept)) () (%stretchy-add! v e))
     v))

@@ -275,9 +275,19 @@ module: dylan
 ;;; sequence, as the interpreter visits them.
 (define %aligned-keys
   (method (collections)
-    (bind ((keys (as <list> (%common-keys collections))))
+    ;; The keys as the library reads them, sorted by the library's own
+    ;; sort, not by as and sort, whose methods a program may add (Bugs02
+    ;; B10)
+    (bind ((keys (%list-of (%common-keys collections))))
       (if (%instance? (car collections) <sequence>)
-          (sort keys test: binary<)
+          (bind ((v (%make-vector (%list-length keys) #f)))
+            (for ((l keys (cdr l)) (i 0 (binary+ i 1)))
+                 ((id? l '()))
+              (%vector-element-setter v i (car l)))
+            (bind ((sorted (%sort-vector v binary<)))
+              (for ((i (binary- (%vector-size sorted) 1) (binary- i 1))
+                    (l '() (cons (%vector-element sorted i) l)))
+                   ((binary< i 0) l))))
           keys))))
 
 ;;; Keys are matched with =: a key-sequence is made afresh, and the keys
@@ -370,7 +380,10 @@ module: dylan
              ((or (not state) (not (%list-every? (method (s) s) states))) target)
           (set! (current-element target state)
                 (apply f (%list-map2 current-element collections states))))
-        (bind ((keys (intersection (key-sequence target) (%common-keys collections) test: =)))
+        ;; The target's keys aligned with the sources' as theirs are, as
+        ;; in the interpreter: a table's asked of each key, not by
+        ;; intersection and member? (Bugs02 B10)
+        (bind ((keys (%common-keys (cons target collections))))
           (for-each ((key keys))
                     ()
             (%library-element-setter
@@ -537,6 +550,29 @@ module: dylan
     (for ((state (initial-state c) (next-state c state))
           (l '() (cons (current-element c state) l)))
          ((not state) (%list-reverse l)))))
+
+;;; The collection C as a list, as the library's own as makes one, not by
+;;; the generic function, whose methods a program may add (Bugs02 B10):
+;;; a list itself, or the elements as C's iteration gives them.  An
+;;; unbounded range is as's error.
+(define %list-of
+  (method (c)
+    (cond ((%instance? c <list>) c)
+          ((%instance? c <sequence>)
+           (%check-range-bounded "as" c)
+           (%iterated-elements c))
+          (else: (%iterated-elements c)))))
+
+;;; The collection C as a simple object vector, as %list-of
+(define %vector-of
+  (method (c)
+    (if (%instance? c <simple-object-vector>)
+        c
+        (bind ((l (%list-of c))
+               (v (%make-vector (%list-length l) #f)))
+          (for ((l l (cdr l)) (i 0 (binary+ i 1)))
+               ((id? l '()) v)
+            (%vector-element-setter v i (car l)))))))
 
 ;;; Conversion of collections by as: to a sequence class, the elements in
 ;;; their natural order.  The result must be of the class (chapter 11): no

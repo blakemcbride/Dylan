@@ -138,11 +138,14 @@ module: dylan
 (define-method remainder ((x <real>) (y <real>)) (%divide 5 x y))
 
 (define-generic-function magnitude (number))
-(define-method magnitude ((x <real>)) (abs x))
+(define-method magnitude ((x <real>)) (%abs x))
 
 (define-generic-function abs (number))
 ;;; As Common Lisp's: (abs -0.0) is 0.0, which 0 - x gives and -x would not.
-(define-method abs ((x <real>)) (if (or (negative? x) (zero? x)) (binary- 0 x) x))
+;;; %abs is the library's own, which it calls, not the generic function,
+;;; whose methods a program may add (Bugs02 B10).
+(define %abs (method (x) (if (or (%number< x 0) (%number= x 0)) (%number-sub 0 x) x)))
+(define-method abs ((x <real>)) (%abs x))
 
 ;;; The irrational functions, as Common Lisp's; a rational argument gives
 ;;; a <double-float>.
@@ -330,9 +333,9 @@ module: dylan
 (define-generic-function binary-lcm (integer1 integer2))
 (define-method binary-lcm ((m <integer>) (n <integer>))
   ;; The library's own division, not a program's truncate/ (Bugs02 B10)
-  (if (or (zero? m) (zero? n))
+  (if (or (id? m 0) (id? n 0))
       0
-      (abs (binary* (%divide 3 m (%gcd m n)) n))))
+      (%abs (binary* (%divide 3 m (%gcd m n)) n))))
 
 (define gcd
   (method (#rest integers)
@@ -383,11 +386,15 @@ module: dylan
 
 (define-method as ((class (singleton <rational>)) (x <float>)) (%float->rational x))
 
-(define-method as ((class (singleton <integer>)) (x <float>))
-  (bind ((m e (%float-parts x)))
-    (if (%number< e 0)
-        (error "as: ~s cannot be converted to ~s" x class)
-        (%ash m e))))
+;;; The float X as the integer it holds, which the library calls, not as
+(define %float->integer
+  (method (x)
+    (bind ((m e (%float-parts x)))
+      (if (%number< e 0)
+          (error "as: ~s cannot be converted to ~s" x <integer>)
+          (%ash m e)))))
+
+(define-method as ((class (singleton <integer>)) (x <float>)) (%float->integer x))
 
 (define-method as ((class (singleton <ratio>)) (x <float>))
   (bind ((r (%float->rational x)))

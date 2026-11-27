@@ -176,7 +176,7 @@ module: dylan
 
 ;;; In place too, as in the Common Lisp implementation
 (define-method remove-duplicates! ((d <deque>) #key (test id?))
-  (bind ((kept (remove-duplicates (%elements d) test: test)))
+  (bind ((kept (%list-remove-duplicates (%elements d) test)))
     (set! (%count d) 0)
     (set! (%first d) 0)
     (for-each ((e kept)) () (%deque-push-last d e))

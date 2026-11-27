@@ -19,7 +19,7 @@ module: dylan
   ;; A list of the array's own: as may answer the caller's.  Made before
   ;; the dimensions are checked, so that an unbounded range is refused by
   ;; as, not read for ever.
-  (bind ((dims (%list-map (method (d) d) (as <list> dimensions))))
+  (bind ((dims (%list-map (method (d) d) (%list-of dimensions))))
     (unless (%list-every? (method (d) (and (%instance? d <integer>) (not (negative? d)))) dims)
       (error "make: the dimensions of an <array> are not non-negative integers: ~s"
              dimensions))
@@ -31,7 +31,7 @@ module: dylan
 ;;; A collection as an array: a vector of its elements, an array of one
 ;;; dimension.
 (define-method as ((class (singleton <array>)) (c <collection>))
-  (if (%instance? c <array>) c (as <simple-object-vector> c)))
+  (if (%instance? c <array>) c (%vector-of c)))
 
 (define dimensions
   (method ((array <array>))
@@ -80,7 +80,7 @@ module: dylan
 (define-method shallow-copy ((a <%general-array>)) (map-as <array> identity a))
 
 (define-method element ((a <%general-array>) (indices <sequence>) #key (default %no-default))
-  (bind ((l (as <list> indices)))
+  (bind ((l (%list-of indices)))
     (if (and (= (%list-length l) (%list-length (%dimensions a)))
              (%list-every2? (method (i d) (and (%instance? i <integer>) (not (negative? i)) (binary< i d)))
                      l (%dimensions a)))
@@ -90,7 +90,7 @@ module: dylan
             default))))
 
 (define-method (setter element) ((a <%general-array>) (indices <sequence>) new-value)
-  (bind ((l (as <list> indices)))
+  (bind ((l (%list-of indices)))
     (unless (and (= (%list-length l) (%list-length (%dimensions a)))
                  (%list-every2? (method (i d) (and (%instance? i <integer>) (not (negative? i)) (binary< i d)))
                          l (%dimensions a)))
@@ -113,6 +113,6 @@ module: dylan
                    (if (id? dims '())
                        '()
                        (bind ((inner (%list-reduce binary* 1 (cdr dims))))
-                         (bind ((q r (truncate/ k inner)))
+                         (bind ((q r (%divide 3 k inner)))
                            (cons q (split (cdr dims) r)))))))
-    (as <simple-object-vector> (split (%dimensions a) i))))
+    (%vector-of (split (%dimensions a) i))))

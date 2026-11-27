@@ -52,11 +52,11 @@ module: dylan
       (when up-to
         (cond ((zero? by) (unless (binary< from up-to) (limit 0)))
               ((%integers? up-to from by) (limit (%range-steps 1 up-to from by)))
-              (else: (limit (%max 0 (ceiling/ (binary- up-to from) by))))))
+              (else: (limit (%max 0 (%divide 1 (binary- up-to from) by))))))
       (when through
         (cond ((zero? by) (when (binary< through from) (limit 0)))
               ((%integers? through from by) (limit (%range-steps 2 through from by)))
-              (else: (limit (%max 0 (binary+ (floor/ (binary- through from) by) 1))))))
+              (else: (limit (%max 0 (binary+ (%divide 0 (binary- through from) by) 1))))))
       (bind ((r (%make <range>)))
         (set! (%from r) from)
         (set! (%by r) by)
@@ -178,7 +178,7 @@ module: dylan
 (define-method as ((class (singleton <range>)) (c <collection>))
   (if (%instance? c <range>)
       c
-      (bind ((l (as <list> c)))
+      (bind ((l (%list-of c)))
         (cond ((id? l '()) (%empty-range))
               ((id? (cdr l) '()) (range from: (car l) size: 1))
               ((not (%list-every? (method (x) (%instance? x <number>)) l))
@@ -275,8 +275,8 @@ module: dylan
   (method (value r test)
     (and (or (not (id? test id?)) (%instance? value <float>))
          (bind ((q (binary/ (binary- value (%grid-origin r)) (%grid-by r))))
-           (and (binary< (abs q) 4.0e18)
-                (bind ((k (round q)))
+           (and (binary< (%abs q) 4.0e18)
+                (bind ((k (%divide 2 q 1)))
                   (%list-any? (method (d)
                                 (bind ((i (%grid-index r (binary+ k d))))
                                   (and i (test value (%range-element r i)))))
@@ -285,7 +285,7 @@ module: dylan
 
 ;;; A real, exactly: a float as the rational it holds
 (define %exact
-  (method (x) (if (%instance? x <float>) (as <rational> x) x)))
+  (method (x) (if (%instance? x <float>) (%float->rational x) x)))
 
 ;;; Whether X's exact value is a rational of 63 bits: a float M * 2^E is
 ;;; if its denominator 2^-E, or M * 2^E, fits.
@@ -316,7 +316,7 @@ module: dylan
             (and (integral? q)
                  (not (%number< q 0))
                  (or (not (%size r)) (%number< q (%size r)))
-                 (as <integer> q)))))))
+                 (if (%instance? q <float>) (%float->integer q) q)))))))
 
 (define-method copy-sequence ((r <range>) #key (start 0) end)
   ;; START and END are indexes of R, END exclusive, as for any sequence
@@ -431,8 +431,8 @@ module: dylan
            (qb (if (binary< q1 q2) q2 q1)))
       (if (or (binary< qb -1) (not (binary< qa 4.0e18)))
           (%empty-range)
-          (bind ((a (if (binary< qa 1) 0 (binary- (floor qa) 1)))
-                 (b (binary+ (ceiling (if (binary< qb 4.0e18) qb 4.0e18)) 1)))
+          (bind ((a (if (binary< qa 1) 0 (binary- (%divide 0 qa 1) 1)))
+                 (b (binary+ (%divide 1 (if (binary< qb 4.0e18) qb 4.0e18) 1) 1)))
             (%sub-range x a 1 (binary+ (binary- b a) 1)))))))
 
 (define %float-intersection
@@ -474,12 +474,12 @@ module: dylan
     (bind ((d (if (%list-every? (method (n) (%instance? n <integer>))
                                 (list (%from x) (%by x) (%from y) (%by y)))
                   1
-                  (lcm (denominator (%from x)) (denominator (%by x))
-                       (denominator (%from y)) (denominator (%by y)))))
+                  (lcm (%denominator (%from x)) (%denominator (%by x))
+                       (%denominator (%from y)) (%denominator (%by y)))))
            (scale (method (n) (if (id? d 1) n (binary* n d))))
            (unscale (method (n) (if (id? d 1) n (binary/ n d))))
-           (m1 (abs (scale (%by x))))
-           (m2 (abs (scale (%by y))))
+           (m1 (%abs (scale (%by x))))
+           (m2 (%abs (scale (%by y))))
            (point (method (direction v)
                     (%grid-point direction (scale (%from x)) m1 (scale (%from y)) m2 (scale v)))))
       (bind ((lo1 hi1 (%range-interval x))

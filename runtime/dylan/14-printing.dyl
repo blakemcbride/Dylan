@@ -121,9 +121,18 @@ module: dylan
       (unless first? (%put stream #\space))
       (print-object (current-element s state) stream escape?))))
 
+;;; The name of a class or function, a symbol of the library's own class,
+;;; as the library writes it, not by print-object, whose methods a
+;;; program may add (Bugs02 B10)
+(define %put-name
+  (method (name stream)
+    (if (id? (%object-class name) <symbol>)
+        (%put stream (%symbol-name name))
+        (print-object name stream #f))))
+
 (define-method print-object ((x <object>) stream escape?)
   (%put stream "{instance of ")
-  (print-object (%class-name (%object-class x)) stream #f)
+  (%put-name (%class-name (%object-class x)) stream)
   (%put stream #\})
   x)
 
@@ -212,7 +221,7 @@ module: dylan
 ;;; Other sequences: their class and their elements
 (define-method print-object ((x <sequence>) stream escape?)
   (%put stream #\{)
-  (print-object (%class-name (%object-class x)) stream #f)
+  (%put-name (%class-name (%object-class x)) stream)
   (when (initial-state x)
     (%put stream #\space)
     (if (%library-size x)
@@ -256,7 +265,7 @@ module: dylan
   (if (id? (%object-class x) <class>)
       (begin
         (%put stream "{the class ")
-        (print-object (%class-name x) stream #f)
+        (%put-name (%class-name x) stream)
         (%put stream #\}))
       (next-method))
   x)
@@ -269,7 +278,7 @@ module: dylan
         (if name
             (begin
               (%put stream "{the generic function ")
-              (print-object name stream #f)
+              (%put-name name stream)
               (%put stream #\}))
             (%put stream "{an anonymous generic function}")))
       (next-method))
@@ -283,12 +292,12 @@ module: dylan
                (%put stream "{a method on ")
                (bind ((g (%generic-name owner)))
                  (if g
-                     (print-object g stream #f)
+                     (%put-name g stream)
                      (%put stream "an anonymous generic function")))
                (%put stream #\}))
               (name
                (%put stream "{method ")
-               (print-object name stream #f)
+               (%put-name name stream)
                (%put stream #\}))
               (else: (%put stream "{an anonymous method}"))))
       (next-method))
@@ -311,7 +320,7 @@ module: dylan
   (if (id? (%object-class x) <slot-descriptor>)
       (begin
         (%put stream "{slot ")
-        (print-object (%generic-name (%slot-raw-getter x)) stream #f)
+        (%put-name (%generic-name (%slot-raw-getter x)) stream)
         (%put stream #\}))
       (next-method))
   x)
@@ -480,7 +489,7 @@ module: dylan
               ((and (%instance? object <simple-object-vector>) (binary< 0 (%vector-size object)))
                (%put s "#(")
                (%pretty-print (%library-element object 0 %no-default) s (binary+ column 2))
-               (lines (cdr (as <list> object)) (binary+ column 2))
+               (lines (cdr (%list-of object)) (binary+ column 2))
                (%put s #\)))
               (else: (%put s flat)))))))
 

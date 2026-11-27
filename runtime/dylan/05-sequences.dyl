@@ -130,12 +130,19 @@ module: dylan
 (define-generic-function remove-duplicates (sequence #key test))
 (define-method remove-duplicates ((s <sequence>) #key (test id?))
   (%check-range-bounded "remove-duplicates" s)
-  (%copy-like s (bind-methods ((loop (l r)
-                                 (cond ((id? l '()) (%list-reverse r))
-                                       ((%list-any? (method (kept) (test kept (car l))) r)
-                                        (loop (cdr l) r))
-                                       (else: (loop (cdr l) (cons (car l) r))))))
-                  (loop (%elements s) '()))))
+  (%copy-like s (%list-remove-duplicates (%elements s) test)))
+
+;;; The elements of the list L but those TEST finds the same as one
+;;; before them, which the library calls, not remove-duplicates (Bugs02
+;;; B10)
+(define %list-remove-duplicates
+  (method (l test)
+    (bind-methods ((loop (l r)
+                     (cond ((id? l '()) (%list-reverse r))
+                           ((%list-any? (method (kept) (test kept (car l))) r)
+                            (loop (cdr l) r))
+                           (else: (loop (cdr l) (cons (car l) r))))))
+      (loop l '()))))
 
 (define-generic-function remove-duplicates! (sequence #key test))
 (define-method remove-duplicates! ((s <sequence>) #key (test id?))
@@ -449,12 +456,15 @@ module: dylan
 ;;; class-for-copy (chapter 11): a range's is a list.
 (define-method shallow-copy ((s <sequence>))
   (bind ((class (class-for-copy s)))
-    (if (instance? s class) (copy-sequence s) (as class s))))
+    (cond ((instance? s class) (copy-sequence s))
+          ;; A list by the library's own as, as in the interpreter (Bugs02 B10)
+          ((id? class <list>) (%list-of s))
+          (else: (as class s)))))
 
 ;;; apply's last argument may be any sequence (chapter 8); the runtime
 ;;; takes lists and simple vectors itself, and asks for the others' elements.
 (%set-sequence-hook
   (method (s)
     (if (%instance? s <sequence>)
-        (as <list> s)
+        (%list-of s)
         (error "apply: the last argument is not a sequence: ~s" s))))

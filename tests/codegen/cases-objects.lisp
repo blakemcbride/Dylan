@@ -728,6 +728,33 @@ refused
 (30 40 30 4)
 b-slot
 ")
+ ;; slot-initialized? asks the most specific definition of the slot: a
+ ;; subclass's class, each-subclass or virtual one, not the instance
+ ;; storage the superclass's leaves it (chapter 6; Bugs08 C17, C18)
+ (slot-initialized-by-the-most-specific-definition
+  "(define-class <a> (<object>) (x init-value: 1))
+(define-class <b> (<a>) (x init-value: 2 allocation: class))
+(define b (make <b>))
+(print (list (x b) (slot-initialized? b x) (slot-initialized? (make <a>) x)))
+(define-class <p> (<object>) (y init-value: 1))
+(define-class <q> (<p>) (y init-value: 2 allocation: each-subclass))
+(print (list (slot-initialized? (make <q>) y) (slot-initialized? (make <p>) y)))
+(define-class <s> (<object>) (z))
+(define-class <t> (<s>) (z allocation: each-subclass))
+(define t1 (make <t>))
+(print (slot-initialized? t1 z))
+(set! (z (make <t>)) 5)
+(print (list (slot-initialized? t1 z) (z t1)))
+(define-class <view> (<object>) (position init-keyword: position:))
+(define-class <dv> (<view>) (position allocation: virtual))
+(define-method position ((v <dv>)) (next-method))
+(print (list (slot-initialized? (make <dv>) position) (slot-initialized? (make <view>) position)))"
+  "(2 #t #t)
+(#t #t)
+#f
+(#t 5)
+(#t #f)
+")
  ;; A getter, slot-value and a define-slot answer one value, whatever
  ;; values the slot's init function gives (Bugs08 C16)
  (slot-init-function-values-do-not-leak

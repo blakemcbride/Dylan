@@ -2870,8 +2870,12 @@ objects, makers."
                      (if (eq (sdef-allocation sd) :virtual)
                          "DY_TRUE"
                          (format nil "DY_BOOL(~a != DY_UNBOUND)" (sdef-c sd "cell")))))))
-  (loop for g in (all-gclasses)
-        do (dolist (sd (gclass-sdefs g))
+  ;; The most specific definition first, as for slot-descriptor: a
+  ;; subclass's redefinition as class, each-subclass or virtual decides,
+  ;; not the instance storage the superclass's leaves it (Bugs08 C17)
+  (loop for sd in (stable-sort (loop for g in (all-gclasses) append (copy-list (gclass-sdefs g)))
+                               #'> :key (lambda (sd) (length (class-info-cpl (sdef-class sd)))))
+        do (progn
              (let ((getter (gethash (sdef-getter sd) *gfuns*)))
                (when getter
                  ;; The getter the descriptor names, which its

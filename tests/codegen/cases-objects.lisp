@@ -3601,6 +3601,42 @@ defined
 (print (list px@y p!z pw))"
   "(5 6 7)
 ")
+ ;; A parameter with no specializer and a slot with no type are the dylan
+ ;; module's <object>, whatever the module calls it, or a local variable
+ ;; is named (Bugs08 L3).
+ (unspecialized-in-a-module-without-object
+  "module: pre
+
+(define-module pre (use dylan prefix: \"d-\"))
+(define-method f (x) (d-list (quote f) x))
+(d-print (f 1))
+(d-print (handler-case (d-error \"boom\") ((d-<error>) (quote caught))))
+(d-print ((method (a b) (d-+ a b)) 1 2))
+(bind-methods ((g (y) (d-* y 2))) (d-print (g 4)))
+(define-class <pt> (d-<object>) (px init-value: 3) (py init-keyword: py:))
+(d-print (d-list (px (d-make <pt> py: 4)) (py (d-make <pt> py: 4))))
+(define-slot <pt> pz init-value: 9)
+(d-print (pz (d-make <pt>)))"
+  "(f 1)
+caught
+3
+8
+(3 4)
+9
+")
+ (unspecialized-with-object-excluded
+  "module: ex
+
+(define-module ex (use dylan exclude: (<object>)))
+(define-method f (x) (list 'f x))
+(print (f 1))
+(define-class <pt> (<number>) (px init-value: 3))
+(print (px (make <pt>)))
+(print (bind ((<object> 5)) ((method (x) x) 7)))"
+  "(f 1)
+3
+7
+")
  ;; A singleton of a generic function as a specializer (chapter 6's
  ;; slot-initialized? method for a virtual slot): one defined by
  ;; define-generic-function, by define-method or as a slot's getter.

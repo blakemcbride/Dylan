@@ -67,7 +67,7 @@
                              (eq this-param '!key))
                          (return (funcall continuation (reverse requireds) l)))
                         ((variable-name? this-param)
-                         (push (list this-param '<object>) requireds)
+                         (push (list this-param 'dylan%<object>) requireds)
                          (pop l))
                         ((and (consp this-param)
                               (variable-name? (car this-param))

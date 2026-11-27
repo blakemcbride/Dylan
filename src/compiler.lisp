@@ -569,10 +569,15 @@ it; the last result form delivers MULTIPLE-VALUES?."
 ;;;          new list of module variables.
 ;;; Output: always either error exits or tail calls into CONTINUE.
 
+;;; DYLAN%<OBJECT> is the dylan module's <object>, which the compiler
+;;; inserts where a program leaves out a parameter's specializer or a
+;;; slot's type: whatever the current module calls it, or a local variable
+;;; there is named, as in the compiler to C.
 (defun really-compile (e module-vars bound-vars multiple-values? continue)
   (let ((binding (and (consp e) (assoc (car e) compilation-functions))))
     (cond
       ((false? e) (funcall continue 'dylan%false module-vars))
+      ((eq e 'dylan%<object>) (funcall continue '<object> module-vars))
       ((or (null e) (eq e t) (stringp e) (characterp e) (numberp e))
        (funcall continue e module-vars))
       ;; An extended float's literal, 1.5l0 (chapter 14)

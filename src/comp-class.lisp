@@ -435,7 +435,7 @@ Its faults are worded as the compiler to C words them."
                     (if (false? setter) nil setter)))   ; setter: #f
                 (type-given? t)
                 (type (dylan%find-keyword pairs :type
-                                          (lambda () (setf type-given? nil) '<object>)))
+                                          (lambda () (setf type-given? nil) 'dylan%<object>)))
                 (has-initial-value? t)
                 (init-value
                   (dylan%find-keyword pairs :init-value
@@ -481,7 +481,7 @@ Its faults are worded as the compiler to C words them."
     (cond ((and (symbolp slot) (not (null slot)))
            (unless (simple-name? slot)
              (dylan%error "slot: bad getter name ~a" slot))
-           (let ((spec (make-slot slot slot `(setter ,slot) '<object> nil nil nil nil nil
+           (let ((spec (make-slot slot slot `(setter ,slot) 'dylan%<object> nil nil nil nil nil
                                   'instance nil nil)))
              (setf (slot.type-given? spec) nil)
              spec))

@@ -14,10 +14,13 @@ DyHeader dy_unbound_object = { &dy_wrapper_object };
 DyHeader dy_unsupplied_object = { &dy_wrapper_object };
 DyHeader dy_tail_call_object = { &dy_wrapper_object };
 
+static uint64_t thread_serials;
+
 void dy_init_thread(void) {
     if (dy_thread) return;
     dy_thread = dy_alloc_root(sizeof(DyThread));
     memset(dy_thread, 0, sizeof(DyThread));
+    dy_thread->serial = __atomic_add_fetch(&thread_serials, 1, __ATOMIC_RELAXED);
     dy_thread->mv_count = 1;
     dy_thread->mv = dy_thread->mv_inline;
     dy_thread->mv_size = DY_INLINE_VALUES;

@@ -1050,6 +1050,9 @@ typedef struct DyThread {
     mps_thr_t mps_thread;
     mps_root_t stack_root;
 #endif
+    /* Its number, never another thread's: a lock's owner, which a
+       pthread_t, reused once its thread ends, cannot be */
+    uint64_t serial;
 } DyThread;
 
 /* ------------------------------------------------------------- Control
@@ -1512,7 +1515,8 @@ typedef struct DyThreadSync {
 typedef struct DyLock {            /* <lock> and <recursive-lock>       */
     DyWrapper *wrapper;
     pthread_mutex_t mutex;
-    pthread_t owner;               /* the thread holding it, while DEPTH */
+    uint64_t owner;                /* the serial of the thread holding
+                                      it, while DEPTH                    */
     long depth;                    /* how many times it holds it         */
 } DyLock;
 

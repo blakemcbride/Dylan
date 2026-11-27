@@ -152,6 +152,28 @@ alive
 "
   :error "holds the lock already"
   :compiler-only t)
+ ;; A lock held by a thread that has ended is not held by a thread made
+ ;; after it, which may have the same pthread_t (Bugs08 C19)
+ (lock-held-by-an-ended-thread
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define l (make <lock>))
+(join-thread (make-thread (method () (acquire-lock l) 'held-and-gone)))
+(dotimes (i 5)
+  (print (join-thread (make-thread (method () (try (method () (release-lock l) 'released)))))))
+(define r (make <recursive-lock>))
+(join-thread (make-thread (method () (acquire-lock r) (acquire-lock r) 'held)))
+(print (join-thread (make-thread (method () (try (method () (release-lock r) 'released))))))
+(define cv (make <condition-variable>))
+(print (join-thread (make-thread (method () (try (method () (wait-condition-variable cv l)))))))"
+  "\"ERR: release-lock: the thread does not hold the lock: {instance of <lock>}\"
+\"ERR: release-lock: the thread does not hold the lock: {instance of <lock>}\"
+\"ERR: release-lock: the thread does not hold the lock: {instance of <lock>}\"
+\"ERR: release-lock: the thread does not hold the lock: {instance of <lock>}\"
+\"ERR: release-lock: the thread does not hold the lock: {instance of <lock>}\"
+\"ERR: release-lock: the thread does not hold the lock: {instance of <recursive-lock>}\"
+\"ERR: wait-condition-variable: the thread does not hold the lock: {instance of <lock>}\"
+"
+  :compiler-only t)
  ;; Threads that run define-methods at once: each method is attached
  ;; once, the last made.
  (define-method-in-threads

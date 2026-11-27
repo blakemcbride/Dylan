@@ -176,14 +176,16 @@ static DyLock *as_lock(D x) {
 }
 
 /* Does this thread hold L?  (Its owner and depth change only while it
- * is held, so only the holder can find itself.) */
+ * is held, so only the holder can find itself.)  The owner is the
+ * thread's serial, not its pthread_t, which a thread made after the
+ * holder ended may have (Bugs08 C19). */
 static bool held(DyLock *l) {
     return __atomic_load_n(&l->depth, __ATOMIC_RELAXED) > 0
-        && pthread_equal(__atomic_load_n(&l->owner, __ATOMIC_RELAXED), pthread_self());
+        && __atomic_load_n(&l->owner, __ATOMIC_RELAXED) == dy_thread->serial;
 }
 
 static void note_acquired(DyLock *l) {
-    __atomic_store_n(&l->owner, pthread_self(), __ATOMIC_RELAXED);
+    __atomic_store_n(&l->owner, dy_thread->serial, __ATOMIC_RELAXED);
     __atomic_store_n(&l->depth, l->depth + 1, __ATOMIC_RELAXED);
 }
 

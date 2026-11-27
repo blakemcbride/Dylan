@@ -11,6 +11,7 @@
 #include <stdatomic.h>
 #include <sys/resource.h>
 #include <unistd.h>
+#include <errno.h>
 
 DyHeader dy_true_object = { &dy_wrapper_boolean };
 DyHeader dy_false_object = { &dy_wrapper_boolean };
@@ -237,7 +238,25 @@ _Noreturn void dy_boehm_cannot_allocate(size_t bytes) {
 }
 #endif
 
+/* A write to the standard output that failed ends the run with status 1,
+ * as in the interactive implementation, not silently with the output
+ * lost.  ERROR is the errno of the write, or 0 if it is not known. */
+_Noreturn void dy_standard_output_failed(int error) {
+    fprintf(stderr, "Dylan error: write: the standard output: %s\n",
+            error ? strerror(error) : "the write failed");
+    _exit(1);
+}
+
+/* At exit, the output still held is written, and any error in it, or
+ * kept from a write before, is reported (dy_standard_output_failed). */
+static void check_standard_output(void) {
+    errno = 0;
+    if (fflush(stdout) != 0) dy_standard_output_failed(errno);
+    if (ferror(stdout)) dy_standard_output_failed(0);
+}
+
 void dy_init(void) {
+    atexit(check_standard_output);
 #ifdef DY_MPS
     dy_gc_init();
 #else

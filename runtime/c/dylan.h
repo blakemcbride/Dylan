@@ -1565,5 +1565,6 @@ void dy_debug_write(FILE *out, D x);
  * code points, a <unicode-string>'s any. */
 void dy_put_char(FILE *out, uint32_t c);
 bool dy_put_string(FILE *out, D s);     /* false if S is not a string */
+_Noreturn void dy_standard_output_failed(int error);
 
 #endif

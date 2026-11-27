@@ -13,6 +13,7 @@
 #include <time.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 
 /* ------------------------------------------------------------- Numbers */
 
@@ -1051,8 +1052,11 @@ PRIMITIVE(write_fd) {
     need(self, argc, 2, 2);
     FILE *out = int_arg(a0) == 2 ? stderr : stdout;
     if (out == stderr) fflush(stdout);
+    errno = 0;
     if (DY_IS_CHAR(a1)) dy_put_char(out, DY_CHAR_CODE(a1));
     else if (!dy_put_string(out, a1)) dy_error("not a string or character", a1);
+    /* The write that filled the buffer wrote it, and failed */
+    if (out == stdout && ferror(stdout)) dy_standard_output_failed(errno);
     return a1;
 }
 

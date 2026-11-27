@@ -124,6 +124,7 @@ each time ends as a recursion too deep does."
   "The debugger when the loop reads a file (*BATCH*): report CONDITION as
 a compiled program reports an unhandled error, and exit with status 1."
   (declare (ignore hook))
+  (implementation-specific/end-if-output-failed condition)
   ;; The error may be the standard output's own
   (ignore-errors (finish-output *standard-output*))
   (format *error-output* "~&Dylan error: ~a~%" (batch-error-text condition))

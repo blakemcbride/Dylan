@@ -1760,6 +1760,21 @@ CONTEXT, a SAP: out of the context, where that is done."
                            (lambda () (funcall sigfpe-handler signal info context)))))
     (sb-sys:enable-interrupt sb-unix:sigfpe #'sb-vm:sigfpe-handler)))
 
+(defun implementation-specific/end-if-output-failed (condition)
+  "End the run, as a compiled program ends it, if CONDITION is a write to
+the standard output that failed: no handler sees it, as its output may be
+lost before any is told."
+  (when (and (typep condition 'sb-int:simple-stream-error)
+             (let ((stream (stream-error-stream condition)))
+               (and (typep stream 'sb-sys:fd-stream)
+                    (eql (sb-sys:fd-stream-fd stream) 1))))
+    (let ((why (third (simple-condition-format-arguments condition))))
+      (ignore-errors
+       (format *error-output* "~&Dylan error: write: the standard output: ~a~%"
+               (if (stringp why) why "the write failed"))
+       (finish-output *error-output*))
+      (sb-ext:exit :code 1 :abort t))))
+
 (defun implementation-specific/catch-all-errors (handler thunk)
   ;; A handler that returns normally declines, and the condition goes on to
   ;; the next Lisp handler -- which is what
@@ -1777,6 +1792,7 @@ CONTEXT, a SAP: out of the context, where that is done."
   ;; it is given would fail without end; +NESTED-TRAPS-SOFT+ and
   ;; +NESTED-TRAPS-HARD+ end it as a compiled program's stack limits do.
   (handler-bind ((error (lambda (condition)
+                          (implementation-specific/end-if-output-failed condition)
                           (unless (and (typep condition
                                               '(or dylan-condition
                                                    unhandled-dylan-condition))

@@ -285,6 +285,31 @@ EOF
         "$dylan" < churn.dyl > churn.out 2> churn.err; status=$?
     check "bin/dylan: garbage under the limit, in a cgroup" sh -c "test $status = 0 && grep -q '^done' churn.out && test ! -s churn.err"
 fi
+# A write to the standard output that fails ends the run with status 1 and
+# a message, in both: a full device, at exit or in the middle of the run,
+# and a closed output
+cat > fullout.dyl <<'EOF'
+(print 'hello)
+EOF
+cat > fullmid.dyl <<'EOF'
+(define-method try (f) (handler-case (f) ((<error> condition: c) 'caught)))
+(print (try (method () (for ((i 0 (+ i 1))) ((= i 200000) 'done) (print "a line of output to fill the buffer")))))
+(format *standard-error* "still running~%")
+EOF
+"$dylanc" -o fullout fullout.dyl >/dev/null 2>&1
+"$dylanc" -o fullmid fullmid.dyl >/dev/null 2>&1
+for prog in fullout fullmid; do
+    ./$prog > /dev/full 2> $prog.c.err; echo "rc=$?" >> $prog.c.err
+    "$dylan" $prog.dyl > /dev/full 2> $prog.l.err; echo "rc=$?" >> $prog.l.err
+    for impl in c l; do
+        check "$prog, $impl: a full standard output" \
+              grep -qx 'Dylan error: write: the standard output: No space left on device' $prog.$impl.err
+        check "$prog, $impl: status 1 and no more" sh -c "tail -1 $prog.$impl.err | grep -qx rc=1 && [ \$(wc -l < $prog.$impl.err) = 2 ]"
+    done
+done
+./fullout >&- 2> fullout.closed.err; echo "rc=$?" >> fullout.closed.err
+check "a closed standard output" grep -qx 'Dylan error: write: the standard output: Bad file descriptor' fullout.closed.err
+check "a closed standard output: status 1" grep -qx rc=1 fullout.closed.err
 # The stream the transcript gives a print-object is closed once its value
 # is printed: kept and written to later, it is a Dylan error
 cat > keptstream.dyl <<'EOF'

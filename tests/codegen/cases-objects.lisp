@@ -728,6 +728,36 @@ refused
 (30 40 30 4)
 b-slot
 ")
+ ;; A subclass that defines the slot again keeps it as its own definition
+ ;; says: with a superclass's descriptor, slot-value and its setter use
+ ;; that definition's type and allocation (chapters 6 and 11; Bugs08 C7).
+ (slot-value-with-a-redefined-slot
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-class <a> (<object>) (x type: <number> init-value: 1))
+(define-class <b> (<a>) (x type: <integer> init-value: 2))
+(define-class <c> (<a>) (x type: <number> init-value: 3 allocation: class))
+(define-class <v> (<a>) (x type: <number> allocation: virtual))
+(define-method x ((v <v>)) 'virtual)
+(define-class <e> (<a>) (x type: <number> init-value: 4 allocation: each-subclass))
+(define-class <u> (<object>) (z init-value: 0))
+(define sa (first (slot-descriptors <a>)))
+(define b (make <b>))
+(print (try (method () (set! (slot-value b sa) 1.5))))
+(set! (slot-value b sa) 7)
+(print (list (x b) (slot-value b sa)))
+(define c (make <c>))
+(print (list (x c) (slot-value c sa)))
+(set! (slot-value c sa) 30)
+(print (list (x c) (x (make <c>))))
+(print (try (method () (slot-value (make <v>) sa))))
+(print (list (slot-value (make <e>) sa) (try (method () (slot-value (make <u>) sa))) (slot-value (make <a>) sa)))"
+  "\"ERR: 1.5 is not an instance of {the class <integer>}\"
+(7 7)
+(3 3)
+(30 30)
+\"ERR: slot-value: a virtual slot has no storage: {slot x}\"
+(4 \"ERR: slot-value: the object does not have the slot: {instance of <u>}\" 1)
+")
 
  ;; Chapter 10: define-generic-function after define-method has made the
  ;; generic function declares its parameters, #key and #rest among them,

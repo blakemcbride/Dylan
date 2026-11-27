@@ -963,6 +963,11 @@ static inline void dy_set_class_slots(D *place, D slots) {
  * value, which it takes now from the slot's initial value if it has none
  * yet (DY_UNBOUND if there is none). */
 D dy_native_slot(D *table, D x, D descriptor);
+/* (slot-descriptor instance getter), less the slots of single objects: the
+ * descriptor of the class of INSTANCE for the slot of GETTER, or #f.  The
+ * program sets it (compiler/backend/objects.lisp, emit-slot-descriptors);
+ * slot-value maps a superclass's descriptor with it. */
+extern D (*dy_own_slot_descriptor)(D instance, D getter);
 /* X, such an object, takes VALUE as its value of the slot of *TABLE. */
 void dy_set_native_slot(D *table, D x, D value);
 /* For slot-initialized?: has X a value of that slot, or will it have? */

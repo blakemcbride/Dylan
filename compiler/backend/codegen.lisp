@@ -1606,6 +1606,7 @@ each of its Dylan functions -> the name of the module it was written in."
         (dolist (text texts) (format stream "~a~%" text))
         (dolist (text (reverse *object-text*)) (format stream "~a~%" text))
         (format stream "int main(void) {~%    dy_init();~%    dy_set_next_index(dy_next_index);~%")
+        (format stream "    dy_own_slot_descriptor = dy_program_class_slot_descriptor;~%")
         ;; initialize's method on <object> is the runtime's, a method on
         ;; the program's initialize: that is how it prints (chapter 11)
         (let ((init (gethash (dylan-var "initialize") *gfuns*)))

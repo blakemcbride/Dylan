@@ -995,12 +995,27 @@ static bool native_slot_p(D instance, DySlotDescriptor *sd) {
     return !dy_instance_slot(instance, (int32_t)sd->number);
 }
 
+D (*dy_own_slot_descriptor)(D instance, D getter);
+
+/* SD as the class of INSTANCE has it.  A subclass may define the slot
+ * again, with its own type and allocation (chapter 6): its definition says
+ * where INSTANCE keeps the slot and what the slot may hold, as in L. */
+static DySlotDescriptor *own_descriptor(D instance, D d) {
+    DySlotDescriptor *sd = as_descriptor(d);
+    if (sd->one_object || !dy_own_slot_descriptor) return sd;
+    DyClass *owner = DY_PTR(sd->owner);
+    if (!dy_instance_p(instance, owner->instance_wrapper))
+        dy_error("slot-value: the object does not have the slot", instance);
+    D own = dy_own_slot_descriptor(instance, sd->getter);
+    return own == DY_FALSE ? sd : DY_PTR(own);
+}
+
 PRIMITIVE(slot_value) {
     DY_CHECK_STACK();
     need(self, argc, 2, 2);
-    DySlotDescriptor *sd = as_descriptor(a1);
+    DySlotDescriptor *sd = own_descriptor(a0, a1);
     if (native_slot_p(a0, sd)) {
-        D value = dy_native_slot(sd->cell, a0, a1);
+        D value = dy_native_slot(sd->cell, a0, DY_OBJ(sd));
         if (value == DY_UNBOUND) dy_error("slot-value: the slot is not initialized", a0);
         return value;
     }
@@ -1020,7 +1035,7 @@ PRIMITIVE(slot_value) {
 
 PRIMITIVE(slot_value_setter) {
     need(self, argc, 3, 3);
-    DySlotDescriptor *sd = as_descriptor(a1);
+    DySlotDescriptor *sd = own_descriptor(a0, a1);
     if (sd->kind == 3) dy_error("slot-value: a constant slot cannot be set", a0);
     if (native_slot_p(a0, sd)) {
         if (sd->type != DY_UNBOUND) dy_check_type(a2, sd->type);

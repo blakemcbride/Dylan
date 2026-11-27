@@ -2938,18 +2938,11 @@ objects, makers."
                            (t "NULL"))
                      (slot-spec-required-init-keyword spec)
                      (library-private-slot-p sd))))
-    ;; (slot-descriptor instance getter): the most specific definition first
-    (emit-object "static D dy_slot_descriptor_entry(D self, D a0, D a1, D a2, D a3, intptr_t argc) {")
-    (emit-object "    (void)a2; (void)a3;")
-    (emit-object "    if (DY_UNLIKELY(argc != 2)) dy_wrong_argument_count(self, argc);")
+    ;; (slot-descriptor instance getter): the most specific definition
+    ;; first.  Its definitions by classes are dy_own_slot_descriptor,
+    ;; with which slot-value maps a superclass's descriptor (main sets it).
+    (emit-object "static D dy_program_class_slot_descriptor(D a0, D a1) {")
     (emit-object "    DyWrapper *w = dy_wrapper_of(a0); (void)w;")
-    ;; The slots of single objects, which are more specific
-    (dolist (sd *singleton-sdefs*)
-      (let ((getter (gethash (sdef-getter sd) *gfuns*)))
-        (when getter
-          (emit-object "    if (a1 == ~a && dy_identical(a0, ~a.object)) return ~a;"
-                       (address (gfun-c-name getter)) (owner-c sd)
-                       (address (sdef-descriptor-c sd))))))
     ;; A program's class, or one a define-slot changes: its slots as they
     ;; are now
     (dolist (info *classes*)
@@ -2964,6 +2957,17 @@ objects, makers."
                    (sdef-descriptor-c sd)
                    (wrapper-c-name (sdef-class sd)) (address (sdef-descriptor-c sd))))
     (emit-object "    return DY_FALSE;~%}")
+    (emit-object "static D dy_slot_descriptor_entry(D self, D a0, D a1, D a2, D a3, intptr_t argc) {")
+    (emit-object "    (void)a2; (void)a3;")
+    (emit-object "    if (DY_UNLIKELY(argc != 2)) dy_wrong_argument_count(self, argc);")
+    ;; The slots of single objects, which are more specific
+    (dolist (sd *singleton-sdefs*)
+      (let ((getter (gethash (sdef-getter sd) *gfuns*)))
+        (when getter
+          (emit-object "    if (a1 == ~a && dy_identical(a0, ~a.object)) return ~a;"
+                       (address (gfun-c-name getter)) (owner-c sd)
+                       (address (sdef-descriptor-c sd))))))
+    (emit-object "    return dy_program_class_slot_descriptor(a0, a1);~%}")
     (declare-object "DyFunction dy_prim_slot_descriptor;")
     (emit-object "DyFunction dy_prim_slot_descriptor = { &dy_wrapper_method, dy_slot_descriptor_entry, DY_FALSE, DY_FALSE, DY_FALSE, NULL };")
     ;; (slot-descriptors class): of each slot of its instances, the most

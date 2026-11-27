@@ -361,6 +361,8 @@ extern const size_t dy_class_count;
 /* ------------------------------------------------- Startup and errors */
 
 void dy_init(void);
+/* The heap limit of either collector (object.c) */
+size_t dy_memory_quarter(void);
 
 /* Report a run-time error and stop.  (Phase 6 makes these signal Dylan
  * conditions.)  IRRITANT is shown after the message unless it is 0. */

@@ -130,6 +130,11 @@ EOF
     timeout 60 systemd-run --user --scope -q -p MemoryMax=1G -p MemorySwapMax=0 \
         ./oomlarge > oomlarge.out 2>&1; status=$?
     check "a large request past the heap limit, in a cgroup" sh -c "test $status = 0 && printf '\"out of memory\"\n1000000\n' | cmp -s - oomlarge.out"
+    # The Boehm collector's heap is full at the same limit, not killed by
+    # the kernel first (Bugs08 C11)
+    timeout 120 systemd-run --user --scope -q -p MemoryMax=1G -p MemorySwapMax=0 \
+        ./oomsmallb > oomsmall.out 2>&1; status=$?
+    check "--gc boehm a heap of small objects full, in a cgroup" sh -c "test $status = 1 && printf 'Dylan error: out of memory\n' | cmp -s - oomsmall.out"
 fi
 for o in -O0 -O1 -O3 -Os -g; do
     check "$o" "$dylanc" $o -o opt greet.dyl main.dyl

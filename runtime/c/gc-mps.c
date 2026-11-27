@@ -744,58 +744,12 @@ static mps_gen_param_s generations[] = {
     { 128 * 1024, 0.45 }
 };
 
-/* The first number in FILE, or 0 if it has none (as "max" has none) */
-static size_t read_number(const char *file) {
-    FILE *in = fopen(file, "r");
-    if (!in) return 0;
-    unsigned long long n = 0;
-    if (fscanf(in, "%llu", &n) != 1) n = 0;
-    fclose(in);
-    return (size_t)n;
-}
-
-static size_t least(size_t a, size_t b) { return !a ? b : !b ? a : a < b ? a : b; }
-
-/* The least memory.max of this process's cgroup and those above it, or 0
- * if none is set (Linux; L reads the same). */
-static size_t cgroup_memory_limit(void) {
-    size_t limit = 0;
-#ifdef __linux__
-    FILE *in = fopen("/proc/self/cgroup", "r");
-    if (!in) return 0;
-    char line[4096], path[4096 + 32];
-    while (fgets(line, sizeof line, in)) {
-        if (strncmp(line, "0::", 3)) continue;
-        char *group = line + 3;
-        group[strcspn(group, "\n")] = 0;
-        for (;;) {
-            snprintf(path, sizeof path, "/sys/fs/cgroup%s/memory.max", group);
-            limit = least(limit, read_number(path));
-            char *slash = strrchr(group, '/');
-            if (!slash) break;
-            *slash = 0;
-        }
-        break;
-    }
-    fclose(in);
-#endif
-    return limit;
-}
-
-/* HEAP_LIMIT (dy_mps_fill): a quarter of the least of the address space
- * the process may have, its cgroup's memory and the machine's.
+/* HEAP_LIMIT (dy_mps_fill): dy_memory_quarter (object.c).
  * DYLAN_MPS_HEAP_LIMIT (bytes; 0 for none) says otherwise. */
 static size_t find_heap_limit(void) {
     const char *given = getenv("DYLAN_MPS_HEAP_LIMIT");
     if (given) return (size_t)atoll(given);
-    size_t limit = 0;
-    struct rlimit as;
-    if (!getrlimit(RLIMIT_AS, &as) && as.rlim_cur != RLIM_INFINITY)
-        limit = (size_t)as.rlim_cur;
-    limit = least(limit, cgroup_memory_limit());
-    long pages = sysconf(_SC_PHYS_PAGES), page = sysconf(_SC_PAGESIZE);
-    if (pages > 0 && page > 0) limit = least(limit, (size_t)pages * (size_t)page);
-    return limit / 4;
+    return dy_memory_quarter();
 }
 
 void dy_gc_init(void) {

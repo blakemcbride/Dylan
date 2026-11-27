@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdatomic.h>
+#include <sys/resource.h>
+#include <unistd.h>
 
 DyHeader dy_true_object = { &dy_wrapper_boolean };
 DyHeader dy_false_object = { &dy_wrapper_boolean };
@@ -28,6 +30,59 @@ void dy_init_main_thread(void);         /* thread.c */
 #if defined(__SANITIZE_ADDRESS__) || __has_feature(address_sanitizer)
 const char *__asan_default_options(void) { return "detect_stack_use_after_return=0"; }
 #endif
+
+/* The first number in FILE, or 0 if it has none (as "max" has none) */
+static size_t read_number(const char *file) {
+    FILE *in = fopen(file, "r");
+    if (!in) return 0;
+    unsigned long long n = 0;
+    if (fscanf(in, "%llu", &n) != 1) n = 0;
+    fclose(in);
+    return (size_t)n;
+}
+
+static size_t least(size_t a, size_t b) { return !a ? b : !b ? a : a < b ? a : b; }
+
+/* The least memory.max of this process's cgroup and those above it, or 0
+ * if none is set (Linux; L reads the same). */
+static size_t cgroup_memory_limit(void) {
+    size_t limit = 0;
+#ifdef __linux__
+    FILE *in = fopen("/proc/self/cgroup", "r");
+    if (!in) return 0;
+    char line[4096], path[4096 + 32];
+    while (fgets(line, sizeof line, in)) {
+        if (strncmp(line, "0::", 3)) continue;
+        char *group = line + 3;
+        group[strcspn(group, "\n")] = 0;
+        for (;;) {
+            snprintf(path, sizeof path, "/sys/fs/cgroup%s/memory.max", group);
+            limit = least(limit, read_number(path));
+            char *slash = strrchr(group, '/');
+            if (!slash) break;
+            *slash = 0;
+        }
+        break;
+    }
+    fclose(in);
+#endif
+    return limit;
+}
+
+/* The heap limit of either collector: a quarter of the least of the
+ * address space the process may have, its cgroup's memory and the
+ * machine's, or 0 if none is known.  A collection that copies what it
+ * keeps needs as much again; it is L's limit too. */
+size_t dy_memory_quarter(void) {
+    size_t limit = 0;
+    struct rlimit as;
+    if (!getrlimit(RLIMIT_AS, &as) && as.rlim_cur != RLIM_INFINITY)
+        limit = (size_t)as.rlim_cur;
+    limit = least(limit, cgroup_memory_limit());
+    long pages = sysconf(_SC_PHYS_PAGES), page = sysconf(_SC_PAGESIZE);
+    if (pages > 0 && page > 0) limit = least(limit, (size_t)pages * (size_t)page);
+    return limit / 4;
+}
 
 #ifndef DY_MPS
 static long gc_stress_interval = 100;
@@ -191,6 +246,14 @@ void dy_init(void) {
      * many threads.  GC_MARKERS, if set, says otherwise. */
     if (!getenv("GC_MARKERS")) GC_set_markers_count(2);
     GC_INIT();
+    /* Its heap is full, as the MPS's is, at a quarter of the memory the
+     * process may have: else, in a cgroup, the kernel kills it before the
+     * collector finds the heap full.  GC_MAXIMUM_HEAP_SIZE, which the
+     * collector reads, says otherwise. */
+    if (!getenv("GC_MAXIMUM_HEAP_SIZE")) {
+        size_t limit = dy_memory_quarter();
+        if (limit) GC_set_max_heap_size(limit);
+    }
     collector_warn = GC_get_warn_proc();
     GC_set_warn_proc(filter_warning);
 #ifdef DY_GC_STRESS

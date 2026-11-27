@@ -4763,6 +4763,39 @@ y
 \"ERR: as: the range is unbounded\"
 \"ERR: as: the range is unbounded\"
 ")
+ ;; replace-subsequence! walks only the states it writes, and the one
+ ;; after: one that finishes before a dotted list's tail answers (Bugs08
+ ;; L8)
+ (replace-subsequence-of-a-dotted-list
+  "(define-method t1 (f) (handler-case (f) ((<type-error> condition: c) \"type-error\") ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(print (t1 (method () (replace-subsequence! (list* 1 2 3) '(z)))))
+(print (t1 (method () (replace-subsequence! (list* 1 2 3) '()))))
+(print (t1 (method () (replace-subsequence! (list* 1 2 3) #(4)))))
+(print (t1 (method () (replace-subsequence! (list* 1 2 3) \"x\"))))
+(print (t1 (method () (replace-subsequence! (list* 1 2 3) '(y z)))))
+(print (t1 (method () (replace-subsequence! (list* 1 2 3) '(x y z)))))
+(print (t1 (method () (replace-subsequence! (list 1 2 3) '(x y) start: 1))))
+(print (t1 (method () (replace-subsequence! (list 1 2 3) '(x y) start: 2))))
+(print (t1 (method () (replace-subsequence! (vector 1 2 3) '(x y) start: 1.0))))
+(print (t1 (method () (replace-subsequence! (vector 1 2 3) '(x) start: -1))))
+(print (t1 (method () (replace-subsequence! (vector 1 2 3) '(x) start: 'a))))
+(print (t1 (method () (replace-subsequence! (vector 1 2 3) '() start: 9))))
+(define v (vector 1 2 3 4))
+(print (t1 (method () (replace-subsequence! v v start: 1))))"
+  "(z 2 . 3)
+(1 2 . 3)
+(4 2 . 3)
+(#\\x 2 . 3)
+\"type-error\"
+\"type-error\"
+(1 x y)
+\"ERR: replace-subsequence!: the sequence is too short\"
+#(1 x y)
+\"ERR: replace-subsequence!: the sequence is too short\"
+\"ERR: replace-subsequence!: the sequence is too short\"
+#(1 2 3)
+\"ERR: replace-subsequence!: the sequence is too short\"
+")
  ;; A setter of the library is named (setter x) (Bugs08 L16)
  (library-setter-names
   "(print (list (setter slot-value) (setter element) (setter size)))"

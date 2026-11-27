@@ -432,21 +432,28 @@ unbounded range, which has no end to stop at."
     (unless (collection-size insert)
       (dylan-call dylan/error
                   "replace-subsequence!: the sequence is too short"))
-    (let* ((size (collection-size mutable))
-           (inserted (sequence->list insert))
+    (let* ((inserted (sequence->list insert))
            (start (let ((start (dylan%find-keyword rest :start (lambda () 0))))
                     ;; A float = to an index is that index, as = finds it
                     (or (index-key start) start))))
-      (when (and inserted
-                 (not (and (integerp start) size (<= 0 start)
-                           (<= (+ start (length inserted)) size))))
-        (dylan-call dylan/error
-                    "replace-subsequence!: the sequence is too short"))
-      (when inserted
-        (let ((state (dylan-call dylan/get-state mutable start)))
-          (dolist (element inserted)
-            (set-current-element mutable state element)
-            (setf state (next-state mutable state)))))
+      (flet ((too-short ()
+               (dylan-call dylan/error
+                           "replace-subsequence!: the sequence is too short")))
+        (when inserted
+          (unless (and (integerp start) (<= 0 start))
+            (too-short))
+          ;; Only the states written are walked, and the one after, as in
+          ;; a compiled program: a dotted list's tail lies past them.  The
+          ;; error comes before anything is written.
+          (let ((state (loop for s = (initial-state mutable) then (next-state mutable s)
+                             for i from 0
+                             when (or (null s) (= i start)) return s)))
+            (loop for s = state then (next-state mutable s)
+                  repeat (length inserted)
+                  unless s do (too-short))
+            (dolist (element inserted)
+              (set-current-element mutable state element)
+              (setf state (next-state mutable state))))))
       mutable))))
 
 (defparameter dylan/reverse

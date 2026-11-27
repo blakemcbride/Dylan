@@ -273,16 +273,23 @@ What a static program cannot do, which the 1992 manual allows:
   `remove-method`, `add-slot`, `remove-slot`, `freeze-methods` and
   `(setter direct-superclasses)` are reported when compiling. A `<generic-function>` made by `make` is given
   methods only by `define-method` of a variable that holds it.
-- **Specializers known only when running:** each must be a class or
-  singleton the compiler can find — a literal, a constant variable,
-  `(singleton x)` or `(make <singleton> object: x)` of a constant. A
-  `define-slot` owner may be any singleton, but a class owner must be known
-  when compiling.
+- **Specializers or superclasses known only when running:** each must be
+  a class or singleton the compiler can find — a literal, a constant
+  variable, `(singleton x)` or `(make <singleton> object: x)` of a
+  constant. A `define-slot` owner may be any singleton, but a class owner
+  must be known when compiling.
+- **Define a class, or a module, twice.**
+- **Generic functions defined in an order known only when running:** a
+  generic function's parameter list is that of its first definition to
+  run, and definitions that are not congruent are refused when compiling
+  if which of them runs first is known only when the program runs.
+- **Make classes:** `(make <class> ...)` is an error when it runs.
 - **Bignums and complex numbers:** integers are 63 bits (overflow is an
   error), and `<complex>` has no instances of its own: `make-rectangular`,
   `make-polar` and `make` of `<complex>` are an error unless the imaginary
   part or the angle is an exact zero.
-- **Evaluate or load code while running.**
+- **Evaluate or load code while running,** or call `gensym`, which is for
+  macros while compiling.
 - **Quote other objects from a macro:** an expansion may quote numbers,
   characters, strings, symbols, booleans, and lists and simple object
   vectors of them. One that quotes a range, table, deque, stretchy vector,

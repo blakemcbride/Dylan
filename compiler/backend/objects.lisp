@@ -982,6 +982,17 @@ not defined.  The flag SD's \"stored\" says when it is."
   (let ((d (sdef-definer sd)))
     (and (ir-define-class-p d) (ir-define-class-start d) t)))
 
+(defun stored-before-p (m site)
+  "Is the slot of M, if M is a getter or setter, surely its class's when
+the code of the fn SITE runs, so that a call there may read or write it
+inline?  Not while the class's slot options are computed (STORED-LATER-P):
+only in a top-level form after its define-class's."
+  (let ((sd (gmethod-sdef m)))
+    (or (null sd)
+        (not (stored-later-p sd))
+        (let ((here (and site (gethash (fn-toplevel site) *toplevel-order*))))
+          (and here (gmethod-toplevel m) (< (gmethod-toplevel m) here))))))
+
 (defun declare-slot-storage (sd)
   (let ((spec (sdef-spec sd)))
     (when (sdef-node sd)

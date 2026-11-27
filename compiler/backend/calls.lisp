@@ -524,6 +524,8 @@ answer whether it was."
              ;; Each method surely attached here: else dispatch decides
              ;; (a define-slot's getter, before the define-slot runs)
              (every (lambda (m) (method-certain-p m site)) (gfun-methods g))
+             ;; And the slot surely the class's (Bugs08 C5)
+             (every (lambda (m) (stored-before-p m site)) (gfun-methods g))
              (instance-slot-number g (case n (1 :getter) (2 :setter))))
       (when k
         (gen-inline-slot-call g args dest tail k type)

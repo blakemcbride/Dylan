@@ -48,6 +48,14 @@ mention as they go. Each entry says which implementation it concerns:
   \code{1.0}. Rationals are otherwise exact: \code{(/ 6 4)} \yields{}
   \code{3/2}.
 
+\item[\code{case} and \code{select}.]
+  \index{case@\code{case}}\index{select@\code{select}}
+  A clause whose match list is \code{else:} or \code{\#t} must be the
+  last; chapter 8 does not say where it goes. One before another clause
+  is an error, ``case: the else: clause must be the last'' (or
+  \code{select}'s), reported when compiling by the compiler to C
+  (Chapter~\ref{ch:control}).
+
 \item[Method specificity among unrelated classes.]
   \index{specificity}
   The manual orders applicable methods by comparing their specializers,

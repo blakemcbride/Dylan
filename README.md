@@ -361,6 +361,10 @@ Each line gives the best of three runs for each, their ratios, and
 - **Irrational functions** (`sqrt`, `exp`, the trigonometric functions)
   answer floats for exact arguments, as in Common Lisp and the manual's
   examples.
+- **`case` and `select`:** a clause of `else:` or `#t` must be the last;
+  chapter 8 does not say where it goes. One before another clause is an
+  error ("case: the else: clause must be the last"), when compiling in
+  the compiler to C.
 
 **Additions**
 

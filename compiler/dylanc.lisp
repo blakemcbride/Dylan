@@ -218,6 +218,12 @@ other waits for it."
                        (protected-file (e)
                          (format *error-output* "dylanc: ~a.~%" e)
                          (finish 2))
+                       ;; A program nested deeper than the compiler's
+                       ;; stacks, reported once they are unwound, where
+                       ;; there is room to (Bugs08 C20)
+                       ((or sb-kernel::control-stack-exhausted sb-kernel::binding-stack-exhausted) ()
+                         (format *error-output* "dylanc: the stack is exhausted: the program nests too deeply.~%")
+                         (finish 1))
                        (file-error (e)
                          (format *error-output* "dylanc: cannot write ~a.~%"
                                  (native-name (file-error-pathname e)))

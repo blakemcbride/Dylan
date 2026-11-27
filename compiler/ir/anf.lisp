@@ -98,7 +98,7 @@ makes of the list of them."
 ;;; Expressions
 
 (defun norm (node)
-  (let ((*location* (or (node-location node) *location*)))
+  (with-location ((or (node-location node) *location*))
     (etypecase node
       (constant (make-const (constant-value node)))
       (ref (let ((var (ref-var node)))

@@ -400,7 +400,7 @@ does."
                    (setf binder outer))
                  new))
              (copy (e)
-               (let ((*location* (if (ir-node-p e) (ir-node-location e) *location*)))
+               (with-location ((if (ir-node-p e) (ir-node-location e) *location*))
                  (etypecase e
                    (const e)
                    (ivar (atom* e))

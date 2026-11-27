@@ -64,23 +64,29 @@
     (let ((index (gethash form (source-file-positions *source-file*))))
       (and index (make-location *source-file* index)))))
 
-(defmacro with-form ((form) &body body)
-  "Evaluate BODY with *LOCATION* at FORM, if FORM's location is known.
-Bound only when that is a new place: a macro's expansion, which has no
-location or the same one each time, may nest uses of macros as deep as
-it likes without filling SBCL's binding stack."
-  (let ((location (gensym "LOCATION")) (body-function (gensym "BODY")))
+(defmacro with-location ((location) &body body)
+  "Evaluate BODY with *LOCATION* bound to LOCATION: bound only when that is
+another place than *LOCATION* already is.  So the recursions through a
+program's forms and nodes, whose locations are most often the same, may
+go as deep as the program nests without filling SBCL's binding stack,
+which is 1 MB whatever the control stack's size."
+  (let ((new (gensym "LOCATION")) (body-function (gensym "BODY")))
     `(flet ((,body-function () ,@body))
        (declare (dynamic-extent #',body-function))
-       (let ((,location (form-location ,form)))
-         (if (and ,location (not (same-location-p ,location *location*)))
-             (let ((*location* ,location)) (,body-function))
-             (,body-function))))))
+       (let ((,new ,location))
+         (if (same-location-p ,new *location*)
+             (,body-function)
+             (let ((*location* ,new)) (,body-function)))))))
 
 (defun same-location-p (a b)
-  (and (location-p a) (location-p b)
-       (eq (location-file a) (location-file b))
-       (eql (location-index a) (location-index b))))
+  (or (eq a b)
+      (and (location-p a) (location-p b)
+           (eq (location-file a) (location-file b))
+           (eql (location-index a) (location-index b)))))
+
+(defmacro with-form ((form) &body body)
+  "Evaluate BODY with *LOCATION* at FORM, if FORM's location is known."
+  `(with-location ((or (form-location ,form) *location*)) ,@body))
 
 ;;; Printing Dylan objects in messages
 

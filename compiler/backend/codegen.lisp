@@ -364,7 +364,7 @@ signals if the result is too large (chapter 8), and nothing is allocated."
         expr)))
 
 (defun gen (e dest)
-  (let ((*location* (or (and (ir-node-p e) (ir-node-location e)) *location*)))
+  (with-location ((or (and (ir-node-p e) (ir-node-location e)) *location*))
     (etypecase e
       ((or const ivar)
        (if (and (member (dest-kind dest) '(:bind :set)) (unboxed-p (dest-var dest)))

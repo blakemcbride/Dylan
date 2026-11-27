@@ -728,6 +728,27 @@ refused
 (30 40 30 4)
 b-slot
 ")
+ ;; A getter, slot-value and a define-slot answer one value, whatever
+ ;; values the slot's init function gives (Bugs08 C16)
+ (slot-init-function-values-do-not-leak
+  "(define-slot <symbol> zs init-function: (method () (values 3 1)))
+(print (bind ((a b (zs 'c))) (list a b)))
+(print (bind ((a b (slot-value 'd (slot-descriptor 'd zs)))) (list a b)))
+(define-class <a> (<object>))
+(define a1 (make <a>))
+(define-method addq () (define-slot <a> q init-function: (method () (values 1 2 3))))
+(print (bind ((#rest r (addq))) r))
+(print (q a1))
+(define-class <e> (<object>))
+(define e1 (make <e>))
+(define-slot <e> w init-function: (method () (values 7 8)))
+(print (list (bind ((#rest r (w e1))) r) (bind ((#rest r (slot-value e1 (slot-descriptor e1 w)))) r)))"
+  "(3 #f)
+(3 #f)
+(q)
+1
+((7) (7))
+")
  ;; A subclass that defines the slot again keeps it as its own definition
  ;; says: with a superclass's descriptor, slot-value and its setter use
  ;; that definition's type and allocation (chapters 6 and 11; Bugs08 C7).

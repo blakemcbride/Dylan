@@ -1047,6 +1047,10 @@ values may have changed by the time it returns.)"
                                  (not (and returns (ir-call-tail-p e))))))
                ;; These call Dylan functions.
                (ir-prim (member (ir-prim-name e) '(:call-with-exit :unwind-protect :handler-bind)))
+               ;; So may definitions: a slot's init function, run for the
+               ;; instances made before it (Bugs08 C16), or a method added
+               ;; to another generic function.
+               ((or ir-define-slot ir-define-class ir-define-class-start ir-define-method) t)
                (ir-bind-exit (walk (ir-bind-exit-body e) returns tail))
                (ir-let (or (walk (ir-let-value e) returns nil) (walk (ir-let-body e) returns tail)))
                (ir-mv-let (or (walk (ir-mv-let-value e) returns nil)

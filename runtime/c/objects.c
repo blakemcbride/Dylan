@@ -595,6 +595,8 @@ static void initialize_early(const DyProgramClass *k, D d) {
         D *place = dy_instance_slot(dy_head(early), (int32_t)s->number);
         if (place) *place = value;
     }
+    /* The init function's first value alone (Bugs08 C16) */
+    dy_thread->mv_count = 1;
 }
 
 /* A copy of the USED classes of OLD with room for ROOM, in scratch
@@ -838,6 +840,9 @@ D dy_native_slot(D *table, D x, D d) {
     DySlotDescriptor *s = descriptor(d);
     value = s->init_function != DY_UNBOUND ? DY_CALL(s->init_function, 0, 0, 0, 0, 0)
                                            : s->init_value;
+    /* The init function's first value alone: the getter and slot-value
+     * answer one (Bugs08 C16) */
+    dy_thread->mv_count = 1;
     if (value != DY_UNBOUND && s->type != DY_UNBOUND) dy_check_type(value, s->type);
     /* The init-function may have given X the slot already */
     D had;

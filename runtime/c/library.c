@@ -1026,6 +1026,7 @@ PRIMITIVE(slot_value) {
         && (sd->init_value != DY_UNBOUND || sd->init_function != DY_UNBOUND)) {
         D value = sd->init_value != DY_UNBOUND ? sd->init_value
                                                : DY_CALL(sd->init_function, 0, 0, 0, 0, 0);
+        dy_thread->mv_count = 1;       /* its first value alone (Bugs08 C16) */
         if (sd->type != DY_UNBOUND) dy_check_type(value, sd->type);
         *place = value;
     }

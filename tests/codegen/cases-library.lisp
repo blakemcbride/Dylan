@@ -4726,6 +4726,22 @@ y
 (1 2 1 2 1)
 (11 22 31)
 ")
+ ;; But as of a list to a class it is already an instance of is the list
+ ;; itself (chapter 11), though it be circular (Bugs08 L9)
+ (as-of-a-circular-list-to-its-own-class
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define c (bind ((x (list 1 2))) (set! (cdr (cdr x)) x) x))
+(print (list (try (method () (id? (as <list> c) c))) (try (method () (id? (as <pair> c) c))) (try (method () (id? (as <sequence> c) c)))))
+(print (try (method () (as <list> (as <deque> '(1 2))))))
+(print (try (method () (as <pair> (make <vector> size: 0)))))
+(print (try (method () (as <pair> (range from: 1)))))
+(print (try (method () (as <list> (range from: 1)))))"
+  "(#t #t #t)
+(1 2)
+\"ERR: as: #() cannot be converted to {the class <pair>}\"
+\"ERR: as: the range is unbounded\"
+\"ERR: as: the range is unbounded\"
+")
  ;; A setter of the library is named (setter x) (Bugs08 L16)
  (library-setter-names
   "(print (list (setter slot-value) (setter element) (setter size)))"

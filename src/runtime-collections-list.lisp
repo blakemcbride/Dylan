@@ -72,10 +72,10 @@
                      (collection ,<collection>)) nil nil nil)
   (lambda (class collection)
     (declare (ignore class))
-    (check-as-bounded collection)
-    (if (true? (dylan-call dylan/instance? collection <list>))
-        collection
-        (iterate->list #'identity collection)))))
+    ;; Chapter 11: a list is itself, though it be circular
+    (cond ((true? (dylan-call dylan/instance? collection <list>)) collection)
+          (t (check-as-bounded collection)
+             (iterate->list #'identity collection))))))
 
 (add-method
  dylan/as
@@ -83,8 +83,8 @@
   (make-param-list `((class ,(dylan%make-singleton <pair>))
                      (collection ,<collection>)) nil nil nil)
   (lambda (class collection)
-    (check-as-bounded collection)
     (cond ((true? (dylan-call dylan/instance? collection <pair>)) collection)
+          ((progn (check-as-bounded collection) nil))
           ;; Chapter 11: the result is of the class, and no <pair> is empty.
           ((not (initial-state collection))
            (dylan-call dylan/error "as: ~s cannot be converted to ~s"

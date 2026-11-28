@@ -67,9 +67,19 @@ static void check_error(void (*thunk)(void), const char *expected,
         _exit(0);                       /* no error: wrong */
     }
     close(pipefd[1]);
-    char message[512];
-    ssize_t n = read(pipefd[0], message, sizeof message - 1);
-    message[n > 0 ? n : 0] = '\0';
+    /* All of what it writes, to the end, keeping the first part: the
+     * report can come in more than one write, and one after the pipe
+     * is closed would kill the child with SIGPIPE */
+    char message[512], rest[512];
+    size_t n = 0;
+    for (;;) {
+        bool room = n < sizeof message - 1;
+        ssize_t r = read(pipefd[0], room ? message + n : rest,
+                         room ? sizeof message - 1 - n : sizeof rest);
+        if (r <= 0) break;
+        if (room) n += (size_t)r;
+    }
+    message[n] = '\0';
     close(pipefd[0]);
     int status;
     waitpid(pid, &status, 0);

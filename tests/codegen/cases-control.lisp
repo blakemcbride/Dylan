@@ -329,16 +329,19 @@ aborted
 (#t #t)
 ")
  ;; So a cleanup as deep as three fifths of the stack runs after an exit
- ;; from as deep: each alone fits (Bugs07 L9).
+ ;; from as deep: each alone fits (Bugs07 L9).  The depth is measured,
+ ;; the exit made and the cleanup's recursion run by one method, since
+ ;; two of their own can have frames of different sizes (with
+ ;; trampolines, one twice the other's).
  (cleanup-as-deep-as-the-exit
-  "(define deepest 0)
-(define-method probe (n) (set! deepest n) (if (< n 0) n (cons n (probe (+ n 1)))))
-(handler-case (probe 0) ((<error>) #f))
-(define n (truncate/ (* deepest 3) 5))
-(define-method build (n) (if (zero? n) '() (cons n (build (- n 1)))))
-(define-method sink (n) (if (zero? n) (error \"bottom\") (cons n (sink (- n 1)))))
+  "(define depth 0)
+(define-method dive (n bottom) (set! depth n) (if (zero? n) (bottom) (cons n (dive (- n 1) bottom))))
+(define top 1000000000)
+(handler-case (dive top list) ((<error>) #f))
+(define n (truncate/ (* (- top depth) 3) 5))
 (define done #f)
-(print (handler-case (unwind-protect (sink n) (build n) (set! done #t))
+(print (handler-case (unwind-protect (dive n (method () (error \"bottom\")))
+                       (dive n list) (set! done #t))
          ((<error> condition: c) (format #f \"caught: ~a\" c))))
 (print done)"
   "\"caught: bottom\"
@@ -1315,7 +1318,8 @@ is-g
   :compile-error "bind-methods: bad binding (5 () 1)")
  ;; A signal that passes many nested handlers, each declining, and an
  ;; exit procedure called after its bind-exit returned, from a frame as
- ;; deep as its own was.
+ ;; deep as its own was.  200 handlers, which fit the tests' 256 KB stack
+ ;; under AddressSanitizer too, whose frames are larger (300 did not).
  (nested-declines
   "(define-class <note> (<condition>))
 (define nt (make <note>))
@@ -1324,13 +1328,13 @@ is-g
   (if (= k 0) (dotimes (i 100) (signal nt))
       (handler-bind (<note> (method (c nx) (set! count (+ count 1)) (nx)))
         (nest (- k 1)))))
-(nest 300)
+(nest 200)
 (print count)
 (define e #f)
 (bind-exit (k) (set! e k))
 (print (bind-exit (k2)
          (handler-case (e 1) ((<error> condition: c) (format #f \"~a\" c)))))"
-  "30000
+  "20000
 \"an exit procedure was called after its bind-exit returned\"
 ")
  ;; <simple-warning> and <simple-error> define their slots the same way,

@@ -22,6 +22,7 @@
 #include "mpsliban.c"
 #undef mps_clock
 #undef mps_clocks_per_sec
+#include "mpsioan.c"
 
 #include <time.h>
 

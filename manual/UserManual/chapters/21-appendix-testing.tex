@@ -100,7 +100,7 @@ compiled, built, run, and whose output is compared with what the test
 expects. They share one runner, \file{tests/codegen/runner.lisp}.
 
 \begin{description}
-\item[\file{tests/codegen/cases*.lisp}] Some 480 programs testing the
+\item[\file{tests/codegen/cases*.lisp}] Some 740 programs testing the
   compiler's features phase by phase: \file{cases.lisp} (calls, tail
   calls, closures, \code{\#rest} and \code{\#key}, multiple values,
   run-time errors), \file{cases-control.lisp} (exits, cleanups,
@@ -114,12 +114,14 @@ expects. They share one runner, \file{tests/codegen/runner.lisp}.
   results it gives, and its specifications, each test citing its
   section. What a static program cannot do is not tested here; it is
   listed in Appendix~\ref{app:differences}.
-\item[\file{tests/stress/cases-*.lisp}] 11 programs that take minutes:
+\item[\file{tests/stress/cases-*.lisp}] 12 programs that take minutes:
   $10^8$ tail calls through unknown functions, generic functions,
   closures, \code{next-method} and \code{apply}, each in a 256~KB stack;
-  and many threads allocating, contending for a bounded buffer,
+  many threads allocating, contending for a bounded buffer,
   interning symbols, signalling conditions, binding thread variables
-  and making threads.
+  and making threads; and the identity hashes of 20 million objects,
+  most of which die, whose table must keep its size to the keys still
+  hashed (\file{cases-hash.lisp}).
 \end{description}
 
 \subsection{The case format}\label{sec:test-case-format}
@@ -319,7 +321,7 @@ Cases marked \code{:compiler-only} are skipped and counted:
 
 \begin{shell}
 $ sbcl --script tests/interpreter/run.lisp
-592 programs, 0 failures, 24 compiler-only skipped
+724 programs, 0 failures, 29 compiler-only skipped
 $ sbcl --script tests/interpreter/run.lisp tests/codegen/cases-control.lisp
 \end{shell}
 

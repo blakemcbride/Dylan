@@ -58,9 +58,9 @@ implementation in `src/` — and it has been heavily changed:
 Everything else is new, written for this project, with no Thomas code in
 it:
 
-- **The compiler to C** (`compiler/`, ~12,900 lines) and **its runtime**
-  (`runtime/c`, ~7,700 lines of C; `runtime/dylan`, the library in Dylan,
-  ~3,800 lines): native executables, proper tail calls, type inference,
+- **The compiler to C** (`compiler/`, ~13,300 lines) and **its runtime**
+  (`runtime/c`, ~8,600 lines of C; `runtime/dylan`, the library in Dylan,
+  ~4,400 lines): native executables, proper tail calls, type inference,
   decision-tree dispatch, inlining, unboxed floats, a generational
   collector and threads. It shares only the reader with the Common Lisp
   implementation, which also runs its macros while compiling. Its programs
@@ -68,7 +68,7 @@ it:
   implementation, and beat plain SBCL on 8 of 11
   ([`SpeedComparison.md`](SpeedComparison.md)).
 - **The tests**: Thomas tested only the book's examples. The suites in
-  `tests/` (~19,100 lines) cover the manual chapter by chapter, the
+  `tests/` (~22,100 lines) cover the manual chapter by chapter, the
   compiler, the runtime, stress, and the sanitizers.
 - **The benchmarks** (`bench/`) and **the user manual**
   (`manual/UserManual/`).
@@ -384,12 +384,12 @@ Each line gives the best of three runs for each, their ratios, and
 
 | | |
 |---|---|
-| `src/` | the Common Lisp implementation — 41 Lisp files, ~19,200 lines |
+| `src/` | the Common Lisp implementation — 41 Lisp files, ~19,900 lines |
 | `Makefile` | builds `bin/dylan`, the Common Lisp implementation as one executable (`src/build-dylan.lisp`); `make distclean` (or `realclean`) removes everything built |
 | `src/README` | how it works, and which Thomas file each file grew from |
 | `src/reference/` | Thomas's 1992 transcripts of the examples, the baseline its tests compare with |
 | `dylan-examples.dyl` | the examples from the Dylan book |
-| `compiler/` | the compiler to C, in Common Lisp — ~12,900 lines |
+| `compiler/` | the compiler to C, in Common Lisp — ~13,300 lines |
 | `bin/dylanc` | its command line |
 | `runtime/` | its runtime: C (`runtime/c`) and the library in Dylan (`runtime/dylan`) |
 | `tests/` | its tests |

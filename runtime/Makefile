@@ -65,8 +65,9 @@ $(VDIR) $(VDIR)/trampoline:
 MPS_VARIETY = $(if $(findstring DY_GC_STRESS,$(VFLAGS))$(findstring -fsanitize,$(VFLAGS)),,-DCONFIG_VAR_RASH)
 MPS_PROTECTION = $(if $(findstring -fsanitize=thread,$(VFLAGS)),-DCONFIG_PROT_NONE)
 
-$(VDIR)/mps.o: mps/code/mps.c $(wildcard mps/code/*.h) $(wildcard mps/code/*.c) Makefile | $(VDIR)
-	$(CC) -O2 -g -pthread $(MPS_VARIETY) $(MPS_PROTECTION) $(filter -flto%,$(VFLAGS)) -c $< -o $@
+# c/mps-plinth.c is mps.c with a clock of the runtime's own.
+$(VDIR)/mps.o: c/mps-plinth.c $(wildcard mps/code/*.h) $(wildcard mps/code/*.c) Makefile | $(VDIR)
+	$(CC) -O2 -g -pthread -Imps/code $(MPS_VARIETY) $(MPS_PROTECTION) $(filter -flto%,$(VFLAGS)) -c $< -o $@
 
 # The tests link with static data the compiler generates.
 $(VDIR)/test-data.c: $(TESTS)/generate.lisp $(wildcard ../compiler/*.lisp ../compiler/*/*.lisp) | $(VDIR)

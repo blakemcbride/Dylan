@@ -50,7 +50,13 @@
 static mps_arena_t arena;
 static mps_chain_t chain;
 static mps_fmt_t format;
-static mps_pool_t amc, amcz, ams, lo, awl;
+static mps_pool_t ams, lo, awl;
+/* The moving pools, AMC for DY_POOL_EXACT and AMCZ for DY_POOL_LEAF, in
+ * tiers by how much memory each takes at a time (TIER_EXTENT). */
+#define TIERS 3
+static mps_pool_t moving_pools[2][TIERS];
+static size_t tier_extent[TIERS];
+static int tier_count;
 static mps_ap_t fixed_ap, fixed_leaf_ap, weak_ap;
 static pthread_mutex_t shared_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -355,18 +361,78 @@ static void register_static_data(void) {
 #endif
 }
 
-/* Memory outside the heap that the collector scans, conservatively: a
- * thread's state, the symbol tables.  Its root is just before it. */
-typedef struct { mps_root_t root; size_t bytes; } RootHeader;
+/* Memory outside the heap that the collector scans: a thread's state,
+ * the symbol tables.  Its header is just before it.  One scanned
+ * conservatively is on the list SHARED_ROOTS, which one root scans: with
+ * a root of its own each, as an exact one has, the MPS checks each new
+ * root against every other, which with thousands of threads, each with
+ * two, took most of the time of starting them (Bugs08 C24).  The
+ * collector reads the list at its flip, with every registered thread
+ * stopped; threads change it with LIST_LOCK held, each change seen by a
+ * single store of a link, and only a registered thread unlinks one, so
+ * none is freed while it is read (dy_mps_thread_end). */
+typedef struct RootHeader {
+    mps_root_t root;                    /* or NULL, on SHARED_ROOTS */
+    size_t bytes;
+    struct RootHeader *_Atomic next;
+    struct RootHeader *prev;
+    bool listed;                        /* on SHARED_ROOTS */
+    char pad[15];                       /* the memory 16-byte aligned */
+} RootHeader;
+
+static RootHeader *_Atomic shared_roots;
+static pthread_mutex_t list_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static mps_res_t scan_shared_roots(mps_ss_t ss, void *p, size_t s) {
+    (void)p;
+    (void)s;
+    for (RootHeader *h = atomic_load_explicit(&shared_roots, memory_order_acquire); h;
+         h = atomic_load_explicit(&h->next, memory_order_acquire)) {
+        char *base = (char *)(h + 1);
+        mps_res_t res = mps_scan_area(ss, base, base + h->bytes, NULL);
+        if (res != MPS_RES_OK) return res;
+    }
+    return MPS_RES_OK;
+}
+
+static void register_shared_roots(void) {
+    mps_root_t root;
+    check(mps_root_create(&root, arena, mps_rank_ambig(), 0, scan_shared_roots, NULL, 0),
+          "register the threads' roots");
+}
 
 static void *alloc_root(size_t bytes, mps_rank_t rank) {
     RootHeader *h = calloc(1, sizeof(RootHeader) + bytes);
     if (!h) dy_mps_out_of_memory();
     h->bytes = bytes;
     char *p = (char *)(h + 1);
-    check(mps_root_create_area(&h->root, arena, rank, 0, p, p + bytes, mps_scan_area, NULL),
-          "register a root");
+    if (rank == mps_rank_ambig()) {
+        pthread_mutex_lock(&list_lock);
+        RootHeader *first = atomic_load_explicit(&shared_roots, memory_order_relaxed);
+        atomic_store_explicit(&h->next, first, memory_order_relaxed);
+        if (first) first->prev = h;
+        h->listed = true;
+        atomic_store_explicit(&shared_roots, h, memory_order_release);
+        pthread_mutex_unlock(&list_lock);
+    } else {
+        check(mps_root_create_area(&h->root, arena, rank, 0, p, p + bytes, mps_scan_area,
+                                   NULL),
+              "register a root");
+    }
     return p;
+}
+
+/* The root at P is scanned no more (but is not freed). */
+static void unlist_root(void *p) {
+    RootHeader *h = (RootHeader *)p - 1;
+    if (!h->listed) return;
+    pthread_mutex_lock(&list_lock);
+    RootHeader *next = atomic_load_explicit(&h->next, memory_order_relaxed);
+    if (h->prev) atomic_store_explicit(&h->prev->next, next, memory_order_release);
+    else atomic_store_explicit(&shared_roots, next, memory_order_release);
+    if (next) next->prev = h->prev;
+    h->listed = false;
+    pthread_mutex_unlock(&list_lock);
 }
 
 void *dy_alloc_root(size_t bytes) { return alloc_root(bytes, mps_rank_ambig()); }
@@ -379,7 +445,8 @@ void *dy_alloc_exact_root(size_t bytes) { return alloc_root(bytes, mps_rank_exac
 void dy_free_root(void *p) {
     if (!p) return;
     RootHeader *h = (RootHeader *)p - 1;
-    mps_root_destroy(h->root);
+    if (h->root) mps_root_destroy(h->root);
+    else unlist_root(p);
     free(h);
 }
 
@@ -403,6 +470,42 @@ static void *stack_top(void) {
 #endif
 }
 
+/* A thread's allocation points.  Each refill of one takes a whole extent
+ * of its pool, so with the megabyte at a time that suits a program
+ * allocating much, thousands of threads each allocating little held
+ * gigabytes they did not use, which filled the nursery every hundred or
+ * so threads, and each collection that brought stopped every thread and
+ * scanned its stack: the cost grew with the square of the number of
+ * threads (Bugs08 C24).  So a thread's points start in the pools that
+ * take a page at a time, and each moves to the next tier once it has
+ * taken as much as that tier's extent: what a point holds unused is
+ * never more than what it has taken. */
+static _Thread_local struct { int tier; size_t taken; } ap_tier[2];
+
+static void make_thread_ap(int pool, int tier) {
+    check(mps_ap_create_k(&dy_mps_ap[pool], moving_pools[pool][tier], mps_args_none),
+          "make an allocation point");
+    ap_tier[pool].tier = tier;
+}
+
+/* At a refill of *AP for BYTES: if *AP is one of the thread's points and
+ * has taken enough, it is replaced with one a tier up.  A refill comes
+ * between a commit and the next reserve, when nothing is reserved on the
+ * point, so it can be destroyed. */
+static void next_tier(mps_ap_t *ap, size_t bytes) {
+    int pool = *ap == dy_mps_ap[DY_POOL_EXACT] ? DY_POOL_EXACT
+             : *ap == dy_mps_ap[DY_POOL_LEAF] ? DY_POOL_LEAF : -1;
+    if (pool < 0) return;
+    int tier = ap_tier[pool].tier;
+    if (tier + 1 >= tier_count) return;
+    size_t extent = tier_extent[tier];
+    ap_tier[pool].taken += bytes > extent ? bytes : extent;
+    if (ap_tier[pool].taken < tier_extent[tier + 1]) return;
+    mps_ap_destroy(*ap);
+    make_thread_ap(pool, tier + 1);
+    *ap = dy_mps_ap[pool];
+}
+
 /* Register the calling thread, whose state is dy_thread: its stack is a
  * root, and it gets allocation points of its own. */
 void dy_mps_thread_start(void) {
@@ -410,14 +513,17 @@ void dy_mps_thread_start(void) {
     check(mps_thread_reg(&t->mps_thread, arena), "register a thread");
     check(mps_root_create_thread(&t->stack_root, arena, t->mps_thread, stack_top()),
           "register a thread's stack");
-    check(mps_ap_create_k(&dy_mps_ap[DY_POOL_EXACT], amc, mps_args_none),
-          "make an allocation point");
-    check(mps_ap_create_k(&dy_mps_ap[DY_POOL_LEAF], amcz, mps_args_none),
-          "make an allocation point");
+    for (int pool = DY_POOL_EXACT; pool <= DY_POOL_LEAF; pool++) {
+        ap_tier[pool].taken = 0;
+        make_thread_ap(pool, 0);
+    }
 }
 
 void dy_mps_thread_end(void) {
     DyThread *t = dy_thread;
+    /* Its state, freed once it is no longer registered, is unlisted while
+     * it is (SHARED_ROOTS) */
+    unlist_root(t);
     mps_ap_destroy(dy_mps_ap[DY_POOL_EXACT]);
     mps_ap_destroy(dy_mps_ap[DY_POOL_LEAF]);
     mps_root_destroy(t->stack_root);
@@ -487,7 +593,20 @@ void dy_mps_large_request(size_t bytes) {
         dy_error("out of memory", 0);
 }
 
-mps_res_t dy_mps_fill(mps_addr_t *p, mps_ap_t ap, size_t bytes) {
+/* The collector scans a stack conservatively from its cold end to where
+ * the thread entered the collector, so the runtime's frames between the
+ * program's and the collector's are scanned too, and a word of one that
+ * the frame never wrote holds whatever an earlier call left there: once,
+ * in dy_mps_fill's, a reference into a list of millions of pairs long
+ * dead, which kept it past the heap limit.  So before a refill, which may
+ * start a collection or be where one flips, the stack those frames will
+ * take is cleared, as the Boehm collector clears it (GC_clear_stack). */
+void dy_mps_clear_stack(void) {
+    volatile uintptr_t space[128];
+    for (size_t i = 0; i < sizeof space / sizeof space[0]; i++) space[i] = 0;
+}
+
+mps_res_t dy_mps_fill(mps_addr_t *p, mps_ap_t *ap, size_t bytes) {
     size_t in_use = in_use_now();
     if (heap_limit && bytes < DY_LARGE_REQUEST && !room_for(in_use, bytes))
         return MPS_RES_COMMIT_LIMIT;
@@ -503,7 +622,8 @@ mps_res_t dy_mps_fill(mps_addr_t *p, mps_ap_t ap, size_t bytes) {
         /* From here the floor can only come down, as the collection frees. */
         atomic_store_explicit(&in_use_floor, in_use, memory_order_relaxed);
     }
-    return mps_ap_fill(p, ap, bytes);
+    next_tier(ap, bytes);
+    return mps_ap_fill(p, *ap, bytes);
 }
 
 /* -------------------------------------------------- Allocation, shared */
@@ -513,7 +633,7 @@ static void *reserve_commit(mps_ap_t ap, DyWrapper *wrapper, size_t bytes, D siz
     bytes = DY_ALIGN(bytes);
     mps_addr_t p;
     do {
-        if (!dy_mps_reserve(&p, ap, bytes)) dy_mps_out_of_memory();
+        if (!dy_mps_reserve(&p, &ap, bytes)) dy_mps_out_of_memory();
         if (clear) memset(p, 0, bytes);
         ((DyHeader *)p)->wrapper = wrapper;
         if (size) ((D *)p)[1] = size;
@@ -733,8 +853,23 @@ void dy_weak_keys_drop(D keys) {
 
 /* How much memory a moving pool takes at once: a little at a time, the
  * default, costs a system call for each.  DYLAN_MPS_EXTEND (bytes) says
- * otherwise. */
+ * otherwise.  It is the last tier's; the first ones take FIRST_EXTENTS. */
 #define EXTEND_BY (1024 * 1024)
+static const size_t first_extents[TIERS - 1] = { 4096, 64 * 1024 };
+
+static mps_pool_t make_moving_pool(mps_pool_class_t class, size_t extent, size_t large) {
+    mps_pool_t pool;
+    MPS_ARGS_BEGIN(args) {
+        MPS_ARGS_ADD(args, MPS_KEY_FORMAT, format);
+        MPS_ARGS_ADD(args, MPS_KEY_CHAIN, chain);
+        if (extent) {
+            MPS_ARGS_ADD(args, MPS_KEY_EXTEND_BY, extent);
+            MPS_ARGS_ADD(args, MPS_KEY_LARGE_SIZE, large);   /* at least EXTEND_BY */
+        }
+        check(mps_pool_create_k(&pool, arena, class, args), "make a pool");
+    } MPS_ARGS_END(args);
+    return pool;
+}
 
 /* The generations: each one's capacity in kilobytes, and the fraction of
  * its objects expected to survive a collection of it.  The nursery is
@@ -811,24 +946,18 @@ void dy_gc_init(void) {
         MPS_ARGS_ADD(args, MPS_KEY_FMT_PAD, format_pad);
         check(mps_fmt_create_k(&format, arena, args), "make its object format");
     } MPS_ARGS_END(args);
-    MPS_ARGS_BEGIN(args) {
-        MPS_ARGS_ADD(args, MPS_KEY_FORMAT, format);
-        MPS_ARGS_ADD(args, MPS_KEY_CHAIN, chain);
-        if (extend_by) {
-            MPS_ARGS_ADD(args, MPS_KEY_EXTEND_BY, extend_by);
-            MPS_ARGS_ADD(args, MPS_KEY_LARGE_SIZE, extend_by);   /* at least EXTEND_BY */
-        }
-        check(mps_pool_create_k(&amc, arena, mps_class_amc(), args), "make a pool");
-    } MPS_ARGS_END(args);
-    MPS_ARGS_BEGIN(args) {
-        MPS_ARGS_ADD(args, MPS_KEY_FORMAT, format);
-        MPS_ARGS_ADD(args, MPS_KEY_CHAIN, chain);
-        if (extend_by) {
-            MPS_ARGS_ADD(args, MPS_KEY_EXTEND_BY, extend_by);
-            MPS_ARGS_ADD(args, MPS_KEY_LARGE_SIZE, extend_by);   /* at least EXTEND_BY */
-        }
-        check(mps_pool_create_k(&amcz, arena, mps_class_amcz(), args), "make a pool");
-    } MPS_ARGS_END(args);
+    /* Large objects, each in a segment of its own, are those of the last
+     * tier's extent or more in every tier. */
+    tier_count = 0;
+    for (int tier = 0; tier < TIERS - 1; tier++)
+        if (extend_by > first_extents[tier]) tier_extent[tier_count++] = first_extents[tier];
+    tier_extent[tier_count++] = extend_by;
+    for (int tier = 0; tier < tier_count; tier++) {
+        moving_pools[DY_POOL_EXACT][tier] =
+            make_moving_pool(mps_class_amc(), tier_extent[tier], extend_by);
+        moving_pools[DY_POOL_LEAF][tier] =
+            make_moving_pool(mps_class_amcz(), tier_extent[tier], extend_by);
+    }
     MPS_ARGS_BEGIN(args) {
         MPS_ARGS_ADD(args, MPS_KEY_FORMAT, format);
         check(mps_pool_create_k(&ams, arena, mps_class_ams(), args), "make a pool");
@@ -849,6 +978,7 @@ void dy_gc_init(void) {
         check(mps_ap_create_k(&weak_ap, awl, args), "make an allocation point");
     } MPS_ARGS_END(args);
     register_static_data();
+    register_shared_roots();
 #ifdef DY_GC_STRESS
     const char *interval = getenv("DYLAN_GC_STRESS");
     if (interval && atol(interval) > 0) stress_interval = atol(interval);

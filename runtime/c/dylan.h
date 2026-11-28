@@ -429,17 +429,23 @@ enum { DY_POOL_EXACT, DY_POOL_LEAF, DY_POOL_FIXED, DY_POOL_FIXED_LEAF };
  * declaring comes before the test of the trap.  Without the first, a
  * barrier hit on one of those stores would have the MPS scan an object
  * whose header is not there yet. */
-mps_res_t dy_mps_fill(mps_addr_t *p, mps_ap_t ap, size_t bytes);   /* gc-mps.c */
+/* It may replace *AP, the thread's, with one of a pool that takes more
+ * memory at a time (gc-mps.c). */
+mps_res_t dy_mps_fill(mps_addr_t *p, mps_ap_t *ap, size_t bytes);
+/* Called first (gc-mps.c); not inlined, since it clears the stack below. */
+__attribute__((noinline)) void dy_mps_clear_stack(void);
 
 /* mps_reserve, but in integers: the MPS's macro adds to ap->alloc, which
  * is null while the point is empty, and that is undefined in C. */
-static inline bool dy_mps_reserve(mps_addr_t *p, mps_ap_t ap, size_t bytes) {
-    uintptr_t alloc = (uintptr_t)ap->alloc, next = alloc + bytes;
-    if (next > alloc && next <= (uintptr_t)ap->limit) {
-        ap->alloc = (mps_addr_t)next;
-        *p = ap->init;
+static inline bool dy_mps_reserve(mps_addr_t *p, mps_ap_t *ap, size_t bytes) {
+    mps_ap_t a = *ap;
+    uintptr_t alloc = (uintptr_t)a->alloc, next = alloc + bytes;
+    if (next > alloc && next <= (uintptr_t)a->limit) {
+        a->alloc = (mps_addr_t)next;
+        *p = a->init;
         return true;
     }
+    dy_mps_clear_stack();
     return dy_mps_fill(p, ap, bytes) == MPS_RES_OK;
 }
 
@@ -478,7 +484,7 @@ static inline void *dy_mps_alloc(int pool, DyWrapper *wrapper, size_t bytes,
     if (DY_UNLIKELY(bytes >= DY_LARGE_REQUEST)) dy_mps_large_request(bytes);
     mps_addr_t p;
     do {
-        if (!dy_mps_reserve(&p, ap, bytes)) dy_mps_cannot_allocate(bytes);
+        if (!dy_mps_reserve(&p, &ap, bytes)) dy_mps_cannot_allocate(bytes);
         if (pool == DY_POOL_EXACT) memset(p, 0, bytes);
         ((DyHeader *)p)->wrapper = wrapper;
         if (offset) *(D *)((char *)p + offset) = value;
@@ -507,7 +513,7 @@ static inline void *dy_alloc_init(DyWrapper *wrapper, size_t bytes, const D *fie
     size_t words = bytes / sizeof(D);
     mps_addr_t p;
     do {
-        if (!dy_mps_reserve(&p, ap, bytes)) dy_mps_cannot_allocate(bytes);
+        if (!dy_mps_reserve(&p, &ap, bytes)) dy_mps_cannot_allocate(bytes);
         D *w = p;
         w[0] = (D)wrapper;
         size_t i = 1;

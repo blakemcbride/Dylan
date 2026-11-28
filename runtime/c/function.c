@@ -35,13 +35,15 @@ void dy_init_thread(void) {
 }
 
 void dy_end_thread(void) {
-#ifdef DY_MPS
-    dy_mps_thread_end();
-#endif
+    /* Its roots freed while the thread is registered with the MPS, which
+     * reads them with registered threads stopped (gc-mps.c) */
     dy_free_root(dy_thread->thread_variables);
     if (dy_thread->more_args) dy_free_root(dy_thread->more_args);
     if (dy_thread->mv != dy_thread->mv_inline) dy_free_root(dy_thread->mv);
     free(dy_thread->frame_at);
+#ifdef DY_MPS
+    dy_mps_thread_end();
+#endif
     dy_free_root(dy_thread);
     dy_thread = NULL;
 }

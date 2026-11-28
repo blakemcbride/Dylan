@@ -465,9 +465,15 @@ these:
   than under the Boehm collector, and with 128~MB faster. The nursery is
   also the floor of the memory a program that allocates heavily uses: a
   program that must run in little memory can set, say, 32\,768.
-\item[\code{DYLAN\_MPS\_EXTEND}] How much memory, in bytes, a pool
-  takes from the system at a time: a megabyte by default. The
-  collector's own default, which is small, costs a system call for each.
+\item[\code{DYLAN\_MPS\_EXTEND}] How much memory, in bytes, a
+  thread's allocation takes from the collector at a time, once the thread
+  has allocated that much: a megabyte by default. The collector's own
+  default, which is small, costs a system call for each. Until then the
+  thread takes 4~KB at a time, then 64~KB: with a megabyte from the
+  start, a program with thousands of threads, each allocating a little,
+  filled the nursery with memory none of them used, and each collection
+  this brought stopped and scanned every thread, so 8\,000 threads took
+  seconds to start and end, and 16\,000 minutes.
 \item[\code{DYLAN\_MPS\_SPARE}] The fraction of the memory the
   collector holds that it may keep unused rather than return to the
   system, between 0 and 1; the default is 1, keeping everything. Memory

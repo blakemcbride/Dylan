@@ -453,17 +453,26 @@ reports its errors instead of signalling them.
 \index{garbage collection}\index{Memory Pool System}
 Memory is managed by the Memory Pool System in \file{runtime/mps/},
 compiled as one C file into the runtime library, which is built with
-\code{DY\_MPS}. It is a moving collector, so it must know every object's
+\code{DY\_MPS}. It is compiled with a clock of the runtime's own
+(\file{runtime/c/mps-plinth.c}), elapsed time, since the collector reads
+the clock at every poll and its own, the C library's \code{clock()}, is
+the CPU time of the whole process, which takes the kernel longer the more
+threads there are. It is a moving collector, so it must know every object's
 layout: \file{runtime/c/gc-mps.c} gives it an \emph{object format} ---
 for each kind of object, its size, the words of it that are references,
 and how to leave a forwarding pointer or padding where an object was ---
 and the \emph{roots}: the program's static data (found from the linker's
 symbols on Linux, and from the Mach-O segments on macOS) and each
 thread's stack and registers, scanned conservatively, and each thread's
-state and thread variables, allocated outside the heap and registered
-as a root. A tagged integer or character on a stack that happens to look
+state and thread variables, allocated outside the heap and kept on one
+list that a single root scans: the collector checks each new root it is
+given against all the others, too slow with thousands of threads. A tagged integer or character on a stack that happens to look
 like a pointer into the heap can only keep an object alive, and in
-place, longer than necessary; it can do no harm.
+place, longer than necessary; it can do no harm. So can a reference an
+earlier call left in a word of a frame that never wrote it: before each
+refill of an allocation point (below), which may start a collection, the
+runtime clears the stack below it, so that its own frames between the
+program's and the collector's hold no such leftovers.
 
 Objects go in five \emph{pools}: AMC, generational and moving, for
 objects that may hold references; AMCZ for those that do not (strings,
@@ -475,7 +484,12 @@ table of identity hashes and for the list of a class's instances, and
 of their shallow copies, made while a \code{define-slot} on it may still
 run. Each thread has its own \emph{allocation
 points} in AMC and AMCZ, from which it allocates by bumping a pointer;
-the slow path, when the point's buffer is empty, enters the collector.
+the slow path, when the point's buffer is empty, enters the collector,
+which fills it with a whole \emph{extent} of the pool. So AMC and AMCZ
+are each three pools, with extents of 4~KB, 64~KB and a megabyte: a
+thread's points start in the first and move up once the thread has
+allocated as much as the next one's extent, so that a thread that
+allocates little holds little memory it does not use.
 An object's fields are filled in before it is committed to the
 collector, which may move it or ask for it to be allocated again.
 Because the collector moves objects, a Dylan object's identity hash

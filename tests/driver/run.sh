@@ -588,6 +588,27 @@ if (ulimit -s unlimited) 2>/dev/null; then
     (ulimit -s unlimited; ulimit -v 3145728; timeout 30 ./pinned) > pinned.out 2>&1; status=$?
     check "a deep recursion pinning objects, in time" sh -c "test $status = 0 && grep -q 'ERR: the stack is exhausted' pinned.out"
 fi
+# Thousands of threads alive at once start and end in time, as with the
+# Boehm collector: under a second, where they took minutes (Bugs08 C24).
+# The MPS read the process's CPU time, summed over its threads, at each
+# refill of an allocation point; each thread took a megabyte of the
+# nursery; and each new root was checked against all the others.
+cat > threads.dyl <<'EOF2'
+(define l (make <lock>))
+(define count (make <atomic-integer>))
+(acquire-lock l)
+(define ts '())
+(dotimes (i 16000)
+  (set! ts (cons (make-thread (method () (with-lock (l) (atomic-add! count 1)))) ts)))
+(release-lock l)
+(for-each ((t ts)) () (join-thread t))
+(print (atomic-value count))
+EOF2
+"$dylanc" -o threads threads.dyl >/dev/null 2>&1
+if [ "$(ulimit -u)" = unlimited ] || [ "$(ulimit -u)" -ge 40000 ]; then
+    (ulimit -s 1024; timeout 30 ./threads) > threads.out 2>&1; status=$?
+    check "16000 threads alive at once, in time" sh -c "test $status = 0 && printf '16000\n' | cmp -s - threads.out"
+fi
 # A caught "out of memory" while a symbol is made leaves the table of
 # symbols usable: in an address space with no room for a second copy of
 # the name, the next symbol is made (Bugs07 C5).  The heap holds more

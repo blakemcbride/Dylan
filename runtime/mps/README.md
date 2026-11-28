@@ -18,7 +18,10 @@ files: every header, and the C files that `mps.c` includes, for every
 platform. The MPS is meant to be compiled as that
 one file, with its own compiler flags rather than the program's, and
 `runtime/Makefile` does so into `mps.o` in the library variant's
-directory. This system has built it only on Linux on x86-64 (`lii6ll`);
+directory, through `runtime/c/mps-plinth.c`: that is `mps.c` with the
+MPS's ANSI plinth (`mpsliban.c`, how it reaches the C library) but a
+clock of the runtime's own, elapsed time in place of `clock()`, which
+on Linux costs time in proportion to the number of threads. This system has built it only on Linux on x86-64 (`lii6ll`);
 the MPS also supports macOS on Apple silicon (`xca6ll`), FreeBSD, and
 Windows with Visual C.
 

@@ -231,6 +231,15 @@
   (dylan-call (if (library-instance-p collection) *library-current-key* dylan/current-key)
               collection state))
 
+(defun library-less? (a b)
+  "Whether A is below B, as the library's own count:, skip: and the like
+compare: numbers by the library's own comparison, which a program's
+binary< methods do not change (Bugs02 B10), as the compiled library's
+inline <; anything else by binary<, which says what is wrong."
+  (if (and (realp a) (realp b))
+      (< a b)
+      (true? (dylan-call dylan/binary< a b))))
+
 (defun library-vector-p (sequence)
   "Whether SEQUENCE is a direct instance of one of the library's vectors,
 strings or stretchy vectors, as the compiled library's %library-vector?."

@@ -472,7 +472,7 @@ collections, in a new instance of CLASS (by default LI's class-for-copy)."
         (when (true? (dylan-call predicate (current-element collection state)))
           ;; A skip below 1 skips none; compared as the compiled library
           ;; compares it
-          (if (not (true? (dylan-call dylan/binary< 0 skip)))
+          (if (not (library-less? 0 skip))
               (return (if sequence?
                           index
                           (current-key collection state)))
@@ -503,9 +503,7 @@ collections, in a new instance of CLASS (by default LI's class-for-copy)."
             with num-changed = 0
             do (cond ((or (not state)
                           ;; Compared as the compiled library compares it
-                          (and count
-                               (not (true? (dylan-call dylan/binary<
-                                                       num-changed count)))))
+                          (and count (not (library-less? num-changed count))))
                       (return coll))
                      ((true? (dylan-call predicate
                                          (current-element

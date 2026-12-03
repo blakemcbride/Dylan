@@ -172,8 +172,7 @@ methods call, not the generic function (Bugs02 B10)."
           do (if state
                  (let ((cur-element (current-element seq state)))
                    ;; Compared as the compiled library compares them
-                   (if (and (or (null count)
-                                (true? (dylan-call dylan/binary< changed count)))
+                   (if (and (or (null count) (library-less? changed count))
                             (true? (dylan-call test? cur-element value)))
                        (progn
                          (setf state (next-state seq state))
@@ -190,7 +189,7 @@ finds the same as VALUE, as REMOVE-ELEMENTS removes them."
         (changed 0)
         (kept '()))
     (dolist (element elements (nreverse kept))
-      (if (and (or (null count) (true? (dylan-call dylan/binary< changed count)))
+      (if (and (or (null count) (library-less? changed count))
                (true? (dylan-call test? element value)))
           (incf changed)
           (push element kept)))))

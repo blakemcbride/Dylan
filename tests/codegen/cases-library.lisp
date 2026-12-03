@@ -5424,6 +5424,28 @@ after
  ;; A program's make methods on the library's collection classes: as, map,
  ;; copy-sequence, reverse and shallow-copy make the library's own; the
  ;; program's own make calls get its method (Bugs08 B6)
+ ;; The library counts count: and skip: with its own comparison, not a
+ ;; program's binary< (Bugs09 L3); sort's default test is <, so it changes
+ (library-counts-ignore-binary-less-methods
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method binary< ((a <integer>) (b <integer>)) #f)
+(p 1 (method () (remove (list 1 2 1 1) 1 count: 1)))
+(p 2 (method () (remove! (list 1 2 1 1) 1 count: 2)))
+(p 3 (method () (remove (vector 1 2 1 1) 1 count: 1)))
+(p 4 (method () (find-key (list 1 2 1 1) odd? skip: 1)))
+(p 5 (method () (replace-elements! (list 1 2 1 1) odd? (method (x) 0) count: 1)))
+(p 6 (method () (replace-elements! (vector 1 2 1 1) odd? (method (x) 0) count: 2)))
+(p 7 (method () (remove (list 1 2 1) 1 count: \"x\")))
+(p 8 (method () (sort (list 3 1 2))))"
+  "1: (2 1 1)
+2: (2 1)
+3: #(2 1 1)
+4: 2
+5: (0 2 1 1)
+6: #(0 2 0 1)
+7: \"ERR: no applicable method for binary<\"
+8: (3 1 2)
+")
  (library-ignores-make-methods
   "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
 (define-method make ((c (singleton <deque>)) #rest r) 'made)

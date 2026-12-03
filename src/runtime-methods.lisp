@@ -750,8 +750,19 @@ slot-descriptors leaves them out, as a compiled program does.")
 (defparameter dylan/slot-allocation
   (dylan%generic-fn 'slot-allocation any-slot #'slot.allocation))
 
+(defun host-real (x)
+  "The real X as Common Lisp compares it: an <extended-float> as the
+double-float it holds."
+  (if (extended-float? x) (extended-float-value x) x))
+
 (defparameter dylan/binary<
-  (dylan%generic-fn 'binary< two-numbers (host-numbers-2 'binary< (boolean-function #'<))))
+  ;; On two <real>s, as in the compiled library, so that a program's
+  ;; method replaces or adds to the same method in both; an
+  ;; <extended-float> is compared here, not by a method of its own (Bugs10
+  ;; B1).
+  (dylan%generic-fn 'binary< two-reals
+                    (host-numbers-2 'binary<
+                                    (lambda (x y) (bool (< (host-real x) (host-real y)))))))
 
 ;;; Chapter 9: characters compare by their codes, so case is significant.
 (add-method dylan/binary<

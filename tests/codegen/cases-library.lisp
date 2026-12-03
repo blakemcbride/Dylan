@@ -5769,6 +5769,34 @@ remove! 3: \"cb\"
 #f
 4
 ")
+ ;; A program's method on binary< replaces or adds to the library's as in
+ ;; the other implementation: the library's is on two <real>s in both, and
+ ;; takes an <extended-float> itself (Bugs10 B1).
+ (library-binary-less-on-reals
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(p 1 (method () (list (binary< 1 2) (< 1.0l0 2) (< 2 1.5l0) (< 1/3 0.5l0) (< 1.5s0 1.5l0) (< 3 2 1) (max 1 2.5l0 2) (min 1/2 0.25l0))))
+(p 2 (method () (< 'a 'b)))
+(p 3 (method () (< \"abc\" \"abd\")))
+(p 4 (method () (< #\\a #\\b)))
+(p 5 (method () (sort (list 3 1.0l0 2.5 1/2))))
+(define-class <my-real> (<object>))
+(p 6 (method () (< (make <my-real>) 1)))
+(define-method binary< ((a <number>) (b <number>)) 'mine-number)
+(p 7 (method () (list (binary< 1 2) (binary< 1.0l0 2))))
+(define-method binary< ((a <float>) (b <object>)) 'mine-float)
+(p 8 (method () (list (binary< 1 2) (binary< 1.0l0 2) (binary< 1.0 2))))
+(define-method binary< ((a <real>) (b <real>)) (list 'mine-real (next-method)))
+(p 9 (method () (list (binary< 1 2) (binary< 2 1.0l0))))"
+  "1: (#t #t #f #t #f #f 2.5l0 0.25l0)
+2: \"ERR: no applicable method for binary<\"
+3: #t
+4: #t
+5: (1/2 1.0l0 2.5 3)
+6: \"ERR: no applicable method for binary<\"
+7: (#t #t)
+8: (#t mine-float mine-float)
+9: ((mine-real mine-number) (mine-real mine-number))
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

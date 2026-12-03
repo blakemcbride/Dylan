@@ -5873,4 +5873,19 @@ member?: #f calls 0
 mine
 #f
 ")
+ ;; subsequence-position of an unbounded range signals a catchable
+ ;; error instead of running out of memory (Bugs09 B6)
+ (subsequence-position-of-unbounded-ranges
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(p 1 (method () (subsequence-position (range from: 0) (range from: 3))))
+(p 2 (method () (subsequence-position (range from: 0) (list 3 4))))
+(p 3 (method () (subsequence-position (list 1 2) (range from: 3))))
+(p 4 (method () (subsequence-position (range from: 0) (range from: 3) count: 0)))
+(p 5 (method () 'after))"
+  "1: \"ERR: subsequence-position: the range is unbounded\"
+2: 3
+3: #f
+4: #f
+5: after
+")
 )

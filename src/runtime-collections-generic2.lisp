@@ -768,6 +768,10 @@ a non-negative integer, and one that fits if it grows."
       (unless (integerp count)
         (dylan-call dylan/error "subsequence-position: count: must be an integer: ~s"
                     count))
+      (unless (< count 1)
+        ;; Both endless: the pattern would be read for ever, and the window
+        ;; of the other with it (Bugs09 B6)
+        (check-some-bounded "subsequence-position" (list big pattern)))
       (if (< count 1)
           dylan%false
           (let ((p '()) (ptail nil) (m 0) (pstate (initial-state pattern))

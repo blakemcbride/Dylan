@@ -527,7 +527,11 @@ module: dylan
                             (set! state (%next-state big state))
                             (search (binary+ index 1) left))
                            (else: #f))))
-      (if (binary< count 1) #f (search 0 count)))))
+      (cond ((binary< count 1) #f)
+            ;; Both endless: the pattern would be read for ever, and the
+            ;; window of the other with it (Bugs09 B6)
+            (else: (%check-some-bounded "subsequence-position" (list big pattern))
+                   (search 0 count))))))
 
 ;;; A shallow copy of a sequence is a copy of it, an instance of its
 ;;; class-for-copy (chapter 11): a range's is a list.

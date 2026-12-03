@@ -253,48 +253,77 @@ clause's body (or :NONE)."
            (states (mapcar (lambda (c) (declare (ignore c)) (temp "state"))
                            clauses))
            (loop (temp "for-each"))
-           (again `(,loop ,@(mapcar (lambda (c s) `(,(g "next-state") ,c ,s))
-                                    collections states)))
-           (pass `(dylan::bind
-                      ,(mapcar (lambda (clause c s)
-                                 `(,(first clause) (,(g "current-element") ,c ,s)))
-                               clauses collections states)
-                    ,(if (null end)
-                         `(dylan::begin ,@(cdddr form) ,again)
-                         `(if ,(car end)
-                              ,(body-form (cdr end))
-                              (dylan::begin ,@(cdddr form) ,again))))))
-      (let ((walk `(dylan::bind-methods
-                        ((,loop ,states
-                           ,(reduce (lambda (s rest) `(if ,s ,rest ,+false+))
-                                    states :from-end t :initial-value pass)))
-                      (,loop ,@(mapcar (lambda (c) `(,(g "initial-state") ,c))
-                                       collections)))))
-        `(dylan::bind ,(mapcar (lambda (c clause) `(,c ,(second clause)))
-                               collections clauses)
-           ,(if (null (cdr clauses))
-                walk
-                (let* ((keys (temp "keys"))
-                       (by-key (temp "for-each-key"))
-                       (again `(,by-key (,(g "cdr") ,keys))))
-                  `(if (,(g "%sequences?") ,@collections)
-                       ,walk
-                       (dylan::bind-methods
-                           ((,by-key (,keys)
-                              (if (,(g "id?") ,keys '())
-                                  ,+false+
-                                  (dylan::bind
-                                      ,(mapcar (lambda (clause c)
-                                                 `(,(first clause)
-                                                   (,(g "%library-element") ,c (,(g "car") ,keys)
-                                                    ,(g "%no-default"))))
-                                               clauses collections)
-                                    ,(if (null end)
-                                         `(dylan::begin ,@(cdddr form) ,again)
-                                         `(if ,(car end)
-                                              ,(body-form (cdr end))
-                                              (dylan::begin ,@(cdddr form) ,again)))))))
-                         (,by-key (,(g "%aligned-keys") (,(g "list") ,@collections))))))))))))
+           (bindings `(dylan::bind ,(mapcar (lambda (c clause) `(,c ,(second clause)))
+                                            collections clauses))))
+      (flet ((pass (element-forms again)
+               ;; The end test, the results and the body, once: each
+               ;; variable bound to its ELEMENT-FORMS, then AGAIN.
+               `(dylan::bind
+                    ,(mapcar (lambda (clause e) `(,(first clause) ,e))
+                             clauses element-forms)
+                  ,(if (null end)
+                       `(dylan::begin ,@(cdddr form) ,again)
+                       `(if ,(car end)
+                            ,(body-form (cdr end))
+                            (dylan::begin ,@(cdddr form) ,again))))))
+        (if (null (cdr clauses))
+            `(,@bindings
+              (dylan::bind-methods
+                  ((,loop ,states
+                     (if ,(first states)
+                         ,(pass (list `(,(g "current-element") ,(first collections)
+                                        ,(first states)))
+                                `(,loop (,(g "next-state") ,(first collections)
+                                         ,(first states))))
+                         ,+false+)))
+                (,loop (,(g "initial-state") ,(first collections)))))
+            ;; Several collections: walked in step if all are sequences,
+            ;; else by the keys they share (%ALIGNED-KEYS).  Both walks
+            ;; call one local method, whose parameters are the program's
+            ;; variables, so that the end test, the results and the body
+            ;; are in the expansion once (Bugs10 C2).  By key, the first
+            ;; state is the list of keys left and the others are #f.
+            (let* ((seq (temp "sequences"))
+                   (each (temp "for-each-pass"))
+                   (walk loop)
+                   (by-key (temp "for-each-key"))
+                   (keys (first states))
+                   (vars (mapcar #'first clauses))
+                   (again `(if ,seq
+                               (,walk ,@(mapcar (lambda (c s) `(,(g "next-state") ,c ,s))
+                                                collections states))
+                               (,by-key (,(g "cdr") ,keys)))))
+              `(,@bindings
+                (dylan::bind-methods
+                    ((,each (,seq ,@vars ,@states)
+                       ,(if (null end)
+                            `(dylan::begin ,@(cdddr form) ,again)
+                            `(if ,(car end)
+                                 ,(body-form (cdr end))
+                                 (dylan::begin ,@(cdddr form) ,again))))
+                     (,walk ,states
+                       ,(reduce (lambda (s rest) `(if ,s ,rest ,+false+))
+                                states :from-end t
+                                :initial-value
+                                `(,each t
+                                        ,@(mapcar (lambda (c s) `(,(g "current-element") ,c ,s))
+                                                  collections states)
+                                        ,@states)))
+                     (,by-key (,keys)
+                       (if (,(g "id?") ,keys '())
+                           ,+false+
+                           (,each ,+false+
+                                  ,@(mapcar (lambda (c)
+                                              `(,(g "%library-element") ,c (,(g "car") ,keys)
+                                                ,(g "%no-default")))
+                                            collections)
+                                  ,keys
+                                  ,@(mapcar (lambda (s) (declare (ignore s)) +false+)
+                                            (cdr states))))))
+                  (if (,(g "%sequences?") ,@collections)
+                      (,walk ,@(mapcar (lambda (c) `(,(g "initial-state") ,c))
+                                       collections))
+                      (,by-key (,(g "%aligned-keys") (,(g "list") ,@collections))))))))))))
 
 ;;; Conditions (chapter 13)
 ;;;

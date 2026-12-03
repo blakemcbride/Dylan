@@ -1142,6 +1142,29 @@ after
 (1 4)
 stop
 ")
+ ;; A for-each over several collections has its end test, results and
+ ;; body in its expansion once, walked in step or by key (Bugs10 C2).
+ (for-each-expands-its-forms-once
+  "(define-for-macros (define expanded 0))
+(define-macro counted (x) (set! expanded (+ expanded 1)) x)
+(define-macro expansions () expanded)
+(define t1 (make <table>)) (set! (element t1 0) 10) (set! (element t1 1) 20)
+(print (for-each ((a '(1 2 3)) (b #(4 5 6))) ((counted (= a 3)) (counted (list 'end a b)))
+         (counted (print (+ a b)))))
+(print (for-each ((b '(5 6)) (a t1)) ((counted (= a 20)) (counted (list 'end a b)))
+         (counted (print (+ a b)))))
+(print (for-each ((a '(1 2)) (b '(3 4 5)) (c (range from: 0))) () (counted (print (list a b c)))))
+(print (expansions))"
+  "5
+7
+(end 3 6)
+15
+(end 20 6)
+(1 3 0)
+(2 4 1)
+#f
+7
+")
  ;; case's and select's clauses, and quote's form, are checked alike in
  ;; both implementations, with the same words.
  (case-else-not-last

@@ -277,7 +277,14 @@ has, which this implementation's has not."
       (read in))))
 
 (defun run-test-files (default-files arguments)
-  (let* ((files (or (remove-if-not (lambda (a) (search ".lisp" a)) arguments)
+  (let* ((files (or (mapcar (lambda (a)
+                              ;; A file named by itself is one of the
+                              ;; suite's, wherever the run is started from
+                              (or (and (not (probe-file a)) (not (find #\/ a))
+                                       (find a default-files :key #'file-namestring
+                                                             :test #'string=))
+                                  a))
+                            (remove-if-not (lambda (a) (search ".lisp" a)) arguments))
                     default-files))
          (selected (remove-if (lambda (a) (search ".lisp" a)) arguments))
          (cases (loop for file in files

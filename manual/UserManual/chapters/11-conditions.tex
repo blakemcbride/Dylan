@@ -333,7 +333,11 @@ A recursion too deep for the stack is an error a handler can catch: the
 some of the stack is left, and its handlers run in what is left. Each
 exit to a frame well above that point makes the room again for another
 such error. If the handlers themselves use up what is left, the error is
-reported, as an unhandled one is, and the program ends.
+reported, as an unhandled one is, and the program ends. A compiled
+program's stack is the usual 8~MB (\cmd{ulimit -s}); the interactive
+implementation's is 1~GB, or a quarter of its heap's limit (below) if that
+is less, so that a deep recursion, which keeps what its frames refer to,
+exhausts the stack before it fills the heap.
 
 \index{memory, exhausted}
 Likewise a request for more memory than there is --- \code{(make

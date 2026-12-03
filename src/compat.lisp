@@ -1595,8 +1595,18 @@ exhaustion is handled (DYLAN%STACK-EXHAUSTED).")
 (defun find-stack ()
   "Set the limits from the calling thread's stack: two reserves at its
 end, each an eighth of it, at most 1 MB and 4 MB (an interpreted frame is
-larger than a compiled one), above the host's guard pages."
+larger than a compiled one), above the host's guard pages.  Under a soft
+limit on the heap, the stack used is at most a quarter of that limit (at
+least 64 MB): a deep recursion holds what each of its frames refers to,
+and so exhausts the stack, an error a handler can catch, before it fills
+the heap, which ends the run, as a compiled program's 8 MB stack is
+exhausted first (Bugs09 L6)."
   (multiple-value-bind (low size) (implementation-specific/stack-bounds)
+    (let ((usable (if *heap-soft-limit*
+                      (min size (max (* 64 1024 1024) (floor *heap-soft-limit* 4)))
+                      size)))
+      (setf low (+ low (- size usable))
+            size usable))
     (let* ((eighth (floor size 8))
            (hard (+ low (min eighth (* 1024 1024)))))
       (setf *stack-hard* hard

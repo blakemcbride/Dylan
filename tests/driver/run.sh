@@ -289,6 +289,18 @@ EOF
     timeout 120 systemd-run --user --scope -q \
         "$dylan" < churn.dyl > churn.out 2> churn.err; status=$?
     check "bin/dylan: garbage, in a cgroup with no limit" sh -c "test $status = 0 && grep -q '^done' churn.out && test ! -s churn.err"
+    # A recursion too deep for the stack is the error a handler can catch,
+    # though each level keeps a list: the stack used is at most a quarter
+    # of the heap's limit, which is not reached first (Bugs09 L6)
+    cat > deepapply.dyl <<'EOF'
+(define-method h (n) (if (= n 0) 0 (+ 1 (apply h (list (- n 1))))))
+(print (handler-case (h 100000000)
+         ((<error> condition: c) (format #f "caught: ~a" c))))
+(print 'after)
+EOF
+    timeout 300 systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 \
+        "$dylan" < deepapply.dyl > deepapply.out 2> deepapply.err; status=$?
+    check "bin/dylan: a recursion through apply too deep, in a cgroup" sh -c "test $status = 0 && grep -q '^\"caught: the stack is exhausted\"' deepapply.out && grep -q '^after' deepapply.out && test ! -s deepapply.err"
 fi
 # bin/dylan under a limit on the address space: a heap and stack that fit
 # it, as a compiled program's heap fits it; under 1 GB, a plain refusal

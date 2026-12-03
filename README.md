@@ -97,7 +97,7 @@ run it.
 $ make
 $ bin/dylan
 
-Dylan version 1.3
+Dylan version 1.4
 Entering Dylan read-eval-print-loop.
 Leave by typing "(exit)"
 

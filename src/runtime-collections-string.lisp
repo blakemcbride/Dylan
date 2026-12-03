@@ -191,11 +191,13 @@ the keyword arguments REST."
   (make-param-list `((string ,(dylan%make-singleton <string>))) nil nil :any)
   (lambda (class &rest rest)
     (declare (ignore class))
-    (dylan-apply dylan/make
-                 (if (wide-character-p (dylan%find-keyword rest :fill (lambda () nil)))
-                     <unicode-string>
-                     <byte-string>)
-                 rest))))
+    ;; The library's own make, not a program's method, as the compiled
+    ;; library makes one (Bugs09 L5)
+    (apply #'library-make
+           (if (wide-character-p (dylan%find-keyword rest :fill (lambda () nil)))
+               <unicode-string>
+               <byte-string>)
+           rest))))
 
 ;;;
 ;;; UNICODE-STRING SPECIALIZED MAKE, whose fill: may be any character

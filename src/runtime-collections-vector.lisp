@@ -109,7 +109,9 @@
   (make-param-list `((vector ,(dylan%make-singleton <vector>))) nil nil :any)
   (lambda (class &rest rest)
     (declare (ignore class))
-    (dylan-apply dylan/make <simple-object-vector> rest))))
+    ;; The library's own make of a simple object vector, not a program's
+    ;; method on it, as the compiled library makes one (Bugs09 L5)
+    (apply #'library-make <simple-object-vector> rest))))
 
 ;;;
 ;;; SIMPLE-OBJECT-VECTOR SPECIALIZED MAKE

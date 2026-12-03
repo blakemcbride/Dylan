@@ -5446,6 +5446,30 @@ after
 7: \"ERR: no applicable method for binary<\"
 8: (3 1 2)
 ")
+ ;; make of <vector> or <string> makes the library's own vector or string,
+ ;; whatever a program's make on the concrete class does (Bugs09 L5)
+ (library-makes-its-own-vectors-and-strings
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method make ((k (singleton <simple-object-vector>)) #rest r) 'mine-sov)
+(define-method make ((k (singleton <byte-string>)) #rest r) 'mine-bs)
+(define-method make ((k (singleton <unicode-string>)) #rest r) 'mine-us)
+(p 1 (method () (map-as <vector> identity '(1 2))))
+(p 2 (method () (concatenate-as <vector> '(1) '(2))))
+(p 3 (method () (make <vector> size: 2)))
+(p 4 (method () (make <string> size: 2)))
+(p 5 (method () (map-as <string> identity '(#\\a))))
+(p 6 (method () (concatenate-as <string> '(#\\a) '(#\\b))))
+(p 7 (method () (size (make <string> size: 1 fill: (as <character> 955)))))
+(p 8 (method () (make <simple-object-vector> size: 2)))"
+  "1: #(1 2)
+2: #(1 2)
+3: #(#f #f)
+4: \"  \"
+5: \"a\"
+6: \"ab\"
+7: 1
+8: mine-sov
+")
  (library-ignores-make-methods
   "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
 (define-method make ((c (singleton <deque>)) #rest r) 'made)

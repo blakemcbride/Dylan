@@ -5470,6 +5470,31 @@ after
 7: 1
 8: mine-sov
 ")
+ ;; =hash reads the library's own lists, deques, stretchy vectors and
+ ;; tables directly, not by a program's current-element (Bugs09 L4)
+ (hash-ignores-current-element-methods
+  "(define calls 0)
+(define-method current-element ((c <pair>) s) (set! calls (+ calls 1)) (list 'e (next-method)))
+(define-method current-element ((c <deque>) (s <integer>)) (set! calls (+ calls 1)) (list 'e (next-method)))
+(define-method current-element ((c <stretchy-vector>) (s <integer>)) (set! calls (+ calls 1)) (list 'e (next-method)))
+(define-method current-element ((c <table>) (s <pair>)) (set! calls (+ calls 1)) (list 'e (next-method)))
+(define t (make <table>))
+(set! (element t 0) 1)
+(print (= (=hash (as <deque> (vector 1 2))) (=hash (vector 1 2))))
+(print (= (=hash (as <stretchy-vector> (vector 1 2))) (=hash (vector 1 2))))
+(print (= (=hash t) (=hash (vector 1))))
+(define k (make <table>))
+(set! (element k (list 1 2)) 'x)
+(print (element k (list 1 2)))
+(print (handler-case (begin (=hash (list 1 2)) 'hashed) ((<error>) 'failed)))
+(print calls)"
+  "#t
+#t
+#t
+x
+hashed
+0
+")
  (library-ignores-make-methods
   "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
 (define-method make ((c (singleton <deque>)) #rest r) 'made)

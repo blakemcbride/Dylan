@@ -47,6 +47,8 @@
 (in-package #:dylan)
 
 (declaim (ftype function check-integer-room)) ; runtime-collections.lisp
+(declaim (ftype function library-initial-state library-next-state ; runtime-collections-iterate.lisp
+                library-current-element library-current-key))
 
 ;;; Methods (not generically dispatched)
 ;;;
@@ -889,14 +891,18 @@ linearly cancel, as those of (i i) do."
                            (sequence? (true? (library-instance? collection
                                                          <sequence>)))
                            (limit (if (collection-size collection) nil 2)))
-                       (loop for state = (initial-state collection)
-                               then (next-state collection state)
-                             while (and state (or (null limit) (< index limit)))
+                       ;; One of the library's own collections is read as
+                       ;; the library reads it, not by a program's methods
+                       ;; on the iteration protocol (Bugs09 L4), as the
+                       ;; compiled library reads it
+                       (loop for state = (library-initial-state collection)
+                               then (library-next-state collection state)
+                             while (and (true? state) (or (null limit) (< index limit)))
                              do (let ((key (if sequence?
                                                index
-                                               (current-key collection state))))
+                                               (library-current-key collection state))))
                                   (setf hash (ldb (byte 56 0)
-                                                  (+ hash (entry key (current-element
+                                                  (+ hash (entry key (library-current-element
                                                                       collection state)))))
                                   (incf index)))
                        hash))))))

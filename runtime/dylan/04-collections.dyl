@@ -552,19 +552,34 @@ module: dylan
 ;;; of each key's =hash and its element's (%entry-hash), below 2^56.  A
 ;;; string's (08-strings.dyl) is the same sum, made in C.
 
+;;; A table, deque, vector or stretchy vector of the library's own class
+;;; is read as the library reads it, not by a program's methods on the
+;;; iteration protocol (Bugs02 B10, Bugs09 L4).
+
 (define-method =hash ((c <collection>))
-  (for ((state (initial-state c) (next-state c state))
-        (h 0 (%logand (binary+ h (%entry-hash (=hash (current-key c state))
-                                               (=hash (current-element c state))))
-                      72057594037927935)))
-       ((not state) h)))
+  (if (id? (%object-class c) <table>)
+      (for ((state (%table-from c 0) (%table-next c state))
+            (h 0 (%logand (binary+ h (%entry-hash (=hash (car (car (cdr state))))
+                                                   (=hash (cdr (car (cdr state))))))
+                          72057594037927935)))
+           ((not state) h))
+      (for ((state (initial-state c) (next-state c state))
+            (h 0 (%logand (binary+ h (%entry-hash (=hash (current-key c state))
+                                                   (=hash (current-element c state))))
+                          72057594037927935)))
+           ((not state) h))))
 
 (define-method =hash ((s <sequence>))
-  (for ((state (initial-state s) (next-state s state))
-        (i 0 (binary+ i 1))
-        (h 0 (%logand (binary+ h (%entry-hash i (=hash (current-element s state))))
-                      72057594037927935)))
-       ((not state) h)))
+  (if (or (%library-vector? s) (id? (%object-class s) <deque>))
+      (for ((i 0 (binary+ i 1))
+            (h 0 (%logand (binary+ h (%entry-hash i (=hash (%library-element s i %no-default))))
+                          72057594037927935)))
+           ((not (binary< i (%library-size s))) h))
+      (for ((state (initial-state s) (next-state s state))
+            (i 0 (binary+ i 1))
+            (h 0 (%logand (binary+ h (%entry-hash i (=hash (current-element s state))))
+                          72057594037927935)))
+           ((not state) h))))
 
 ;;; The elements of the collection C in the order its iteration gives
 ;;; them, as a list.

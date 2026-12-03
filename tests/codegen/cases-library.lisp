@@ -1156,6 +1156,28 @@ Zip:
 #t
 ")
 
+ ;; The intersection of ranges of floats tries only the first's elements
+ ;; near a bounded second, found without a quotient that could overflow,
+ ;; and keeps no list of them: it ends at once whatever the first's size
+ ;; (chapter 12; Bugs10 B2).
+ (float-range-intersection-near-the-second
+  "(print (intersection (range from: 0.5 size: 10000000000) (range from: 2.5 size: 1)))
+(print (intersection (range from: 2.5 size: 1) (range from: 0.5 size: 10000000000)))
+(print (intersection (range from: 0.5 by: -0.25 size: 10000000000) (range from: -3.0 by: 0.5 size: 4)))
+(print (intersection (range from: 0.0 by: 1e-300 size: 3) (range from: 1e300 size: 2)))
+(print (intersection (range from: 0.0 by: 1.0 size: 10) (range from: 9.0 by: -1.0 size: 3)))
+(print (intersection (range from: 0.0 by: 1.0 size: 10) (range from: 2.0 by: 3 size: 5)))
+(print (intersection (range from: 0.0 by: 1.0 size: 10) (range from: 1.0 size: 0)))
+(print (intersection (range from: 0.0 by: 0.5 size: 20) (range from: 1.0 up-to: 3.0 by: 0.25)))"
+  "{range 2.5 by 1 size 1}
+{range 2.5 by 1 size 1}
+{range -1.5 by -0.5 size 4}
+{range 0 by 1 size 0}
+{range 7.0 by 1.0 size 3}
+{range 2.0 by 3.0 size 3}
+{range 0 by 1 size 0}
+{range 1.0 by 0.5 size 4}
+")
  ;; Chapter 12 and design note 18: member? on a range tests with id?
  ;; unless given a test, and terminates on an unbounded range with id? or
  ;; =; intersection of ranges is a range, run the way the first runs, of

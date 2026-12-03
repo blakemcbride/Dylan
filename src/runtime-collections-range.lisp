@@ -729,26 +729,66 @@ the grids scaled to integers by their common denominator."
                 (first (library-range :from first :by period))
                 (t (library-range :from last :by (- period)))))))))
 
-(defun float-intersection (range-1 range-2 test)
-  (let ((ks (loop for i below (collection-size range-1)
-                  when (true? (library-member? (range-ref range-1 i) range-2
-                                          :test test))
-                    collect i)))
-    (cond ((null ks) (empty-range))
-          ((null (cdr ks)) (sub-range range-1 (car ks) 1 1))
-          (t (let ((d (- (second ks) (first ks))))
-               (loop for (a b) on ks
-                     while b
-                     unless (= (- b a) d)
-                       do (dylan-call dylan/error
-                                      "intersection: the elements of ~s in ~s are not in steps"
-                                      range-1 range-2))
-               (sub-range range-1 (car ks) d (length ks)))))))
+(defun float-intersection (part range-1 range-2 test)
+  "The elements of PART, the bounded RANGE-1 or a part of it, that are in
+RANGE-2, as a range of PART: their indexes must be in steps.  Only the
+first, the step and the count are kept, so that many need no memory."
+  (let ((first nil) (last nil) (d nil) (count 0))
+    (dotimes (i (collection-size part))
+      (when (true? (library-member? (range-ref part i) range-2 :test test))
+        (cond ((null first) (setf first i))
+              ((null d) (setf d (- i last)))
+              ((/= (- i last) d)
+               (dylan-call dylan/error
+                           "intersection: the elements of ~s in ~s are not in steps"
+                           range-1 range-2)))
+        (setf last i)
+        (incf count)))
+    (cond ((null first) (empty-range))
+          ((null d) (sub-range part first 1 1))
+          (t (sub-range part first d count)))))
 
 (defun range-window (range-1 range-2)
-  "The elements of the unbounded RANGE-1 that may be in the bounded
-RANGE-2: those between RANGE-2's lowest and highest, with one more at each
-end.  Indexes from 4.0e18 on are of no element, as for member?."
+  "The elements of RANGE-1 that may be in the bounded RANGE-2: those
+between RANGE-2's lowest and highest, with one more at each end.  Of an
+unbounded RANGE-1, indexes from 4.0e18 on are of no element, as for
+member?; a bounded one's are found by halving its indexes, comparing
+elements, so that no quotient of a difference by its step can overflow
+where trying each element would not (Bugs10 B2)."
+  (if (collection-size range-1)
+      (bounded-window range-1 range-2)
+      (unbounded-window range-1 range-2)))
+
+(defun bounded-window (range-1 range-2)
+  (multiple-value-bind (lo hi) (range-interval range-2)
+    (let* ((n (collection-size range-1))
+           (up? (plusp (range-number (dylan-call dylan/get-range-step range-1))))
+           (lo (range-number lo))
+           (hi (range-number hi))
+           (l (first-index range-1 n (if up?
+                                         (lambda (e) (not (< e lo)))
+                                         (lambda (e) (not (< hi e))))))
+           (r (1- (first-index range-1 n (if up?
+                                             (lambda (e) (< hi e))
+                                             (lambda (e) (< e lo))))))
+           (a (max 0 (1- l)))
+           (b (min (1+ r) (1- n))))
+      (if (< b a)
+          (empty-range)
+          (sub-range range-1 a 1 (+ (- b a) 1))))))
+
+(defun first-index (range n pred)
+  "The first index below N of RANGE whose element, as a Lisp number, PRED
+holds of, PRED holding of every element after one it holds of; N if none."
+  (let ((a 0) (b n))
+    (loop while (< a b)
+          do (let ((m (+ a (floor (- b a) 2))))
+               (if (funcall pred (range-number (range-ref range m)))
+                   (setf b m)
+                   (setf a (1+ m)))))
+    a))
+
+(defun unbounded-window (range-1 range-2)
   (multiple-value-bind (lo hi) (range-interval range-2)
     (let* ((from (range-number (dylan-call dylan/get-range-start range-1)))
            (by (range-number (dylan-call dylan/get-range-step range-1)))
@@ -823,14 +863,14 @@ another class (1.0 for 1)."
                            (rationalp (dylan-call dylan/get-range-start r))))
                     (list range-1 range-2))
              (ranges-intersection range-1 range-2))
-            ((collection-size range-1)
-             ;; Floats: the elements of the first in the second, which
-             ;; must be at indexes in steps.
-             (float-intersection range-1 range-2 (or test dylan/id?)))
+            ;; Floats: the elements of the first in the second, which
+            ;; must be at indexes in steps; if the second is bounded,
+            ;; only the first's elements near it.
             ((collection-size range-2)
-             ;; The first unbounded: its elements near the second's.
-             (float-intersection (range-window range-1 range-2) range-2
+             (float-intersection (range-window range-1 range-2) range-1 range-2
                                  (or test dylan/id?)))
+            ((collection-size range-1)
+             (float-intersection range-1 range-1 range-2 (or test dylan/id?)))
             (t (dylan-call dylan/error
                            "intersection: unbounded ranges of floats: ~s ~s"
                            range-1 range-2)))))))

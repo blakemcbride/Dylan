@@ -405,9 +405,10 @@ module: dylan
 ;;; to modulo its step -- clipped to an interval, unbounded on one side if
 ;;; the range is; two meet in the grid of their common points, whose step
 ;;; is the least common multiple of theirs, clipped to both intervals, and
-;;; run the way the first runs.  Ranges of floats, both bounded, are
-;;; intersected as sequences: the elements of the first that are in the
-;;; second, which must be at indexes in steps.
+;;; run the way the first runs.  Ranges of floats are intersected as
+;;; sequences: the elements of the first that are in the second, which
+;;; must be at indexes in steps; if the second is bounded, only the
+;;; elements of the first near it are tried (Bugs10 B2).
 (define-method intersection ((x <range>) (y <range>) #key (test id?))
   (if (or (id? test id?) (id? test =)) (%range-intersection x y test) (next-method)))
 
@@ -427,8 +428,8 @@ module: dylan
                (%empty-range))))
         ((%list-every? (method (n) (%instance? n <rational>)) (list (%from x) (%by x) (%from y) (%by y)))
          (%grid-intersection x y))
-        ((%size x) (%float-intersection x y test))
-        ((%size y) (%float-intersection (%range-window x y) y test))
+        ((%size y) (%float-intersection (%range-window x y) x y test))
+        ((%size x) (%float-intersection x x y test))
         (else: (error "intersection: unbounded ranges of floats: ~s ~s" x y)))))
 
 (define %empty-range (method () (%range 0 #f #f 1 0)))
@@ -450,10 +451,48 @@ module: dylan
                 ((at? (binary+ k 1)) (%range-element x (binary+ k 1)))
                 (else: v))))))
 
-;;; The elements of the unbounded range X that may be in the bounded range
-;;; Y: those between Y's lowest and highest, with one more at each end.
-;;; Indexes from 4.0e18 on are of no element, as for member?.
+;;; The elements of the range X that may be in the bounded range Y: those
+;;; between Y's lowest and highest, with one more at each end.  Of an
+;;; unbounded X, indexes from 4.0e18 on are of no element, as for member?;
+;;; a bounded X's are found by halving its indexes, comparing elements,
+;;; so that no quotient of a difference by its step can overflow where
+;;; trying each element would not.
 (define %range-window
+  (method (x y)
+    (if (%size x) (%bounded-window x y) (%unbounded-window x y))))
+
+(define %bounded-window
+  (method (x y)
+    (bind ((lo hi (%range-interval y))
+           (n (%size x))
+           (up? (positive? (%by x)))
+           (l (%first-index x n (if up?
+                                    (method (e) (not (binary< e lo)))
+                                    (method (e) (not (binary< hi e))))))
+           (r (binary- (%first-index x n (if up?
+                                             (method (e) (binary< hi e))
+                                             (method (e) (binary< e lo))))
+                       1))
+           (a (if (binary< 0 l) (binary- l 1) 0))
+           (b (if (binary< (binary+ r 1) n) (binary+ r 1) (binary- n 1))))
+      (if (binary< b a)
+          (%empty-range)
+          (%sub-range x a 1 (binary+ (binary- b a) 1))))))
+
+;;; The first index below N of the range X whose element PRED holds of,
+;;; PRED holding of every element after one it holds of; N if none
+(define %first-index
+  (method (x n pred)
+    (bind-methods ((search (a b)
+                     (if (binary< a b)
+                         (bind ((m (binary+ a (%divide 0 (binary- b a) 2))))
+                           (if (pred (%range-element x m))
+                               (search a m)
+                               (search (binary+ m 1) b)))
+                         a)))
+      (search 0 n))))
+
+(define %unbounded-window
   (method (x y)
     (bind ((lo hi (%range-interval y))
            (q1 (binary/ (binary- lo (%from x)) (%by x)))
@@ -466,20 +505,28 @@ module: dylan
                  (b (binary+ (%divide 1 (if (binary< qb 4.0e18) qb 4.0e18) 1) 1)))
             (%sub-range x a 1 (binary+ (binary- b a) 1)))))))
 
+;;; The elements of W, the bounded range X or a part of it, that are in Y,
+;;; as a range of W: their indexes must be in steps.  Only the first, the
+;;; step and the count are kept, so that many need no memory.
 (define %float-intersection
-  (method (x y test)
-    (bind ((ks (for ((i (binary- (%size x) 1) (binary- i 1))
-                     (ks '() (if (%library-member? (%range-element x i) y test) (cons i ks) ks)))
-                    ((negative? i) ks))))
-      (cond ((id? ks '()) (%empty-range))
-            ((id? (cdr ks) '()) (%sub-range x (car ks) 1 1))
-            (else:
-             (bind ((d (binary- (car (cdr ks)) (car ks))))
-               (for ((l (cdr ks) (cdr l)))
-                    ((id? (cdr l) '()))
-                 (unless (= (binary- (car (cdr l)) (car l)) d)
-                   (error "intersection: the elements of ~s in ~s are not in steps" x y)))
-               (%sub-range x (car ks) d (%list-length ks))))))))
+  (method (w x y test)
+    (bind ((n (%size w))
+           (first #f)
+           (last #f)
+           (d #f)
+           (count 0))
+      (for ((i 0 (binary+ i 1)))
+           ((not (binary< i n)))
+        (when (%library-member? (%range-element w i) y test)
+          (cond ((not first) (set! first i))
+                ((not d) (set! d (binary- i last)))
+                ((not (= (binary- i last) d))
+                 (error "intersection: the elements of ~s in ~s are not in steps" x y)))
+          (set! last i)
+          (set! count (binary+ count 1))))
+      (cond ((not first) (%empty-range))
+            ((not d) (%sub-range w first 1 1))
+            (else: (%sub-range w first d count))))))
 
 ;;; The lowest and highest elements of R, #f where unbounded
 (define %range-interval

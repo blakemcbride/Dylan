@@ -4,4 +4,5 @@ src/fasl/
 compiler/fasl/
 runtime/build/
 bin/dylan
+bin/dylan-image
 bin/dylan.exe

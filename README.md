@@ -160,8 +160,8 @@ them; later loads recompile only a changed file and those loaded after it.
 There are three ways in.
 
 **Interactive.** Run `bin/dylan`, which `make` builds: SBCL with the whole
-system loaded, saved as one executable that starts in the read-eval-print
-loop. `dylan:done`, `(exit)` or end of file leaves it. Run `make` again after changing
+system loaded, saved as an executable (`bin/dylan-image`, which the script
+`bin/dylan` starts) that starts in the read-eval-print loop. `dylan:done`, `(exit)` or end of file leaves it. Run `make` again after changing
 `src/`. To use `dylan` from anywhere, put `bin/` on your `PATH` or link to
 it. `bin/dylan < program.dyl` runs a file of Dylan.
 
@@ -385,7 +385,7 @@ Each line gives the best of three runs for each, their ratios, and
 | | |
 |---|---|
 | `src/` | the Common Lisp implementation — 41 Lisp files, ~19,900 lines |
-| `Makefile` | builds `bin/dylan`, the Common Lisp implementation as one executable (`src/build-dylan.lisp`); `make distclean` (or `realclean`) removes everything built |
+| `Makefile` | builds `bin/dylan`, the Common Lisp implementation: the executable `bin/dylan-image` and the script `bin/dylan` that starts it (`src/build-dylan.lisp`); `make distclean` (or `realclean`) removes everything built |
 | `src/README` | how it works, and which Thomas file each file grew from |
 | `src/reference/` | Thomas's 1992 transcripts of the examples, the baseline its tests compare with |
 | `dylan-examples.dyl` | the examples from the Dylan book |

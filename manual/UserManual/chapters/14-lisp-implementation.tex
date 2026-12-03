@@ -80,7 +80,7 @@ File & Role \\
 \file{runtime-fast-paths.lisp} & turns on the guarded fast paths (Section~\ref{sec:lisp-performance}) \\
 \file{rep.lisp} & the read-eval-print loop \\
 \file{load-dylan.lisp}, \file{load-compiler.lisp}, \file{load-runtime.lisp} & loaders \\
-\file{build-dylan.lisp} & saves the executable \file{bin/dylan} \\
+\file{build-dylan.lisp} & saves the executable \file{bin/dylan-image} and writes \file{bin/dylan}, which starts it \\
 \file{full-test.lisp} & the regression test driver \\
 \bottomrule
 \end{longtable}
@@ -108,11 +108,18 @@ Leave by typing "(exit)"
 \end{shell}
 
 \noindent
-The executable needs nothing else from the repository, so it may be
-copied or linked anywhere. It does not see later changes to \file{src/};
-run \cmd{make} again to rebuild it. On Windows, without \cmd{make}, run
-\cmd{sbcl -{}-script src/build-dylan.lisp}, which writes
-\file{bin\textbackslash dylan.exe}.
+\file{bin/dylan} is a short shell script that starts the executable
+\file{bin/dylan-image} beside it. The two need nothing else from the
+repository, so they may be copied together anywhere, and \file{bin/dylan}
+linked to. The executable reserves address space for a heap of 16~GB and
+a stack of 1~GB, of which only the part used is memory. Under a smaller
+limit on the address space (\cmd{ulimit -v}) the script gives it half the
+limit for its heap and an eighth for its stack, as a compiled program
+sizes its heap to the limit; under 1~GB it says the limit is too small and
+stops with status~2. Neither sees later changes to \file{src/}; run
+\cmd{make} again to rebuild them. On Windows, without \cmd{make}, run
+\cmd{sbcl -{}-script src/build-dylan.lisp}, which writes the executable
+\file{bin\textbackslash dylan.exe}, started directly.
 
 \index{load-dylan.lisp@\file{load-dylan.lisp}}
 The other way is to start a plain SBCL in the repository's top directory

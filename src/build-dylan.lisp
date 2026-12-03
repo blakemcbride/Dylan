@@ -1,7 +1,8 @@
 ;;;; Copyright 2026 Blake McBride.  See ../LICENSE.
 ;;;;
-;;;; Build bin/dylan, a stand-alone executable of the Common Lisp
-;;;; implementation that starts in the read-eval-print loop:
+;;;; Build bin/dylan, the Common Lisp implementation, which starts in the
+;;;; read-eval-print loop: the executable bin/dylan-image and the script
+;;;; bin/dylan that starts it (on Windows, the executable bin/dylan.exe):
 ;;;;
 ;;;;     sbcl --script src/build-dylan.lisp      (or: make)
 
@@ -51,7 +52,11 @@ other arguments are refused with a usage message."
   ;; A full heap is reported as "out of memory" and ends the run, as in a
   ;; compiled program, not in SBCL's monitor (compat.lisp).
   (dylan::implementation-specific/limit-heap)
-  (let* ((arguments (rest sb-ext:*posix-argv*))
+  (let* ((arguments (let ((given (rest sb-ext:*posix-argv*)))
+                      ;; What bin/dylan puts after the runtime's options
+                      (if (equal (first given) "--end-runtime-options")
+                          (rest given)
+                          given)))
          (file (and arguments (null (rest arguments))
                     (plusp (length (first arguments)))
                     (not (eql (char (first arguments) 0) #\-))
@@ -107,21 +112,61 @@ at a terminal to use the debugger."
       (finish-output)
       (sb-ext:exit :code 0))))
 
-(let ((executable (make-pathname
-                   :directory (append (butlast (pathname-directory *load-truename*))
-                                      '("bin"))
-                   :name "dylan"
-                   :type #+win32 "exe" #-win32 nil
-                   :defaults *load-truename*)))
+(defparameter *launcher*
+  "#!/bin/sh
+# bin/dylan, written by src/build-dylan.lisp (make): the Common Lisp
+# implementation, bin/dylan-image.  The image reserves address space for
+# a heap of 16 GB and a stack of 1 GB.  Under a smaller limit on the
+# address space (ulimit -v) it is started with a heap and a stack that
+# fit, half and an eighth of the limit, as a compiled program sizes its
+# heap to the limit.
+here=$(dirname \"$(readlink -f \"$0\")\")
+image=\"$here/dylan-image\"
+limit=$(ulimit -v 2>/dev/null)
+case $limit in
+    ''|unlimited) exec \"$image\" --end-runtime-options \"$@\" ;;
+esac
+mb=$((limit / 1024))
+if [ \"$mb\" -lt 1024 ]; then
+    echo \"dylan: the address space allowed (ulimit -v) is $mb MB; dylan needs 1024 MB at least\" >&2
+    exit 2
+fi
+heap=$((mb / 2)); [ \"$heap\" -gt 16384 ] && heap=16384
+stack=$((mb / 8)); [ \"$stack\" -gt 1024 ] && stack=1024
+exec \"$image\" --dynamic-space-size \"${heap}MB\" --control-stack-size \"${stack}MB\" \\
+    --end-runtime-options \"$@\"
+"
+  "bin/dylan where there is a shell: it starts the image (Bugs09 L2).")
+
+;;; Where there is a shell, the image is bin/dylan-image and bin/dylan the
+;;; script that starts it, so that it can be given a smaller heap and
+;;; stack under a limit on the address space, which an executable that
+;;; cannot reserve its spaces cannot report; on Windows, which has no such
+;;; limit, the image is bin/dylan.exe itself.
+(let* ((bin (append (butlast (pathname-directory *load-truename*)) '("bin")))
+       (executable (make-pathname :directory bin
+                                  :name #+win32 "dylan" #-win32 "dylan-image"
+                                  :type #+win32 "exe" #-win32 nil
+                                  :defaults *load-truename*)))
   (ensure-directories-exist executable)
+  #-win32
+  (let ((launcher (make-pathname :directory bin :name "dylan" :type nil
+                                 :defaults *load-truename*)))
+    (format t "~&;Writing ~a~%" (namestring (translate-logical-pathname launcher)))
+    (with-open-file (out launcher :direction :output :if-exists :supersede)
+      (write-string *launcher* out))
+    (sb-ext:run-program "chmod" (list "755" (sb-ext:native-namestring launcher))
+                        :search t))
   (format t "~&;Writing ~a~%" (namestring (translate-logical-pathname executable)))
   (finish-output)
   ;; --script turned the debugger off; the loop needs it for the errors
   ;; Dylan code does not trap.
   (sb-ext:enable-debugger)
-  ;; :SAVE-RUNTIME-OPTIONS, so the runtime does not take the command line's
-  ;; options for its own, and keeps this one's stack size (above).
+  ;; :SAVE-RUNTIME-OPTIONS keeps this one's heap and stack sizes (above).
+  ;; :ACCEPT-RUNTIME-OPTIONS lets bin/dylan give others, before
+  ;; --end-runtime-options, after which the runtime takes nothing of the
+  ;; command line for its own.
   (sb-ext:save-lisp-and-die executable
                             :executable t
                             :toplevel #'dylan-main
-                            :save-runtime-options t))
+                            :save-runtime-options #+win32 t #-win32 :accept-runtime-options))

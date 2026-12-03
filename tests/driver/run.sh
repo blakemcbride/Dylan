@@ -290,6 +290,16 @@ EOF
         "$dylan" < churn.dyl > churn.out 2> churn.err; status=$?
     check "bin/dylan: garbage, in a cgroup with no limit" sh -c "test $status = 0 && grep -q '^done' churn.out && test ! -s churn.err"
 fi
+# bin/dylan under a limit on the address space: a heap and stack that fit
+# it, as a compiled program's heap fits it; under 1 GB, a plain refusal
+# (Bugs09 L2)
+cat > small.dyl <<'EOF'
+(print (size (make <vector> size: 1000)))
+EOF
+(ulimit -v 1500000; "$dylan" small.dyl > small.out 2> small.err); status=$?
+check "bin/dylan: under a limit on the address space" sh -c "test $status = 0 && grep -q '^1000' small.out && test ! -s small.err"
+(ulimit -v 900000; "$dylan" small.dyl > small.out 2> small.err); status=$?
+check "bin/dylan: an address space too small refused" sh -c "test $status = 2 && grep -q '^dylan: the address space allowed (ulimit -v) is 878 MB' small.err"
 # A write to the standard output that fails ends the run with status 1 and
 # a message, in both: a full device, at exit or in the middle of the run,
 # and a closed output

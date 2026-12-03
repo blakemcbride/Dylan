@@ -112,11 +112,12 @@ clone:
 $ make
 sbcl --script src/build-dylan.lisp
 ;Writing /home/you/Dylan/bin/dylan
+;Writing /home/you/Dylan/bin/dylan-image
 \end{shell}
 
 \noindent
-This loads the whole system into SBCL and saves it as one executable,
-\file{bin/dylan}. (On Windows, without \cmd{make}, run
+This loads the whole system into SBCL and saves it as an executable,
+\file{bin/dylan-image}, which the script \file{bin/dylan} starts. (On Windows, without \cmd{make}, run
 \cmd{sbcl -{}-script src/build-dylan.lisp} yourself; it writes
 \file{bin\textbackslash dylan.exe}.) Run \cmd{make} again whenever
 \file{src/} changes; it does nothing when \file{bin/dylan} is up to date.

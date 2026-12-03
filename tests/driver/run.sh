@@ -303,8 +303,8 @@ EOF
     check "bin/dylan: a recursion through apply too deep, in a cgroup" sh -c "test $status = 0 && grep -q '^\"caught: the stack is exhausted\"' deepapply.out && grep -q '^after' deepapply.out && test ! -s deepapply.err"
 fi
 # bin/dylan under a limit on the address space: a heap and stack that fit
-# it, as a compiled program's heap fits it; under 1 GB, a plain refusal
-# (Bugs09 L2)
+# it, as a compiled program's heap fits it; under 1152 MB, a plain refusal
+# (Bugs09 L2, Bugs10 L1)
 cat > small.dyl <<'EOF'
 (print (size (make <vector> size: 1000)))
 EOF
@@ -312,6 +312,16 @@ EOF
 check "bin/dylan: under a limit on the address space" sh -c "test $status = 0 && grep -q '^1000' small.out && test ! -s small.err"
 (ulimit -v 900000; "$dylan" small.dyl > small.out 2> small.err); status=$?
 check "bin/dylan: an address space too small refused" sh -c "test $status = 2 && grep -q '^dylan: the address space allowed (ulimit -v) is 878 MB' small.err"
+(ulimit -v 1179648; "$dylan" small.dyl > small.out 2> small.err); status=$?
+check "bin/dylan: under the smallest limit on the address space" sh -c "test $status = 0 && grep -q '^1000' small.out && test ! -s small.err"
+(ulimit -v 1048576; "$dylan" small.dyl > small.out 2> small.err); status=$?
+check "bin/dylan: 1024 MB of address space refused" sh -c "test $status = 2 && grep -q '^dylan: the address space allowed (ulimit -v) is 1024 MB' small.err"
+# The image failing to start ends the run with a message, not in a
+# debugger waiting on the standard input (Bugs10 L1)
+(ulimit -v 1048576; sleep 5 | timeout -k 2 4 "$here/../../bin/dylan-image" \
+     --dynamic-space-size 512MB --control-stack-size 128MB --end-runtime-options small.dyl \
+     > small.out 2> small.err); status=$?
+check "bin/dylan: an image that cannot start says so" sh -c "test $status = 1 && grep -q '^dylan: cannot start: ' small.err"
 # A write to the standard output that fails ends the run with status 1 and
 # a message, in both: a full device, at exit or in the middle of the run,
 # and a closed output

@@ -115,7 +115,7 @@ linked to. The executable reserves address space for a heap of 16~GB and
 a stack of 1~GB, of which only the part used is memory. Under a smaller
 limit on the address space (\cmd{ulimit -v}) the script gives it half the
 limit for its heap and an eighth for its stack, as a compiled program
-sizes its heap to the limit; under 1~GB it says the limit is too small and
+sizes its heap to the limit; under 1152~MB it says the limit is too small and
 stops with status~2. Neither sees later changes to \file{src/}; run
 \cmd{make} again to rebuild them. On Windows, without \cmd{make}, run
 \cmd{sbcl -{}-script src/build-dylan.lisp}, which writes the executable

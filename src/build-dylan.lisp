@@ -41,6 +41,9 @@ Reading a file, not a terminal, there is no debugger: an unhandled error
 ends the run with status 1 (DYLAN::*BATCH*).  The one argument
 bin/dylan takes, a file, is read as if it were the standard input; any
 other arguments are refused with a usage message."
+  ;; From here, the debugger takes the errors the loop does not trap
+  ;; (STARTING-FAILED had them while SBCL started).
+  (setf sb-ext:*invoke-debugger-hook* nil)
   ;; Writing to a closed pipe ends the run, as it ends a compiled program,
   ;; not in an error reported on the same output.
   (sb-sys:enable-interrupt sb-unix:sigpipe :default)
@@ -112,6 +115,17 @@ at a terminal to use the debugger."
       (finish-output)
       (sb-ext:exit :code 0))))
 
+(defun starting-failed (condition hook)
+  "The debugger's hook while SBCL starts the image, before DYLAN-MAIN: an
+error there -- no room in a limited address space for the stack of
+SBCL's finalizer thread, say -- ends the run with a message and status
+1, not in a debugger waiting on the standard input (Bugs10 L1)."
+  (declare (ignore hook))
+  (ignore-errors
+   (format *error-output* "~&dylan: cannot start: ~a~%" condition)
+   (finish-output *error-output*))
+  (sb-ext:exit :code 1 :abort t))
+
 (defparameter *launcher*
   "#!/bin/sh
 # bin/dylan, written by src/build-dylan.lisp (make): the Common Lisp
@@ -119,7 +133,8 @@ at a terminal to use the debugger."
 # a heap of 16 GB and a stack of 1 GB.  Under a smaller limit on the
 # address space (ulimit -v) it is started with a heap and a stack that
 # fit, half and an eighth of the limit, as a compiled program sizes its
-# heap to the limit.
+# heap to the limit.  SBCL's finalizer thread takes a stack of that size
+# too, so the limit must be 1152 MB at least.
 here=$(dirname \"$(readlink -f \"$0\")\")
 image=\"$here/dylan-image\"
 limit=$(ulimit -v 2>/dev/null)
@@ -127,8 +142,8 @@ case $limit in
     ''|unlimited) exec \"$image\" --end-runtime-options \"$@\" ;;
 esac
 mb=$((limit / 1024))
-if [ \"$mb\" -lt 1024 ]; then
-    echo \"dylan: the address space allowed (ulimit -v) is $mb MB; dylan needs 1024 MB at least\" >&2
+if [ \"$mb\" -lt 1152 ]; then
+    echo \"dylan: the address space allowed (ulimit -v) is $mb MB; dylan needs 1152 MB at least\" >&2
     exit 2
 fi
 heap=$((mb / 2)); [ \"$heap\" -gt 16384 ] && heap=16384
@@ -162,6 +177,7 @@ exec \"$image\" --dynamic-space-size \"${heap}MB\" --control-stack-size \"${stac
   ;; --script turned the debugger off; the loop needs it for the errors
   ;; Dylan code does not trap.
   (sb-ext:enable-debugger)
+  (setf sb-ext:*invoke-debugger-hook* 'starting-failed)
   ;; :SAVE-RUNTIME-OPTIONS keeps this one's heap and stack sizes (above).
   ;; :ACCEPT-RUNTIME-OPTIONS lets bin/dylan give others, before
   ;; --end-runtime-options, after which the runtime takes nothing of the

@@ -1496,10 +1496,14 @@ bytes, or NIL if none is set."
                        when (and (> (length line) 3) (string= "0::" line :end2 3))
                          return (subseq line 3))))))
     (when line
+      ;; LEAST stays NIL while no level has a number ("max" is no limit):
+      ;; LOOP's MINIMIZE would leave it 0, a limit of nothing.
       (loop with path = (string-right-trim "/" line)
+            with least = nil
             for value = (read-first-line (format nil "/sys/fs/cgroup~a/memory.max" path))
             when (and value (plusp (length value)) (every #'digit-char-p value))
-              minimize (parse-integer value) into least
+              do (let ((bytes (parse-integer value)))
+                   (setf least (if least (min least bytes) bytes)))
             while (plusp (length path))
             do (setf path (subseq path 0 (or (position #\/ path :from-end t) 0)))
             finally (return least)))))

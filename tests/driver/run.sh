@@ -284,6 +284,11 @@ EOF
     timeout 120 systemd-run --user --scope -q -p MemoryMax=512M -p MemorySwapMax=0 \
         "$dylan" < churn.dyl > churn.out 2> churn.err; status=$?
     check "bin/dylan: garbage under the limit, in a cgroup" sh -c "test $status = 0 && grep -q '^done' churn.out && test ! -s churn.err"
+    # No cgroup level sets a limit ("max"): the machine's memory decides,
+    # not a limit of nothing (Bugs09 L1)
+    timeout 120 systemd-run --user --scope -q \
+        "$dylan" < churn.dyl > churn.out 2> churn.err; status=$?
+    check "bin/dylan: garbage, in a cgroup with no limit" sh -c "test $status = 0 && grep -q '^done' churn.out && test ! -s churn.err"
 fi
 # A write to the standard output that fails ends the run with status 1 and
 # a message, in both: a full device, at exit or in the middle of the run,

@@ -305,6 +305,19 @@ module: dylan
 (define-generic-function class-for-copy (object))
 (define-method class-for-copy ((x <object>)) (%object-class x))
 
+;;; class-for-copy as the library answers it of a collection of one of its
+;;; own classes, not by a program's method (Bugs02 B10, Bugs09 B5): a
+;;; list's and a range's is <list>, any other's its class; of anything
+;;; else, class-for-copy itself.  The library's copies ask this.
+(define %library-class-for-copy
+  (method (x)
+    (bind ((k (%object-class x)))
+      (cond ((or (id? k <pair>) (id? k <empty-list>) (id? k <range>)) <list>)
+            ((or (%vector-class? k) (id? k <stretchy-vector>) (id? k <deque>)
+                 (id? k <table>) (id? k <%general-array>))
+             k)
+            (else: (class-for-copy x))))))
+
 ;;; A new collection of CLASS holding the elements of the list ELEMENTS.
 ;;; It must be of the class (chapter 12): no <empty-list> holds elements,
 ;;; and no <pair> is empty.
@@ -428,7 +441,7 @@ module: dylan
 
 (define-method map ((f <function>) (c <collection>) #rest more)
   (%check-some-bounded "map" (cons c more))
-  (%map-as (class-for-copy c) f (cons c more)))
+  (%map-as (%library-class-for-copy c) f (cons c more)))
 
 (define-generic-function map-as (class procedure collection #rest more-collections))
 

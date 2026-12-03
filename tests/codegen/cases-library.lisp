@@ -5564,7 +5564,8 @@ hashed
 (pair pair mine)
 ")
  ;; A program's methods on <vector>: which are called for the library's
- ;; vectors and strings, the same in both implementations (Bugs08 B7)
+ ;; vectors and strings, the same in both implementations (Bugs08 B7); the
+ ;; library's add and concatenate use its own class-for-copy (Bugs09 B5)
  (program-methods-on-vector
   "(define-method p (n l) (format #t \"~a: ~s~%\" n l))
 (define-method m? (f) (handler-case (if (id? (f) (quote mine)) (quote mine) (quote lib)) ((<error> condition: c) (quote err))))
@@ -5585,12 +5586,13 @@ hashed
 (p \"str\" (list (m? (method () (size (copy-sequence \"ab\")))) (m? (method () (empty? (copy-sequence \"ab\")))) (m? (method () (copy-sequence (copy-sequence \"ab\")))) (m? (method () (fill! (copy-sequence \"ab\") #\\a))) (m? (method () (reverse! (copy-sequence \"ab\")))) (m? (method () (concatenate (copy-sequence \"ab\")))) (m? (method () (add (copy-sequence \"ab\") #\\a))) (m? (method () (sort! (copy-sequence \"ab\")))) (m? (method () (reverse (copy-sequence \"ab\")))) (m? (method () (remove! (copy-sequence \"ab\") #\\a))) (m? (method () (element (copy-sequence \"ab\") 0))) (m? (method () (class-for-copy (copy-sequence \"ab\"))))))
 (p \"ustr\" (list (m? (method () (size (as <unicode-string> \"ab\")))) (m? (method () (empty? (as <unicode-string> \"ab\")))) (m? (method () (copy-sequence (as <unicode-string> \"ab\")))) (m? (method () (fill! (as <unicode-string> \"ab\") #\\a))) (m? (method () (reverse! (as <unicode-string> \"ab\")))) (m? (method () (concatenate (as <unicode-string> \"ab\")))) (m? (method () (add (as <unicode-string> \"ab\") #\\a))) (m? (method () (sort! (as <unicode-string> \"ab\")))) (m? (method () (reverse (as <unicode-string> \"ab\")))) (m? (method () (remove! (as <unicode-string> \"ab\") #\\a))) (m? (method () (element (as <unicode-string> \"ab\") 0))) (m? (method () (class-for-copy (as <unicode-string> \"ab\"))))))"
   "vec: (lib lib lib lib mine mine mine mine lib mine lib mine)
-sv: (lib mine mine mine mine mine err mine mine lib lib mine)
-str: (lib lib lib mine mine err mine mine mine mine lib mine)
+sv: (lib mine mine mine mine mine lib mine mine lib lib mine)
+str: (lib lib lib mine mine lib mine mine mine mine lib mine)
 ustr: (lib lib lib mine mine mine mine mine mine mine lib mine)
 ")
  ;; A program's methods on <string> and <sequence>: which are called for the
- ;; library's strings, ranges, lists and deques (Bugs08 B7)
+ ;; library's strings, ranges, lists and deques (Bugs08 B7); the library's
+ ;; concatenate uses its own class-for-copy (Bugs09 B5)
  (program-methods-on-string-and-sequence
   "(define-method p (n l) (format #t \"~a: ~s~%\" n l))
 (define-method m? (f) (handler-case (if (id? (f) (quote mine)) (quote mine) (quote lib)) ((<error> condition: c) (quote err))))
@@ -5612,7 +5614,7 @@ ustr: (lib lib lib mine mine mine mine mine mine mine lib mine)
 (p \"range\" (list (m? (method () (size (range from: 0 up-to: 2)))) (m? (method () (empty? (range from: 0 up-to: 2)))) (m? (method () (copy-sequence (range from: 0 up-to: 2)))) (m? (method () (reverse (range from: 0 up-to: 2)))) (m? (method () (reverse! (range from: 0 up-to: 2)))) (m? (method () (class-for-copy (range from: 0 up-to: 2)))) (m? (method () (concatenate (range from: 0 up-to: 2)))) (m? (method () (add (range from: 0 up-to: 2) #\\a))) (m? (method () (element (range from: 0 up-to: 2) 0))) (m? (method () (sort (range from: 0 up-to: 2))))))
 (p \"list\" (list (m? (method () (size (list 1 2)))) (m? (method () (empty? (list 1 2)))) (m? (method () (copy-sequence (list 1 2)))) (m? (method () (reverse (list 1 2)))) (m? (method () (reverse! (list 1 2)))) (m? (method () (class-for-copy (list 1 2)))) (m? (method () (concatenate (list 1 2)))) (m? (method () (add (list 1 2) #\\a))) (m? (method () (element (list 1 2) 0))) (m? (method () (sort (list 1 2))))))
 (p \"deque\" (list (m? (method () (size (as <deque> '(1 2))))) (m? (method () (empty? (as <deque> '(1 2))))) (m? (method () (copy-sequence (as <deque> '(1 2))))) (m? (method () (reverse (as <deque> '(1 2))))) (m? (method () (reverse! (as <deque> '(1 2))))) (m? (method () (class-for-copy (as <deque> '(1 2))))) (m? (method () (concatenate (as <deque> '(1 2))))) (m? (method () (add (as <deque> '(1 2)) #\\a))) (m? (method () (element (as <deque> '(1 2)) 0))) (m? (method () (sort (as <deque> '(1 2)))))))"
-  "str: (lib lib lib mine mine mine err mine lib mine)
+  "str: (lib lib lib mine mine mine lib mine lib mine)
 ustr: (lib lib lib mine mine mine mine mine lib mine)
 range: (lib lib lib lib lib lib mine mine lib mine)
 list: (lib lib lib lib lib lib mine lib lib mine)
@@ -5872,6 +5874,32 @@ member?: #f calls 0
 #(0 1 2)
 mine
 #f
+")
+ ;; The library copies a range into its own class for copying, whatever
+ ;; a program's class-for-copy on <range> answers, and asks a program's
+ ;; class for its own (Bugs09 B5)
+ (class-for-copy-method-on-range
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define r (range from: 3 by: -1 size: 4))
+(define-method class-for-copy ((c <range>)) (next-method))
+(p \"class-for-copy\" (method () (class-for-copy r)))
+(p \"sort\" (method () (sort r)))
+(p \"remove\" (method () (remove r 1)))
+(p \"union\" (method () (union r (list 5))))
+(p \"map\" (method () (map identity r)))
+(define-class <my-sv> (<stretchy-vector>))
+(define-method class-for-copy ((c <my-sv>)) <list>)
+(define m (make <my-sv>))
+(add! m 1)
+(p \"program class\" (method () (map identity m)))
+(p \"program class add\" (method () (add m 2)))"
+  "class-for-copy: {the class <range>}
+sort: (0 1 2 3)
+remove: (3 2 0)
+union: (3 2 1 0 5)
+map: (3 2 1 0)
+program class: (1)
+program class add: (2 1)
 ")
  ;; subsequence-position of an unbounded range signals a catchable
  ;; error instead of running out of memory (Bugs09 B6)

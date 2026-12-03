@@ -153,7 +153,7 @@ module: dylan
 
 ;;; Chapter 11: the copy is made by make of the class-for-copy.
 (define-method shallow-copy ((t <table>))
-  (bind ((copy (%make-empty (class-for-copy t))))
+  (bind ((copy (%make-empty (%library-class-for-copy t))))
     (for ((state (%initial-state t) (%next-state t state)))
          ((not state) copy)
       (%library-element-setter copy (%current-key t state) (%current-element t state)))))

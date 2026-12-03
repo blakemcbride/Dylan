@@ -219,7 +219,7 @@
   ;; At the end, where add! adds, as in a compiled program; of another
   ;; class-for-copy, add! of a copy (chapter 12).
   (lambda (s-vector new-element)
-    (if (eq (dylan-call dylan/class-for-copy s-vector) <stretchy-vector>)
+    (if (eq (library-class-for-copy s-vector) <stretchy-vector>)
         (let ((new-vector (library-make <stretchy-vector>))
               (size (car (dylan-call dylan/get-array-dimensions s-vector))))
           (dylan-call dylan/set-array-value! new-vector

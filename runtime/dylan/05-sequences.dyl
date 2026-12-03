@@ -35,7 +35,7 @@ module: dylan
 
 (define %copy-like
   (method (s elements)
-    (%from-list (class-for-copy s) elements)))
+    (%from-list (%library-class-for-copy s) elements)))
 
 ;;; The elements of S, a sequence, as a list, as the library reads them:
 ;;; a vector, deque or bounded range of its own by %library-element, not
@@ -301,12 +301,12 @@ module: dylan
 (define-generic-function concatenate (sequence1 #rest sequences))
 (define-method concatenate ((s <sequence>) #rest more)
   (%check-bounded "concatenate" (cons s more))
-  (%concatenate-as (class-for-copy s) (cons s more)))
+  (%concatenate-as (%library-class-for-copy s) (cons s more)))
 
 ;;; Byte strings, most often, at once
 (define-method concatenate ((s <byte-string>) #rest more)
   (%check-bounded "concatenate" more)
-  (bind ((class (class-for-copy s)))
+  (bind ((class (%library-class-for-copy s)))
     (or (and (id? class <byte-string>) (%concatenate-byte-strings s more))
         (%concatenate-as class (cons s more)))))
 
@@ -406,7 +406,7 @@ module: dylan
 (define-method sort ((s <sequence>) #key (test <) stable)
   (%check-range-bounded "sort" s)
   (bind ((v (%sort-vector (%elements-vector s) (if (id? test <) binary< test)))
-         (class (class-for-copy s)))
+         (class (%library-class-for-copy s)))
     (if (id? class <simple-object-vector>)
         v
         (%from-list class (for ((i (binary- (%vector-size v) 1) (binary- i 1))
@@ -536,7 +536,7 @@ module: dylan
 ;;; A shallow copy of a sequence is a copy of it, an instance of its
 ;;; class-for-copy (chapter 11): a range's is a list.
 (define-method shallow-copy ((s <sequence>))
-  (bind ((class (class-for-copy s)))
+  (bind ((class (%library-class-for-copy s)))
     (cond ((instance? s class) (%library-copy s))
           ;; A list by the library's own as, as in the interpreter (Bugs02 B10)
           ((id? class <list>) (%list-of s))

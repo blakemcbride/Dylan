@@ -108,7 +108,7 @@
   ;; A copy of the sequence, an instance of its class-for-copy (chapter
   ;; 11): a range's is a list.
   (lambda (seq)
-    (let ((class (dylan-call dylan/class-for-copy seq)))
+    (let ((class (library-class-for-copy seq)))
       ;; The library's own copy of one of its own sequences, not a
       ;; program's copy-sequence (Bugs02 B10, Bugs09 B4)
       (if (true? (library-instance? seq class))
@@ -223,7 +223,7 @@ in time linear in the keys, not quadratic."
                :initial-value (cdr (car pairs)))))
 
 (defun map-aligned-by-keys (proc first collections
-                            &optional (class (dylan-call dylan/class-for-copy first)))
+                            &optional (class (library-class-for-copy first)))
   "MAP over collections that are not all sequences: apply PROC to the
 elements at each common key, and store the results under those keys in a
 new instance of CLASS, by default FIRST's class-for-copy."
@@ -256,7 +256,7 @@ new instance of CLASS, by default FIRST's class-for-copy."
   "The results of PROC on the elements of LI and the REST of the
 collections, in a new instance of CLASS (by default LI's class-for-copy)."
      (let ((all-lists (cons li rest))
-           (class (or class (dylan-call dylan/class-for-copy li))))
+           (class (or class (library-class-for-copy li))))
        ;; Chapter 12: CLASS must be a subclass of <mutable-collection>,
        ;; for map's class-for-copy as for map-as's, as the compiled
        ;; library checks it

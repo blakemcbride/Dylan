@@ -235,7 +235,7 @@ the keyword arguments REST."
     (check-bounded "concatenate" rest)
     ;; Byte strings, most often, at once, if the class-for-copy is
     ;; <byte-string>; else as any sequence, as the compiled library has it
-    (let ((class (dylan-call dylan/class-for-copy string-1)))
+    (let ((class (library-class-for-copy string-1)))
       (if (and (eq class <byte-string>)
                (every (lambda (s) (eq (get-type s) <byte-string>)) rest))
           ;; A new string, even of one argument (chapter 12)

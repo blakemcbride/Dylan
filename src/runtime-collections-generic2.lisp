@@ -62,7 +62,7 @@
 class-for-copy: read by its pairs, not by a program's methods on the
 iteration protocol, as the compiled library's %from-list reads it (Bugs09
 B1)."
-  (sequence-of-class (dylan-call dylan/class-for-copy sequence) list))
+  (sequence-of-class (library-class-for-copy sequence) list))
 
 (defparameter dylan/add
   (dylan%generic-fn
@@ -119,7 +119,7 @@ B1)."
 
 (defun copy-like (sequence elements)
   "A new instance of SEQUENCE's class-for-copy holding the list ELEMENTS."
-  (sequence-of-class (dylan-call dylan/class-for-copy sequence) elements))
+  (sequence-of-class (library-class-for-copy sequence) elements))
 
 (defun sequence-of-class (class elements)
   "A new instance of the sequence CLASS holding the list ELEMENTS, in order:
@@ -446,7 +446,7 @@ unbounded range, which has no end to stop at."
    (lambda (seq-1 &rest rest)
      (check-bounded "concatenate" (cons seq-1 rest))
      ;; concatenate-as of the class-for-copy, as in the compiled library
-     (concatenate-as-class (dylan-call dylan/class-for-copy seq-1) (cons seq-1 rest)))))
+     (concatenate-as-class (library-class-for-copy seq-1) (cons seq-1 rest)))))
 
 (declaim (ftype function concatenated-elements))
 

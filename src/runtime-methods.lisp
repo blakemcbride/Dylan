@@ -1029,7 +1029,7 @@ linearly cancel, as those of (i i) do."
      ;; class, most often its own class, the same slot values; another
      ;; class's instance gets the values of the instance slots the two
      ;; classes share.  The collections have methods of their own.
-     (let ((for-copy (dylan-call dylan/class-for-copy obj)))
+     (let ((for-copy (library-class-for-copy obj)))
        (cond ((not (eq for-copy (get-type obj)))
               (copy-shared-slots obj (dylan-call dylan/make for-copy)))
              ((instance? obj)

@@ -218,7 +218,7 @@ module: dylan
 ;;; then has all its slot values; another class's instance gets the values
 ;;; of the instance slots the two classes share.
 (define-method shallow-copy ((x <object>))
-  (bind ((class (class-for-copy x)))
+  (bind ((class (%library-class-for-copy x)))
     (if (id? class (%object-class x))
         (%shallow-copy x)
         (%copy-shared-slots x (make class)))))

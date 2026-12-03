@@ -58,7 +58,7 @@
   ;; compiled library's shallow-copy and as both implementations' as see
   ;; them, not what a program's element method finds at each key.
   (lambda (table)
-    (let ((new-table (library-make (dylan-call dylan/class-for-copy table))))
+    (let ((new-table (library-make (library-class-for-copy table))))
       (do ((state (initial-state table) (next-state table state)))
           ((not state) new-table)
         (library-element-setter new-table (current-key table state)

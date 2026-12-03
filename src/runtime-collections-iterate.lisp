@@ -330,6 +330,17 @@ protocol as the library answers it for its own classes (Bugs08 B6)."
              dylan/intersection)
          sequence-1 sequence-2 keys))
 
+(defvar *library-class-for-copy* nil)
+(defun library-class-for-copy (object)
+  "class-for-copy as the library answers it of a collection of one of its
+own classes, not by a program's method (Bugs02 B10, Bugs09 B5); of
+anything else, class-for-copy itself.  The library's copies ask this."
+  (dylan-call (if (and *library-class-for-copy* (library-instance-p object)
+                       (subclass? (get-type object) <collection>))
+                  *library-class-for-copy*
+                  dylan/class-for-copy)
+              object))
+
 (defun library-copy-sequence (sequence &rest keys)
   (apply #'dylan-call
          (if (library-instance-p sequence) *library-copy-sequence* dylan/copy-sequence)
@@ -381,6 +392,7 @@ size, element, (setter element) and as."
           *library-key-sequence* (snapshot-generic-function dylan/key-sequence)
           *library-intersection* (snapshot-generic-function dylan/intersection)
           *library-copy-sequence* (snapshot-generic-function dylan/copy-sequence)
+          *library-class-for-copy* (snapshot-generic-function dylan/class-for-copy)
           *library-range* (snapshot-generic-function dylan/range)
           *library-map-as* (snapshot-generic-function dylan/map-as)
           *library-make* (snapshot-generic-function dylan/make)

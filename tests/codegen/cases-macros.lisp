@@ -691,4 +691,28 @@ program
 (program 3)
 program
 ")
+ ;; A define-macro of a special form's or a built-in macro's name is
+ ;; accepted, but a call of the name still means the built-in form, at
+ ;; top level too and in a built-in macro's expansion (user manual,
+ ;; chapter 16; Bugs10 C3).
+ (macro-names-of-built-in-forms
+  "(define-macro if (#rest x) '(print 'user-if))
+(define-macro bind (#rest x) '(print 'user-bind))
+(define-macro set! (#rest x) '(print 'user-set))
+(define-macro method (#rest x) '(print 'user-method))
+(define-macro define-method (#rest x) '(print 'user-define-method))
+(define-macro define (x) '(print 'user-define))
+(define-macro when (#rest x) '(print 'user-when))
+(if #t (print 'builtin-if) 0)
+(when #t (print 'builtin-when))
+(define x 5)
+(bind ((y 1)) (set! x (+ x y)))
+(define-method f () (if #t (list 'f x) 0))
+(print (f))
+(print ((method () 'm)))"
+  "builtin-if
+builtin-when
+(f 6)
+m
+")
 )

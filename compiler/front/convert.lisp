@@ -98,9 +98,13 @@ and the variable."
           ((and (consp form) (eq (car form) 'dylan::begin)
                 (proper-list-p form))
            (mapcan #'convert-top-level (cdr form)))
+          ;; A special form is never a macro's, the program's or the
+          ;; library's: a define-macro of its name changes nothing
+          ;; (user manual, chapter 16), as in convert.
           ((and (consp form) (symbolp (car form))
-                (not (gethash (car form) *special-forms*))
-                (find-macro (car form)))
+                (gethash (car form) *special-forms*))
+           (list (convert form '())))
+          ((and (consp form) (symbolp (car form)) (find-macro (car form)))
            (convert-top-level (expand-macro form)))
           ((and (consp form) (user-macro (car form) '()))
            (with-expansion (form) (convert-top-level (expand-user-macro form))))

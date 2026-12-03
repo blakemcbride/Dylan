@@ -85,7 +85,7 @@ module: dylan
 ;;; In the main thread, report and stop; in another, end the thread
 ;;; (runtime/dylan/threads.dyl).
 (define-method default-handler ((c <serious-condition>))
-  (%unhandled c (%condition-text c)))
+  (%unhandled c (%report-text c)))
 
 (define-method default-handler ((c <warning>))
   (%warn (%condition-text c))

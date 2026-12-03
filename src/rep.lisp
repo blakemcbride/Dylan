@@ -85,17 +85,21 @@ program's; the system defines none.)"
   (reset-program-variables)
   (setf rep-module-variables '()))
 
-(defun batch-error-message (condition)
+(defun batch-error-message (condition &optional stream)
   "The message of CONDITION, an error no handler took, as a compiled
-program reports it."
+program reports it: a string, or, as far as it is printed through
+PRINT-OBJECT, written to STREAM, if given."
   (typecase condition
     (dylan-condition
      (dylan-format-message (dylan-condition-message condition)
-                           (dylan-condition-irritants condition)))
+                           (dylan-condition-irritants condition)
+                           stream))
     (unhandled-dylan-condition
      ;; As display prints it, through its class's print-object
-     (with-output-to-string (s)
-       (dylan-display (unhandled-dylan-condition-object condition) s)))
+     (if stream
+         (progn (dylan-display (unhandled-dylan-condition-object condition) stream) nil)
+         (with-output-to-string (s)
+           (dylan-display (unhandled-dylan-condition-object condition) s))))
     ;; The Lisp errors that are Dylan's too, as a handler would see them
     ((or program-error arithmetic-error type-error)
      (multiple-value-bind (message irritants)
@@ -105,20 +109,68 @@ program reports it."
            (dylan-format-message message irritants))))
     (t (princ-to-string condition))))
 
+(defun stack-exhausted-p (condition)
+  "Whether CONDITION is the stack exhausted: below the hard limit, or the
+error a Dylan handler sees above it (DYLAN%STACK-EXHAUSTED)."
+  (or (typep condition 'stack-exhausted)
+      (and (typep condition 'dylan-condition)
+           (equal (dylan-condition-message condition) "the stack is exhausted")
+           (null (dylan-condition-irritants condition)))))
+
+(defun message-cut-short (condition)
+  "The message of CONDITION, one of the library's own conditions no handler
+took, written straight to a string as far as the stack allows, and \"
+...\"; or NIL if it has no message of its own (Bugs09 C3)."
+  (let ((object (and (typep condition 'unhandled-dylan-condition)
+                     (unhandled-dylan-condition-object condition))))
+    (when (instance? object)
+      (multiple-value-bind (control arguments) (condition-message-parts object)
+        (when control
+          (let ((out (make-string-output-stream)))
+            (block write
+              (handler-bind (((or stack-exhausted error)
+                               (lambda (e)
+                                 (return-from write
+                                   (and (stack-exhausted-p e)
+                                        (concatenate 'string (get-output-stream-string out)
+                                                     " ..."))))))
+                (write-format-message control arguments out)
+                (get-output-stream-string out)))))))))
+
 (defun batch-error-text (condition)
   "BATCH-ERROR-MESSAGE of CONDITION; or, if making it signals an error --
 a program's print-object that fails on an object the message names --
 that error's, as a compiled program reports the error its report of an
 error causes.  The handler runs inside the error, so a report that fails
-each time ends as a recursion too deep does."
-  (block report
-    (handler-bind ((stack-exhausted
-                     (lambda (e) (return-from report (princ-to-string e))))
-                   (error
-                     (lambda (e) (return-from report (batch-error-text e)))))
-      (dylan%check-stack)
-      (dylan%check-binding-stack)
-      (batch-error-message condition))))
+each time ends as a recursion too deep does.  If making it exhausts the
+stack -- an object it names nested too deep -- the text made until then
+and \" ...\", so that the report still names the error, as in a compiled
+program (Bugs09 C3)."
+  (let* ((out (make-string-output-stream))
+         (exhausted nil)
+         (text (block report
+                 (handler-bind ((stack-exhausted
+                                  (lambda (e)
+                                    (declare (ignore e))
+                                    (setf exhausted t)
+                                    (return-from report nil)))
+                                (error
+                                  (lambda (e)
+                                    (when (stack-exhausted-p e)
+                                      (setf exhausted t)
+                                      (return-from report nil))
+                                    (return-from report (batch-error-text e)))))
+                   (dylan%check-stack)
+                   (dylan%check-binding-stack)
+                   (let ((text (batch-error-message condition out)))
+                     (concatenate 'string (get-output-stream-string out) (or text "")))))))
+    ;; Cut short once the stack is back
+    (if exhausted
+        (let ((so-far (get-output-stream-string out)))
+          (if (plusp (length so-far))
+              (concatenate 'string so-far " ...")
+              (or (message-cut-short condition) "the stack is exhausted")))
+        text)))
 
 (defun end-batch-run (condition hook)
   "The debugger when the loop reads a file (*BATCH*): report CONDITION as

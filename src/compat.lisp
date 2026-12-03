@@ -674,26 +674,31 @@ Dylan stream the condition is printed on, is that stream."
         (dylan-call dylan/print condition :stream stream :verbose dylan%false)
         (dylan-stream-string stream))))
 
-(defun condition-message (object)
-  "The message of a condition, as the compiler's %CONDITION-MESSAGE puts
-it together (chapter 13)."
+(defun condition-message-parts (object)
+  "The control string and arguments of the message of OBJECT, one of the
+library's own conditions, as two values, or NIL."
   (let ((class (instance.class object)))
     (cond ((or (subclass? class <simple-error>)
                (subclass? class <simple-warning>))
-           (dylan-format-message
-            (dylan-call dylan/condition-format-string object)
-            (dylan-call dylan/condition-format-arguments object)))
+           (values (dylan-call dylan/condition-format-string object)
+                   (dylan-call dylan/condition-format-arguments object)))
           ((subclass? class <type-error>)
-           (dylan-format-message
-            "~s is not an instance of ~s"
-            (list (dylan-call dylan/type-error-value object)
-                  (dylan-call dylan/type-error-expected-type object))))
+           (values "~s is not an instance of ~s"
+                   (list (dylan-call dylan/type-error-value object)
+                         (dylan-call dylan/type-error-expected-type object))))
           ((subclass? class <thread-error>)
-           (dylan-format-message
-            "a thread ended with an unhandled condition: ~a"
-            (list (dylan-call dylan/thread-error-condition object))))
-          ;; A condition with no message: its class
-          (t (format nil "{instance of ~a}" (dylan-class-name class))))))
+           (values "a thread ended with an unhandled condition: ~a"
+                   (list (dylan-call dylan/thread-error-condition object))))
+          (t nil))))
+
+(defun condition-message (object)
+  "The message of a condition, as the compiler's %CONDITION-MESSAGE puts
+it together (chapter 13)."
+  (multiple-value-bind (control arguments) (condition-message-parts object)
+    (if control
+        (dylan-format-message control arguments)
+        ;; A condition with no message: its class
+        (format nil "{instance of ~a}" (dylan-class-name (instance.class object))))))
 
 (defun shortest-float-digits (x)
   "For the positive float X: K and the fewest decimal DIGITS (a string)
@@ -1252,13 +1257,21 @@ itself."
 (declaim (ftype function iterate->list))   ; runtime-collections-iterate.lisp
 (declaim (ftype function check-as-bounded check-range-bounded)) ; runtime-collections-iterate.lisp
 
-(defun dylan-format-message (control arguments)
+(defun dylan-format-message (control arguments &optional stream)
   "CONTROL with ARGUMENTS as a condition's message: ~a and ~d an argument
 as display writes it, ~s as write does, through PRINT-OBJECT, as the
-compiler's %message-text does."
+compiler's %message-text does.  Written to STREAM, if given; else
+answered as a string."
+  (if stream
+      (progn (write-format-message control arguments stream) nil)
+      (with-output-to-string (out)
+        (write-format-message control arguments out))))
+
+(defun write-format-message (control arguments out)
+  "Write CONTROL with ARGUMENTS to OUT, as DYLAN-FORMAT-MESSAGE answers it."
   (flet ((put (object escape out)
            (dylan-print-object object out escape)))
-    (with-output-to-string (out)
+    (progn
       (let ((args arguments))
         (if (not (stringp control))
             (put control nil out)

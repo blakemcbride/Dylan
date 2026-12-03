@@ -5888,4 +5888,14 @@ mine
 4: #f
 5: after
 ")
+ ;; An unhandled error whose message names an object nested too deep
+ ;; to print is still reported by its message (Bugs09 C3)
+ (report-names-the-error-under-a-deep-object
+  "(define-method deep (n) (for ((i 0 (+ i 1)) (l '() (list l))) ((= i n) l)))
+(define d (deep 100000))
+(print 'made)
+(error \"boom ~s\" d)"
+  "made
+"
+  :error "boom ((((((((((")
 )

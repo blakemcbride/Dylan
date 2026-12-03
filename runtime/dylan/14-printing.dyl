@@ -420,6 +420,53 @@ module: dylan
       (print-object c s #f)
       (stream-contents s))))
 
+;;; Whether the condition E is the error that the stack is exhausted
+(define %stack-exhausted?
+  (method (e)
+    (and (id? (%object-class e) <simple-error>)
+         (bind ((text (condition-format-string e))
+                (want "the stack is exhausted"))
+           (and (%library-string? text)
+                (binary= (%vector-size text) (%vector-size want))
+                (for ((i 0 (binary+ i 1)))
+                     ((or (binary= i (%vector-size want))
+                          (not (id? (%vector-element text i) (%vector-element want i))))
+                      (binary= i (%vector-size want)))))))))
+
+;;; The text an unhandled condition is reported with: %condition-text; or,
+;;; if printing it exhausts the stack -- an object it names nested too
+;;; deep -- the condition's own message, written straight to a stream as
+;;; far as the stack allows, and " ...", so that the report still names
+;;; the error (Bugs09 C3).  A condition with no message of its own is
+;;; reported as the stack exhausted, as before.
+(define %report-text
+  (method (c)
+    (handler-case (%condition-text c)
+      ((<simple-error> condition: e test: %stack-exhausted?)
+       (bind ((s (%new-string-stream))
+              (parts (%message-parts c)))
+         (if (not parts)
+             (%condition-text e)
+             (handler-case (begin (%write-message s (car parts) (cdr parts))
+                                  (stream-contents s))
+               ((<simple-error> test: %stack-exhausted?)
+                (%put s " ...")
+                (stream-contents s)))))))))
+
+;;; The control string and arguments of the message of the library's own
+;;; condition C (01-conditions.dyl, 20-threads.dyl), as a pair, or #f
+(define %message-parts
+  (method (c)
+    (cond ((or (%instance? c <simple-error>) (%instance? c <simple-warning>))
+           (cons (condition-format-string c) (condition-format-arguments c)))
+          ((%instance? c <type-error>)
+           (cons "~s is not an instance of ~s"
+                 (list (type-error-value c) (type-error-expected-type c))))
+          ((%instance? c <thread-error>)
+           (cons "a thread ended with an unhandled condition: ~a"
+                 (list (thread-error-condition c))))
+          (else: #f))))
+
 ;;; A condition's message (chapter 13): CONTROL with ~a and ~d writing an
 ;;; argument as display does, ~s as write does, ~% and ~& a newline and ~~
 ;;; a tilde, and any other directive as it is written; the ARGUMENTS no
@@ -428,34 +475,39 @@ module: dylan
 (define %message-text
   (method (control arguments)
     (bind ((s (%new-string-stream)))
-      (bind-methods ((put (escape?)
-                       (unless (id? arguments '())
-                         (print-object (car arguments) s escape?)
-                         (set! arguments (cdr arguments))))
-                     (scan (i n)
-                       (when (binary< i n)
-                         (bind ((c (%library-element control i %no-default)))
-                           (if (and (id? c #\~) (binary< (binary+ i 1) n))
-                               (bind ((d (%char-downcase (%library-element control (binary+ i 1) %no-default))))
-                                 (cond ((or (id? d #\a) (id? d #\d)) (put #f))
-                                       ((id? d #\s) (put #t))
-                                       ((or (id? d #\%) (id? d #\&)) (%put s #\newline))
-                                       ((id? d #\~) (%put s #\~))
-                                       (else: (%put s c) (%put s (%library-element control (binary+ i 1) %no-default))))
-                                 (scan (binary+ i 2) n))
-                               (begin (%put s c) (scan (binary+ i 1) n)))))))
-        (if (%instance? control <string>)
-            (scan 0 (%library-size control))
-            (print-object control s #f))
-        ;; The rest of the arguments' list by its pairs, as the interactive
-        ;; implementation writes them, and any other collection by its
-        ;; iteration (Bugs09 B1)
-        (for ((l (if (%instance? arguments <list>) arguments (%iterated-elements arguments))
-                 (cdr l)))
-             ((not (%pair? l)))
-          (%put s #\space)
-          (print-object (car l) s #f)))
+      (%write-message s control arguments)
       (stream-contents s))))
+
+;;; %message-text, written to the string stream S
+(define %write-message
+  (method (s control arguments)
+    (bind-methods ((put (escape?)
+                     (unless (id? arguments '())
+                       (print-object (car arguments) s escape?)
+                       (set! arguments (cdr arguments))))
+                   (scan (i n)
+                     (when (binary< i n)
+                       (bind ((c (%library-element control i %no-default)))
+                         (if (and (id? c #\~) (binary< (binary+ i 1) n))
+                             (bind ((d (%char-downcase (%library-element control (binary+ i 1) %no-default))))
+                               (cond ((or (id? d #\a) (id? d #\d)) (put #f))
+                                     ((id? d #\s) (put #t))
+                                     ((or (id? d #\%) (id? d #\&)) (%put s #\newline))
+                                     ((id? d #\~) (%put s #\~))
+                                     (else: (%put s c) (%put s (%library-element control (binary+ i 1) %no-default))))
+                               (scan (binary+ i 2) n))
+                             (begin (%put s c) (scan (binary+ i 1) n)))))))
+      (if (%instance? control <string>)
+          (scan 0 (%library-size control))
+          (print-object control s #f))
+      ;; The rest of the arguments' list by its pairs, as the interactive
+      ;; implementation writes them, and any other collection by its
+      ;; iteration (Bugs09 B1)
+      (for ((l (if (%instance? arguments <list>) arguments (%iterated-elements arguments))
+               (cdr l)))
+           ((not (%pair? l)))
+        (%put s #\space)
+        (print-object (car l) s #f)))))
 
 ;;; The functions
 

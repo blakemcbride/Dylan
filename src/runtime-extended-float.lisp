@@ -13,8 +13,9 @@
 ;;;; Methods are ordered by their specializers from the left, so each
 ;;;; method has <extended-float> for one argument and, for those before it,
 ;;;; each exact class a number can be (or <object>): it is then the most
-;;;; specific method applicable.  binary< takes an <extended-float> in its
-;;;; one method on <real>s, as the compiled library does (Bugs10 B1).
+;;;; specific method applicable.  binary< and =hash take an <extended-float>
+;;;; in their methods on <real>s and <number>s, as the compiled library's
+;;;; do (Bugs10 B1).
 
 (in-package #:dylan)
 
@@ -47,7 +48,7 @@ arguments."
                     <rectangular-complex> <object>)))
   (dolist (generic-function
            (list dylan/binary+ dylan/binary- dylan/binary* dylan/binary/
-                 dylan/unary- dylan/unary/ dylan/binary= dylan/=hash
+                 dylan/unary- dylan/unary/ dylan/binary=
                  dylan/abs dylan/sin dylan/cos dylan/tan dylan/asin dylan/acos
                  dylan/atan dylan/atan2 dylan/sinh dylan/cosh dylan/tanh
                  dylan/asinh dylan/acosh dylan/atanh dylan/exp dylan/log

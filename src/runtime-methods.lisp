@@ -861,6 +861,12 @@ linearly cancel, as those of (i i) do."
          0)                             ; Infinities and NaNs
         (t (sxhash (rational real)))))
 
+;;; =hash has methods on the classes the compiled library's are on, so
+;;; that a program's method replaces or adds to the same method in both
+;;; (Bugs10 B1): <object>, <number> (an <extended-float> too),
+;;; <character>, and <collection>, <sequence>, <pair>, <byte-string>,
+;;; <unicode-string> and <range>, which hash alike.
+
 (add-method dylan/=hash
             (dylan%function->method
              one-number
@@ -868,6 +874,7 @@ linearly cancel, as those of (i i) do."
                (cond ((complexp number)
                       (combine-hash (real-hash (realpart number))
                                     (real-hash (imagpart number))))
+                     ((extended-float? number) (real-hash (extended-float-value number)))
                      ;; A program's own subclass of <number>
                      ((instance? number)
                       (dylan-call dylan/error "not a number: ~s" number))
@@ -875,48 +882,57 @@ linearly cancel, as those of (i i) do."
 
 (add-method dylan/=hash
             (dylan%function->method
-             one-collection
-             (lambda (collection)
-               ;; Collections are = when their keys and elements are
-               ;; (chapter 12), whatever their classes -- a list, a vector
-               ;; and a table can all be = -- so every collection hashes
-               ;; its key/element pairs, independent of iteration order.
-               ;; An unbounded collection is = only to one with the same
-               ;; elements, so its first two elements are enough, and
-               ;; hashing them terminates.  A dotted list is = only to one
-               ;; with = elements and final tail, so it hashes as though
-               ;; its tail were one more element.
-               (dylan%check-runtime-stack)
-               (flet ((entry (key element)
-                        (entry-hash (dylan-call dylan/=hash key)
-                                    (dylan-call dylan/=hash element))))
-                 (if (and (consp collection) (dotted-list-tail collection))
-                     (let ((hash 0) (index 0))
-                       (loop for rest = collection then (cdr rest)
-                             while (consp rest)
-                             do (setf hash (ldb (byte 56 0) (+ hash (entry index (car rest)))))
-                                (incf index)
-                             finally (return (ldb (byte 56 0) (+ hash (entry index rest))))))
-                     (let ((hash 0)
-                           (index 0)
-                           (sequence? (true? (library-instance? collection
-                                                         <sequence>)))
-                           (limit (if (collection-size collection) nil 2)))
-                       ;; One of the library's own collections is read as
-                       ;; the library reads it, not by a program's methods
-                       ;; on the iteration protocol (Bugs09 L4), as the
-                       ;; compiled library reads it
-                       (loop for state = (library-initial-state collection)
-                               then (library-next-state collection state)
-                             while (and (true? state) (or (null limit) (< index limit)))
-                             do (let ((key (if sequence?
-                                               index
-                                               (library-current-key collection state))))
-                                  (setf hash (ldb (byte 56 0)
-                                                  (+ hash (entry key (library-current-element
-                                                                      collection state)))))
-                                  (incf index)))
-                       hash))))))
+             (make-param-list `((character ,<character>)) nil nil nil)
+             ;; An instance of a program's subclass of <character> is = only
+             ;; to itself.
+             (lambda (character)
+               (if (characterp character) (sxhash character) (object-id character)))))
+
+(defun collection-hash (collection)
+  "The =hash of COLLECTION, of any class.  Collections are = when their
+keys and elements are (chapter 12), whatever their classes -- a list, a
+vector and a table can all be = -- so every collection hashes its
+key/element pairs, independent of iteration order.  An unbounded
+collection is = only to one with the same elements, so its first two
+elements are enough, and hashing them terminates.  A dotted list is = only
+to one with = elements and final tail, so it hashes as though its tail
+were one more element."
+  (dylan%check-runtime-stack)
+  (flet ((entry (key element)
+           (entry-hash (dylan-call dylan/=hash key)
+                       (dylan-call dylan/=hash element))))
+    (if (and (consp collection) (dotted-list-tail collection))
+        (let ((hash 0) (index 0))
+          (loop for rest = collection then (cdr rest)
+                while (consp rest)
+                do (setf hash (ldb (byte 56 0) (+ hash (entry index (car rest)))))
+                   (incf index)
+                finally (return (ldb (byte 56 0) (+ hash (entry index rest))))))
+        (let ((hash 0)
+              (index 0)
+              (sequence? (true? (library-instance? collection <sequence>)))
+              (limit (if (collection-size collection) nil 2)))
+          ;; One of the library's own collections is read as
+          ;; the library reads it, not by a program's methods
+          ;; on the iteration protocol (Bugs09 L4), as the
+          ;; compiled library reads it
+          (loop for state = (library-initial-state collection)
+                  then (library-next-state collection state)
+                while (and (true? state) (or (null limit) (< index limit)))
+                do (let ((key (if sequence?
+                                  index
+                                  (library-current-key collection state))))
+                     (setf hash (ldb (byte 56 0)
+                                     (+ hash (entry key (library-current-element
+                                                         collection state)))))
+                     (incf index)))
+          hash))))
+
+(dolist (class (list <collection> <sequence> <pair> <byte-string> <unicode-string> <range>))
+  (add-method dylan/=hash
+              (dylan%function->method
+               (make-param-list `((collection ,class)) nil nil nil)
+               #'collection-hash)))
 
 (defparameter dylan/floor (dylan%generic-fn 'floor one-real nil))
 

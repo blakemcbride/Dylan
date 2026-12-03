@@ -5797,6 +5797,41 @@ remove! 3: \"cb\"
 8: (#t mine-float mine-float)
 9: ((mine-real mine-number) (mine-real mine-number))
 ")
+ ;; A program's method on =hash replaces or adds to the library's as in the
+ ;; other implementation: the library's are on <object>, <number>,
+ ;; <character>, <collection>, <sequence>, <pair>, both string classes and
+ ;; <range> in both, and take an <extended-float> on <number> (Bugs10 B1).
+ (library-hash-classes
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method same? (a b) (= (=hash a) (=hash b)))
+(define-method h (x) (if (instance? x <integer>) (if (> x 1000) 'int x) (if (instance? x <pair>) (map h x) x)))
+(p 1 (method () (list (same? 1 1.0) (same? 1.5l0 1.5) (same? 3/2 1.5l0) (same? #\\a #\\a) (same? (list 1 2) (vector 1 2)) (same? \"ab\" (vector #\\a #\\b)) (same? (range from: 1 size: 2) (list 1 2)) (same? (as <unicode-string> \"ab\") \"ab\"))))
+(define t (make <table>))
+(set! (element t (list 1 2)) 'l)
+(set! (element t 1.5l0) 'x)
+(p 2 (method () (list (element t (vector 1 2)) (element t 3/2) (element t 1.5))))
+(define-method =hash ((c <list>)) 7)
+(define-method =hash ((c <float>)) 8)
+(define-method =hash ((c <real>)) 9)
+(define-method =hash ((c <string>)) 10)
+(define-method =hash ((c <collection>)) (list 'coll (next-method)))
+(p 3 (method () (map h (list (=hash (list 1 2)) (=hash 1.5l0) (=hash 1.5) (=hash 3) (=hash \"ab\") (=hash (as <unicode-string> \"ab\"))))))
+(p 4 (method () (first (=hash (make <table>)))))
+(define-method =hash ((c <character>)) 11)
+(define-method =hash ((c <sequence>)) 12)
+(p 5 (method () (map h (list (=hash #\\a) (=hash (vector 1)) (=hash (list 1)) (=hash \"a\") (=hash (range from: 1))))))
+(define-method =hash ((c <pair>)) (list 'pair (next-method)))
+(p 6 (method () (=hash (list 1))))
+(define-method =hash ((c <range>)) (list 'range (instance? (next-method) <integer>)))
+(p 7 (method () (list (=hash (range from: 1)) (=hash (range from: 1 size: 3)))))"
+  "1: (#t #t #t #t #t #t #t #t)
+2: (l x x)
+3: (int 8 8 9 int int)
+4: coll
+5: (11 12 int int int)
+6: (pair 7)
+7: ((range #t) (range #t))
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

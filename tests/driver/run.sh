@@ -697,6 +697,10 @@ check "a directory as the input" sh -c "'$dylanc' -o x adir 2>&1 | grep -q 'adir
 printf '(print (size "a\377b"))\n' > badutf.dyl
 check "a byte that is not UTF-8 is read as U+FFFD" sh -c "'$dylanc' badutf.dyl && test \"\$(./badutf)\" = 3"
 check "an output directory that is missing" sh -c "'$dylanc' -k -o nodir/sub/p badutf.dyl 2>&1 | grep -q '^dylanc: cannot write'"
+check "an output directory that is missing, without -k" sh -c "'$dylanc' -o nodir/p badutf.dyl > nodir.out 2>&1; test \$? = 2 && grep -q '^dylanc: cannot write nodir/p: there is no directory' nodir.out"
+# One testing build at a time: a second, different one is refused
+check "--gc-stress with --sanitize refused" sh -c "'$dylanc' --gc-stress --sanitize address -o two badutf.dyl > two.out 2>&1; test \$? = 2 && grep -q 'cannot be combined' two.out && test ! -e two"
+check "two --sanitize kinds refused" sh -c "'$dylanc' --sanitize address --sanitize thread -o two badutf.dyl > two.out 2>&1; test \$? = 2 && grep -q 'cannot be combined' two.out"
 printf "(print 'ok)\n" > 'q"x.dyl'
 printf 'x' > q
 check "a \" in the file's name" sh -c "'$dylanc' 'q\"x.dyl' && test \"\$(./'q\"x')\" = ok"

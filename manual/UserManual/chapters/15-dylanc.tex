@@ -237,7 +237,8 @@ described below, with the occasions for using it.
 When options conflict, the more specific build wins: a testing build
 (\cmd{-{}-sanitize}, \cmd{-{}-gc-stress}) uses its own C flags whatever
 else is given; otherwise \cmd{-g} wins over \cmd{-Os}, and \cmd{-Os} over
-\cmd{-O}\meta{n}.
+\cmd{-O}\meta{n}. A build is one testing build: \cmd{-{}-gc-stress} with
+\cmd{-{}-sanitize}, or two different \cmd{-{}-sanitize} kinds, are refused.
 
 \section{The files the compiler writes}\label{sec:dylanc-files}
 

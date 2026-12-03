@@ -63,7 +63,16 @@ Options:
     (loop while arguments
           do (let ((a (pop arguments)))
                (flet ((value ()
-                        (or (pop arguments) (usage-error "~a needs a value." a))))
+                        (or (pop arguments) (usage-error "~a needs a value." a)))
+                      ;; A build has one variant: two different ones are
+                      ;; refused, not the first silently dropped
+                      (set-variant (variant option)
+                        (let ((given (getf options :variant)))
+                          (when (and given (not (eq given variant)))
+                            (usage-error "~a and ~a cannot be combined."
+                                         (getf options :variant-option) option))
+                          (setf (getf options :variant) variant
+                                (getf options :variant-option) option))))
                  (cond ((member a '("-h" "--help") :test #'string=)
                         (write-string *usage*)
                         (sb-ext:exit :code 0))
@@ -80,7 +89,7 @@ Options:
                        ((string= a "--whole") (setf (getf options :whole) t))
                        ((string= a "--cc") (setf (getf options :cc) (value)))
                        ((string= a "--no-lines") (setf (getf options :no-lines) t))
-                       ((string= a "--gc-stress") (setf (getf options :variant) :gc-stress))
+                       ((string= a "--gc-stress") (set-variant :gc-stress a))
                        ((string= a "--gc")
                         (let ((name (value)))
                           (setf (getf options :gc)
@@ -89,10 +98,10 @@ Options:
                                       (t (usage-error "--gc takes boehm or mps."))))))
                        ((string= a "--sanitize")
                         (let ((kind (value)))
-                          (setf (getf options :variant)
-                                (cond ((string= kind "address") :address)
-                                      ((string= kind "thread") :thread)
-                                      (t (usage-error "--sanitize takes address or thread."))))))
+                          (set-variant (cond ((string= kind "address") :address)
+                                             ((string= kind "thread") :thread)
+                                             (t (usage-error "--sanitize takes address or thread.")))
+                                       (concatenate 'string a " " kind))))
                        ((and (plusp (length a)) (char= (char a 0) #\-))
                         (usage-error "unknown option ~a." a))
                        (t (push a files))))))
@@ -204,6 +213,15 @@ other waits for it."
              (remove-c-directory)
              (finish-output)
              (sb-ext:exit :code code :abort (/= code 0))))
+      ;; A directory that is not there, reported before the program is
+      ;; compiled, not by the C compiler's linker after it
+      (let ((directory (directory-namestring (native-pathname output))))
+        (unless (or (string= directory "") (probe-file directory))
+          (remove-c-directory)
+          (format *error-output* "dylanc: cannot write ~a: there is no directory ~a.~%"
+                  output directory)
+          (finish-output *error-output*)
+          (sb-ext:exit :code 2 :abort t)))
       (unless (getf options :c-only)
         (let ((existing (probe-file (native-pathname output))))
           (when (and existing (member existing *protected-files* :test #'equal))

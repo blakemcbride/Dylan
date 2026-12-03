@@ -5470,6 +5470,25 @@ after
 7: 1
 8: mine-sov
 ")
+ ;; Printing reads the library's own stretchy vectors and deques directly,
+ ;; their emptiness too, not by a program's initial-state (Bugs09 C1)
+ (printing-ignores-initial-state-methods
+  "(define s (as <stretchy-vector> '(1 2)))
+(define d (as <deque> '(1 2)))
+(define n 0)
+(define-method initial-state ((c <stretchy-vector>)) #f)
+(define-method initial-state ((c <deque>)) (set! n (+ n 1)) (next-method))
+(print s)
+(print (format #f \"~a\" s))
+(print d)
+(print (list (as <stretchy-vector> '()) (as <deque> '())))
+(print n)"
+  "{<stretchy-vector> 1 2}
+\"{<stretchy-vector> 1 2}\"
+{<deque> 1 2}
+({<stretchy-vector>} {<deque>})
+0
+")
  ;; =hash reads the library's own lists, deques, stretchy vectors and
  ;; tables directly, not by a program's current-element (Bugs09 L4)
  (hash-ignores-current-element-methods

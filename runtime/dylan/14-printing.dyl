@@ -256,11 +256,20 @@ module: dylan
   (%put stream #\))
   x)
 
+;;; Whether the sequence S has an element: one %print-elements reads
+;;; directly as the library reads it, not by a program's initial-state
+;;; (Bugs09 C1), any other by the iteration protocol
+(define %some-element?
+  (method (s)
+    (if (or (%library-vector? s) (id? (%object-class s) <deque>))
+        (binary< 0 (%library-size s))
+        (initial-state s))))
+
 ;;; Other sequences: their class and their elements
 (define-method print-object ((x <sequence>) stream escape?)
   (%put stream #\{)
   (%put-name (%class-name (%object-class x)) stream)
-  (when (initial-state x)
+  (when (%some-element? x)
     (%put stream #\space)
     (if (%library-size x)
         (%print-elements x stream escape?)
@@ -272,7 +281,9 @@ module: dylan
 ;;; library reads them (Bugs08 B5)
 (define-method print-object ((x <%general-array>) stream escape?)
   (%put stream "{<array>")
-  (when (initial-state x)
+  (when (if (id? (%object-class x) <%general-array>)
+            (binary< 0 (%vector-size (%data x)))
+            (initial-state x))
     (%put stream #\space)
     (if (id? (%object-class x) <%general-array>)
         (bind ((data (%data x)))

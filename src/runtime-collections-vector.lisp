@@ -48,22 +48,14 @@
 (in-package #:dylan)
 
 
-(add-method
- dylan/as
- (dylan%function->method
-  (make-param-list `((class ,(dylan%make-singleton <vector>))
-                     (collection ,<collection>)) nil nil nil)
+(define-as-conversion <vector>
   (lambda (class collection)
     (declare (ignore class))
     (if (true? (library-instance? collection <vector>))
         collection
-        (library-as <simple-object-vector> collection)))))
+        (library-as <simple-object-vector> collection))))
 
-(add-method
- dylan/as
- (dylan%function->method
-  (make-param-list `((class ,(dylan%make-singleton <simple-object-vector>))
-                     (collection ,<collection>)) nil nil nil)
+(define-as-conversion <simple-object-vector>
   (lambda (class collection)
     (declare (ignore class))
     (check-as-bounded collection)
@@ -72,13 +64,9 @@
     ;; may be a program's, and its size its pairs' (Bugs09 B1)
     (if (true? (library-instance? collection <simple-object-vector>))
         collection
-        (coerce (iterate->list #'identity collection) 'simple-vector)))))
+        (coerce (iterate->list #'identity collection) 'simple-vector))))
 
-(add-method
- dylan/as
- (dylan%function->method
-  (make-param-list `((class ,(dylan%make-singleton <stretchy-vector>))
-                     (collection ,<collection>)) nil nil nil)
+(define-as-conversion <stretchy-vector>
   (lambda (class collection)
     (declare (ignore class))
     (check-as-bounded collection)
@@ -92,7 +80,7 @@
           (loop for element in elements
                 for index from 0
                 do (setf (aref vector-value index) element))
-          new-s-vector)))))
+          new-s-vector))))
 
 ;;;
 ;;; VECTOR SPECIALIZED MAKE

@@ -5832,6 +5832,46 @@ remove! 3: \"cb\"
 6: (pair 7)
 7: ((range #t) (range #t))
 ")
+ ;; A program's method on as replaces or adds to the library's as in the
+ ;; other implementation: the library's are on the classes the compiled
+ ;; library's are on in both, one method converting a collection to any of
+ ;; its sequence classes (Bugs10 B1).
+ (library-as-classes
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(p 1 (method () (list (as <list> (vector 1 2)) (as <vector> '(1 2)) (as <integer> 2.0) (as <rational> 1.5) (as <float> 1/2) (as <real> 3))))
+(define-method as ((c (singleton <list>)) x) (list 'mine-list x))
+(define-method as ((c (singleton <vector>)) (x <sequence>)) (list 'mine-vector (next-method)))
+(define-method as ((c (singleton <integer>)) x) (list 'mine-int x))
+(define-method as ((c (singleton <float>)) (x <number>)) (list 'mine-float x))
+(define-method as ((c (singleton <real>)) (x <real>)) 'mine-real)
+(define-method as ((c (singleton <string>)) (x <collection>)) (list 'mine-string (next-method)))
+(define-method as ((c <class>) (x <list>)) (list 'mine-class-list (next-method)))
+(p 2 (method () (as <list> (vector 1 2))))
+(p 3 (method () (as <vector> '(1 2))))
+(p 4 (method () (as <vector> (range from: 1 size: 2))))
+(p 5 (method () (list (as <integer> 3/2) (as <integer> 2.0) (as <integer> #\\a))))
+(p 6 (method () (list (as <float> 1/2) (as <float> 1.5s0) (as <single-float> 1/2))))
+(p 7 (method () (list (as <real> 3) (as <rational> 3))))
+(p 8 (method () (as <string> (list #\\a))))
+(p 9 (method () (as <list> (range from: 1))))
+(p 10 (method () (as <stretchy-vector> (range from: 1))))
+(p 11 (method () (as <deque> '(1 2))))
+(p 12 (method () (as <table> '(a))))
+(p 13 (method () (as <byte-string> 'abc)))"
+  "1: ((1 2) #(1 2) 2 3/2 0.5 3)
+2: (mine-list #(1 2))
+3: (mine-vector (mine-class-list #(1 2)))
+4: (mine-vector #(1 2))
+5: ((mine-int 3/2) 2 97)
+6: (0.5 1.5s0 0.5s0)
+7: (mine-real 3)
+8: (mine-string (mine-class-list \"a\"))
+9: (mine-list {range 1 by 1})
+10: \"ERR: as: the range is unbounded\"
+11: (mine-class-list {<deque> 1 2})
+12: {table 0 => a}
+13: \"abc\"
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

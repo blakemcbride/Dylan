@@ -147,7 +147,7 @@
 (print (list (expt (make-rectangular 1/2 3) 3) (expt (make-rectangular 1.0 2) 2)))
 (print (try (method () (expt (make-rectangular 2 3) 100000000000))))"
   "(#c(-3 4) #c(-3 4) 1 #c(1/5 -2/5) #c(1/5 -2/5) 1)
-(\"ERR: as -- not a real number {the class <float>} #c(1 2)\" \"ERR: as -- not a real number {the class <single-float>} #c(1 2)\")
+(\"ERR: as: #c(1 2) cannot be converted to {the class <float>}\" \"ERR: as: #c(1 2) cannot be converted to {the class <single-float>}\")
 (#c(-107/8 -99/4) #c(-3.0 4.000000000000002))
 \"ERR: out of memory\"
 ")

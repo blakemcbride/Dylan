@@ -134,16 +134,9 @@
 ;;;; OPERATIONS ON DEQUES (page 114)
 ;;;;
 
-(add-method
- dylan/as
- (dylan%function->method
-  (make-param-list `((class ,(dylan%make-singleton <deque>))
-                     (object ,<collection>)) nil nil nil)
+(define-as-conversion <deque>
   (lambda (class object)
-    (unless (subclass? (get-type object) <collection>)
-      (dylan-call dylan/error
-                  "as -- cannot convert a non-collection to a collection"
-                  class object (get-type object)))
+    (declare (ignore class))
     (check-as-bounded object)
     ;; Chapter 11: an object already a deque is returned unchanged.
     (if (subclass? (get-type object) <deque>)
@@ -152,7 +145,7 @@
           (do ((state (initial-state object)
                       (next-state object state)))
               ((not state) new-deque)
-            (dylan%push-last new-deque (current-element object state))))))))
+            (dylan%push-last new-deque (current-element object state)))))))
 
 (add-method
  dylan/make

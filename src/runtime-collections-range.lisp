@@ -52,6 +52,21 @@
                   dylan/set-range-count! dylan/get-range-grid
                   dylan/set-range-grid!))
 
+;;; An unbounded range as another collection would have no end.  As a
+;;; class that is no collection, it cannot be converted, bounded or not.
+;;; A method of its own, as in the compiled library (Bugs10 B1).
+(add-method
+ dylan/as
+ (dylan%dylan-callable->method
+  (make-param-list `((class ,<class>) (range ,<range>)) nil nil nil)
+  (lambda (multiple-values next-method class range)
+    (declare (ignore multiple-values))
+    (if (or (collection-size range)
+            (true? (library-instance? range class))
+            (not (subclass? class <collection>)))
+        (funcall next-method nil nil class range)
+        (dylan-call dylan/error "as: the range is unbounded")))))
+
 (add-method
  dylan/as
  (dylan%function->method

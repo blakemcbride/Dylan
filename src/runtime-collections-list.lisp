@@ -65,23 +65,15 @@
             ((or (null list-1) (null list-2)) (return dylan%false))
             (t (return (dylan-call dylan/= list-1 list-2))))))))
 
-(add-method
- dylan/as
- (dylan%function->method
-  (make-param-list `((class ,(dylan%make-singleton <list>))
-                     (collection ,<collection>)) nil nil nil)
+(define-as-conversion <list>
   (lambda (class collection)
     (declare (ignore class))
     ;; Chapter 11: a list is itself, though it be circular
     (cond ((true? (library-instance? collection <list>)) collection)
           (t (check-as-bounded collection)
-             (iterate->list #'identity collection))))))
+             (iterate->list #'identity collection)))))
 
-(add-method
- dylan/as
- (dylan%function->method
-  (make-param-list `((class ,(dylan%make-singleton <pair>))
-                     (collection ,<collection>)) nil nil nil)
+(define-as-conversion <pair>
   (lambda (class collection)
     (cond ((true? (library-instance? collection <pair>)) collection)
           ((progn (check-as-bounded collection) nil))
@@ -89,7 +81,7 @@
           ((not (initial-state collection))
            (dylan-call dylan/error "as: ~s cannot be converted to ~s"
                        collection class))
-          (t (iterate->list #'identity collection))))))
+          (t (iterate->list #'identity collection)))))
 
 ;;;
 ;;; LIST SPECIALIZED MAKE

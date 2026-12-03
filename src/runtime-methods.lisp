@@ -1201,24 +1201,13 @@ class has too: TO."
          (dylan-call dylan/error "as: ~s cannot be converted to ~s"
                      obj class)))))
 
-(labels ((no-change (class object) (declare (ignore class)) object)
-         (cannot-convert (class object)
-           (dylan-call dylan/error "as: ~s cannot be converted to ~s" object class))
-         (library-number (function)
-           ;; A program's own subclass of <number> is no complex or real
-           ;; number of the library's, as in a compiled program.
-           (lambda (class object)
-             (if (instance? object)
-                 (cannot-convert class object)
-                 (funcall function class object))))
-         (unwrap (object)
+(labels ((unwrap (object)
            ;; An <extended-float> as the double-float it holds
            (if (extended-float? object) (extended-float-value object) object))
-         (->exact (class object) (declare (ignore class))
-           (setf object (unwrap object))
-           (if (realp object)
-               (inexact->exact object)
-               (dylan-call dylan/error "as -- not a real number" class object)))
+         ;; Each is given a real: <real> and its subclasses are sealed
+         (->exact (class object)
+           (declare (ignore class))
+           (inexact->exact (unwrap object)))
          (->integer (class object)
            (let ((exact (->exact class object)))
              (if (integerp exact)
@@ -1233,21 +1222,14 @@ class has too: TO."
                  exact)))
          (->float-of (format)
            (lambda (class object)
-             (let ((x (unwrap object)))
-               (cond ((not (realp x))
-                      (dylan-call dylan/error "as -- not a real number"
-                                  class object))
-                     ((eq format 'extended)
-                      (if (extended-float? object)
-                          object
-                          (make-extended-float (coerce x 'double-float))))
-                     (t (coerce x format))))))
+             (declare (ignore class))
+             (cond ((not (eq format 'extended)) (coerce (unwrap object) format))
+                   ((extended-float? object) object)
+                   (t (make-extended-float (coerce object 'double-float))))))
          (->inexact (class object)
+           (declare (ignore class))
            ;; Chapter 11: the result is an instance of the class
-           (cond ((extended-float? object) object)
-                 ((complexp object)
-                  (dylan-call dylan/error "as -- not a real number" class object))
-                 (t (exact->inexact object)))))
+           (if (extended-float? object) object (exact->inexact object))))
   ;; integer <-> character
   (add-method dylan/as
               (dylan%function->method
@@ -1263,63 +1245,44 @@ class has too: TO."
                  (if (<= 0 object #x10FFFF)
                      (code-char object)
                      (dylan-call dylan/error "not a character code: ~s" object)))))
-  ;; number conversions
-  (add-method dylan/as
-              (dylan%function->method
-               (make-param-list `((class ,(dylan%make-singleton <number>))
-                                  (object ,<number>)) nil nil nil)
-               #'no-change))
-  (add-method dylan/as
-              (dylan%function->method
-               (make-param-list `((class ,(dylan%make-singleton <complex>))
-                                  (object ,<number>)) nil nil nil)
-               (library-number #'no-change)))
-  (add-method dylan/as
-              (dylan%function->method
-               (make-param-list `((class ,(dylan%make-singleton <real>))
-                                  (object ,<real>)) nil nil nil)
-               #'no-change))
-  (add-method dylan/as
-              (dylan%function->method
-               (make-param-list
-                `((class ,(dylan%make-singleton <rectangular-complex>))
-                  (object ,<number>)) nil nil nil)
-               (library-number #'no-change)))
+  ;; Number conversions, on the classes the compiled library's are on
+  ;; (Bugs10 B1): to a float of any real, to an exact number of a float.
+  ;; A number already of the class is the method on <object>'s.
   (add-method dylan/as
               (dylan%function->method
                (make-param-list `((class ,(dylan%make-singleton <rational>))
-                                  (object ,<number>)) nil nil nil)
-               (library-number #'->exact)))
+                                  (object ,<float>)) nil nil nil)
+               #'->exact))
   (add-method dylan/as
               (dylan%function->method
                (make-param-list `((class ,(dylan%make-singleton <float>))
-                                  (object ,<number>)) nil nil nil)
-               (library-number #'->inexact)))
+                                  (object ,<real>)) nil nil nil)
+               #'->inexact))
   (add-method dylan/as
               (dylan%function->method
                (make-param-list `((class ,(dylan%make-singleton <integer>))
-                                  (object ,<number>)) nil nil nil)
-               (library-number #'->integer)))
+                                  (object ,<float>)) nil nil nil)
+               #'->integer))
   (add-method dylan/as
               (dylan%function->method
                (make-param-list `((class ,(dylan%make-singleton <ratio>))
-                                  (object ,<number>)) nil nil nil)
-               (library-number #'->ratio)))
+                                  (object ,<float>)) nil nil nil)
+               #'->ratio))
   (add-method dylan/as
               (dylan%function->method
                (make-param-list `((class ,(dylan%make-singleton <single-float>))
-                                  (object ,<number>)) nil nil nil)
-               (library-number (->float-of 'single-float))))
+                                  (object ,<real>)) nil nil nil)
+               (->float-of 'single-float)))
   (add-method dylan/as
               (dylan%function->method
                (make-param-list `((class ,(dylan%make-singleton <double-float>))
-                                  (object ,<number>)) nil nil nil)
-               (library-number (->float-of 'double-float))))
+                                  (object ,<real>)) nil nil nil)
+               (->float-of 'double-float)))
   (add-method dylan/as
               (dylan%function->method
                (make-param-list `((class ,(dylan%make-singleton <extended-float>))
-                                  (object ,<number>)) nil nil nil)
-               (library-number (->float-of 'extended))))
+                                  (object ,<real>)) nil nil nil)
+               (->float-of 'extended)))
   ;; symbols, strings, and keywords
   (add-method dylan/as
               (dylan%function->method

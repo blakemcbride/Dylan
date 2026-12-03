@@ -115,27 +115,32 @@
           (library-copy-sequence seq)
           (library-as class seq))))))
 
-(add-method
- dylan/as
- ;; Chapter 11: an object already of the class is answered unchanged, and
- ;; every collection is a <collection>.
- (dylan%function->method
-  (make-param-list `((class ,(dylan%make-singleton <collection>))
-                     (collection ,<collection>)) nil nil nil)
-  (lambda (class collection)
-    (declare (ignore class))
-    collection)))
+(defvar *as-conversions* (make-hash-table :test 'eq)
+  "The library's own way to make an instance of each of its collection
+classes from another collection, by the class: a function of the class
+and the collection.")
+
+(defun define-as-conversion (class function)
+  "Make FUNCTION the library's conversion of a collection to CLASS."
+  (setf (gethash class *as-conversions*) function))
 
 (add-method
  dylan/as
- ;; A sequence of any other class -- a program's own <mutable-sequence> --
- ;; is made by make with size:, and its elements set in their natural
- ;; order, as the compiled library does.  Chapter 12: the default sequence
- ;; functions answer an instance of the class-for-copy, which comes here.
+ ;; As has one method for collections, as in the compiled library, so that
+ ;; a program's method on (singleton <list>) or another class replaces or
+ ;; adds to the same method in both (Bugs10 B1); the library's own classes
+ ;; are made by their conversions.  Chapter 11: an object already of the
+ ;; class is answered unchanged.  A sequence of any other class -- a
+ ;; program's own <mutable-sequence> -- is made by make with size:, and
+ ;; its elements set in their natural order, as the compiled library does.
+ ;; Chapter 12: the default sequence functions answer an instance of the
+ ;; class-for-copy, which comes here.
  (dylan%function->method
   (make-param-list `((class ,<class>) (collection ,<collection>)) nil nil nil)
   (lambda (class collection)
-    (cond ((true? (library-instance? collection class)) collection)
+    (cond ((gethash class *as-conversions*)
+           (funcall (gethash class *as-conversions*) class collection))
+          ((true? (library-instance? collection class)) collection)
           ((subclass? class <mutable-sequence>)
            (check-as-bounded collection)
            (let* ((elements (iterate->list #'identity collection))

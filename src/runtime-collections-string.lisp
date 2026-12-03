@@ -46,11 +46,7 @@
 
 (in-package #:dylan)
 
-(add-method
- dylan/as
- (dylan%function->method
-  (make-param-list `((class ,(dylan%make-singleton <byte-string>))
-                     (collection ,<collection>)) nil nil nil)
+(define-as-conversion <byte-string>
   (lambda (class collection)
     (declare (ignore class))
     (check-as-bounded collection)
@@ -69,14 +65,10 @@
                                  character))
                    character)
                  collection)))
-          (coerce characters 'simple-string))))))
+          (coerce characters 'simple-string)))))
 
 ;;; Chapter 12: <unicode-string> (see MAKE-UNICODE-STRING in compat.lisp)
-(add-method
- dylan/as
- (dylan%function->method
-  (make-param-list `((class ,(dylan%make-singleton <unicode-string>))
-                     (collection ,<collection>)) nil nil nil)
+(define-as-conversion <unicode-string>
   (lambda (class collection)
     (declare (ignore class))
     (check-as-bounded collection)
@@ -95,7 +87,7 @@
           ;; (REPLACE's value may be the string's simple data vector.)
           (let ((string (make-unicode-string (length characters))))
             (replace string characters)
-            string))))))
+            string)))))
 
 ;;; <string> has no direct instances: a string of characters that do not
 ;;; all fit in eight bits is a <unicode-string>, any other a <byte-string>
@@ -130,11 +122,7 @@ above 255."
   "The string RESULT, made from ORIGINAL, as a string of ORIGINAL's class."
   (if (unicode-string? original) (as-unicode-string result) result))
 
-(add-method
- dylan/as
- (dylan%function->method
-  (make-param-list `((class ,(dylan%make-singleton <string>))
-                     (collection ,<collection>)) nil nil nil)
+(define-as-conversion <string>
   (lambda (class collection)
     (check-as-bounded collection)
     (if (true? (library-instance? collection <string>))
@@ -144,7 +132,7 @@ above 255."
         (let ((elements (iterate->list #'identity collection)))
           (sequence-of-class (let ((class (string-class-for class elements)))
                                (if (eq class <string>) <byte-string> class))
-                             elements))))))
+                             elements)))))
 
 ;;;
 ;;; BYTE-STRING MAKE yields a Lisp string

@@ -60,16 +60,144 @@
 
 ;;; print-object
 
+;;; print-object has methods on the classes the compiled library's are on
+;;; (runtime/dylan/14-printing.dyl), and each prints as its counterpart
+;;; there does, so that a program's method replaces or adds to the same
+;;; method in both, and its next-method prints alike (Bugs10 B1).  Each
+;;; answers the object.
+
+(defun print-checked (stream)
+  (unless (dylan-stream? stream)
+    (dylan-call dylan/error "not a stream: ~s" stream)))
+
 (defparameter dylan/print-object
   (dylan%generic-fn 'print-object
                     (make-param-list `((object ,<object>) (stream ,<object>)
                                        (escape? ,<object>))
                                      nil nil nil)
+                    ;; Any object that reaches here, by a next-method too:
+                    ;; its class.  A Lisp object of no Dylan class (from
+                    ;; lisp-variable), as DYLAN-PRINT has it.
                     (lambda (object stream escape?)
-                      (unless (dylan-stream? stream)
-                        (dylan-call dylan/error "not a stream: ~s" stream))
-                      (dylan-print object (dylan-stream-lisp stream)
-                                   (true? escape?) stream))))
+                      (print-checked stream)
+                      (let ((class (get-type object)))
+                        (if (and (eq class <object>) (not (instance? object)))
+                            (dylan-print object (dylan-stream-lisp stream)
+                                         (true? escape?) stream)
+                            (format (dylan-stream-lisp stream) "{instance of ~a}"
+                                    (dylan-class-name class))))
+                      object)))
+
+(defun add-print-method (class function)
+  "Add to print-object a method on CLASS that calls FUNCTION with the next
+method, the object, the Dylan stream and whether to escape."
+  (add-method dylan/print-object
+              (dylan%dylan-callable->method
+               (make-param-list `((object ,class) (stream ,<object>) (escape? ,<object>))
+                                nil nil nil)
+               (lambda (multiple-values next-method object stream escape?)
+                 (declare (ignore multiple-values))
+                 (print-checked stream)
+                 (funcall function next-method object stream (true? escape?))
+                 object))))
+
+(defun print-as-the-library (object stream escape)
+  (dylan-print object (dylan-stream-lisp stream) escape stream))
+
+(defun print-sequence (object stream escape)
+  "OBJECT, a sequence, as the compiled library's method on <sequence>
+prints it: its class and its elements, or ... if it has no end.  Whether
+it has one is asked of its iteration protocol, unless it is a vector,
+string, stretchy vector or deque of the library's own class."
+  (let ((out (dylan-stream-lisp stream))
+        (own? (or (library-vector-p object) (eq (get-type object) <deque>))))
+    (format out "{~a" (dylan-class-name (get-type object)))
+    (when (if own?
+              (plusp (library-size object))
+              (protocol-initial-state object t))
+      (write-char #\Space out)
+      (if (false? (library-size object))
+          (write-string "..." out)
+          (flet ((put (element first?)
+                   (unless first? (write-char #\Space out))
+                   (dylan%check-runtime-stack)
+                   (dylan-call dylan/print-object element stream (bool escape))))
+            (if own?
+                (dotimes (i (library-size object))
+                  (put (library-element object i) (zerop i)))
+                (loop for state = (protocol-initial-state object t)
+                        then (protocol-next-state object state t)
+                      for first? = t then nil
+                      while state
+                      do (put (protocol-current-element object state t) first?))))))
+    (write-char #\} out)))
+
+(defun print-string-characters (string stream escape)
+  "A program's STRING, its characters by its iteration protocol: in quotes,
+with \" and \\ escaped, if ESCAPE."
+  (let ((out (dylan-stream-lisp stream)))
+    (when escape (write-char #\" out))
+    (dolist (c (iterate->list #'identity string))
+      (unless (characterp c)
+        (dylan-call dylan/error "a string holds only characters: ~s" c))
+      (when (and escape (member c '(#\" #\\)))
+        (write-char #\\ out))
+      (write-char c out))
+    (when escape (write-char #\" out))))
+
+;;; Of the classes a program may subclass whose instances the runtime makes
+;;; itself, an instance of a program's subclass has none of their
+;;; contents: it prints as any other instance does, unless its class has a
+;;; method of its own.
+(loop for (class test)
+        in (list (list <number> (lambda (x) (or (numberp x) (extended-float? x))))
+                 (list <symbol> (lambda (x) (eq (get-type x) <symbol>)))
+                 (list <keyword> (lambda (x) (eq (get-type x) <keyword>)))
+                 (list <character> #'characterp)
+                 (list <class> (lambda (x) (eq (get-type x) <class>)))
+                 (list <generic-function> (lambda (x) (eq (get-type x) <generic-function>)))
+                 (list <method> (lambda (x) (eq (get-type x) <method>)))
+                 (list <singleton> (lambda (x) (eq (get-type x) <singleton>)))
+                 (list <slot-descriptor> (lambda (x) (eq (get-type x) <slot-descriptor>))))
+      do (let ((test test))
+           (add-print-method class
+                             (lambda (next-method object stream escape)
+                               (if (funcall test object)
+                                   (print-as-the-library object stream escape)
+                                   (funcall next-method nil nil object stream (bool escape)))))))
+
+;;; Those no program may subclass, and those whose subclasses' instances
+;;; print as theirs do
+(dolist (class (list <boolean> <empty-list> <pair> <simple-object-vector>
+                     <%general-array> <range> <table> <condition>))
+  (add-print-method class
+                    (lambda (next-method object stream escape)
+                      (declare (ignore next-method))
+                      (print-as-the-library object stream escape))))
+
+;;; A string of the library's own as the library reads it; a program's, by
+;;; its iteration protocol (Bugs08 C14)
+(add-print-method <string>
+                  (lambda (next-method object stream escape)
+                    (declare (ignore next-method))
+                    (if (stringp object)
+                        (print-as-the-library object stream escape)
+                        (print-string-characters object stream escape))))
+
+(add-print-method <sequence>
+                  (lambda (next-method object stream escape)
+                    (declare (ignore next-method))
+                    (print-sequence object stream escape)))
+
+(add-print-method <thread>
+                  (lambda (next-method object stream escape)
+                    (declare (ignore next-method object escape))
+                    (write-string "{thread}" (dylan-stream-lisp stream))))
+
+(add-print-method <stream>
+                  (lambda (next-method object stream escape)
+                    (declare (ignore next-method object escape))
+                    (write-string "{stream}" (dylan-stream-lisp stream))))
 
 (defun print-to (object stream escape?)
   "Print OBJECT on the Dylan STREAM through PRINT-OBJECT."

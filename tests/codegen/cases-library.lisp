@@ -5872,6 +5872,35 @@ remove! 3: \"cb\"
 12: {table 0 => a}
 13: \"abc\"
 ")
+ ;; A program's method on print-object replaces or adds to the library's
+ ;; as in the other implementation: the library's are on the classes the
+ ;; compiled library's are on in both, and their next-method prints alike.
+ ;; A program's sequence is empty if its initial-state is #f (Bugs10 B1,
+ ;; B6).
+ (library-print-object-classes
+  "(define-class <ps> (<sequence>))
+(define-method initial-state ((c <ps>)) #f)
+(define-method size ((c <ps>)) 2)
+(define-class <my-sv> (<stretchy-vector>))
+(define s (make <my-sv>))
+(add! s 1)
+(define-method size ((c <my-sv>)) 0)
+(print (list (make <ps>) s))
+(define-method print-object ((c <pair>) s e) (format s \"P[\") (next-method) (format s \"]\"))
+(define-method print-object ((c <symbol>) s e) (format s \"S[\") (next-method) (format s \"]\"))
+(define-method print-object ((c <string>) s e) (format s \"STR[\") (next-method) (format s \"]\"))
+(define-method print-object ((c <range>) s e) (format s \"R[\") (next-method) (format s \"]\"))
+(define-method print-object ((c <sequence>) s e) (format s \"SEQ[\") (next-method) (format s \"]\"))
+(print (list 'a \"b\" (range from: 1 size: 2) (as <stretchy-vector> '(1)) #\\c))
+(define-method print-object ((c <vector>) s e) (format s \"MINE-VEC\"))
+(define-method print-object ((c <list>) s e) (format s \"MINE-LIST\"))
+(define-method print-object ((c <real>) s e) (format s \"MINE-REAL\"))
+(define-method print-object ((c <collection>) s e) (format s \"MINE-COLL\"))
+(format #t \"~a ~a ~a ~a~%\" (vector 1 2) (list 1 2) 3 (make <table>))"
+  "({<ps>} {<my-sv> 1})
+P[SEQ[{instance of <pair>}]]
+#(MINE-REAL MINE-REAL) P[MINE-LIST] MINE-REAL {table}
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

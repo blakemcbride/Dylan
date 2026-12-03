@@ -137,7 +137,14 @@ line ARGUMENTS name, in the mode they name.  Exit with the status."
   (let* ((mode (or (find-if (lambda (a) (assoc a *modes* :test #'string=)) arguments) "all"))
          (entry (cdr (assoc mode *modes* :test #'string=)))
          (names (remove mode arguments :test #'string=))
-         (files (or (remove-if-not (lambda (a) (search ".lisp" a)) names) default-files))
+         ;; A file named by itself is the suite's own, wherever the
+         ;; runner is started from
+         (files (or (mapcar (lambda (a)
+                              (if (or (probe-file a) (find #\/ a) (null default-files))
+                                  a
+                                  (merge-pathnames a (first default-files))))
+                            (remove-if-not (lambda (a) (search ".lisp" a)) names))
+                    default-files))
          (selected (remove-if (lambda (a) (search ".lisp" a)) names))
          (cases (loop for file in files
                       append (remove-if-not

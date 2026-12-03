@@ -109,8 +109,10 @@
   ;; 11): a range's is a list.
   (lambda (seq)
     (let ((class (dylan-call dylan/class-for-copy seq)))
+      ;; The library's own copy of one of its own sequences, not a
+      ;; program's copy-sequence (Bugs02 B10, Bugs09 B4)
       (if (true? (library-instance? seq class))
-          (dylan-call dylan/copy-sequence seq)
+          (library-copy-sequence seq)
           (library-as class seq))))))
 
 (add-method

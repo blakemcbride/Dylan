@@ -230,7 +230,9 @@
                                    (list new-element)))
           (dylan-call dylan/set-array-dimensions! new-vector (list (+ size 1)))
           new-vector)
-        (dylan-call dylan/add! (dylan-call dylan/copy-sequence s-vector)
+        ;; The copy holds the elements as the library reads them, as in
+        ;; the compiled library
+        (dylan-call dylan/add! (copy-like s-vector (own-elements s-vector))
                     new-element)))))
 
 (add-method

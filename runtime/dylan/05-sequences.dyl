@@ -203,14 +203,29 @@ module: dylan
 ;;; Copying and joining
 
 (define-generic-function copy-sequence (source #key start end))
+(define %sequence-copy
+  (method (s start end)
+    (unless end (%check-range-bounded "copy-sequence" s))
+    (%check-start-end "copy-sequence: bad start: or end: for ~s: ~s ~s" s start end)
+    (%copy-like s (for ((state (%initial-state s) (%next-state s state))
+                        (index 0 (binary+ index 1))
+                        (l '() (if (binary< index start) l (cons (%current-element s state) l))))
+                       ((or (not state) (and end (not (binary< index end))))
+                        (%list-reverse l))))))
 (define-method copy-sequence ((s <sequence>) #key (start 0) end)
-  (unless end (%check-range-bounded "copy-sequence" s))
-  (%check-start-end "copy-sequence: bad start: or end: for ~s: ~s ~s" s start end)
-  (%copy-like s (for ((state (%initial-state s) (%next-state s state))
-                      (index 0 (binary+ index 1))
-                      (l '() (if (binary< index start) l (cons (%current-element s state) l))))
-                     ((or (not state) (and end (not (binary< index end))))
-                      (%list-reverse l)))))
+  (%sequence-copy s start end))
+
+;;; A copy of a sequence of one of the library's own classes, as the
+;;; library's copy-sequence makes it, not by a program's copy-sequence
+;;; method (Bugs02 B10, Bugs09 B4); of any other, by copy-sequence.
+(define %library-copy
+  (method (s)
+    (bind ((k (%object-class s)))
+      (cond ((%vector-class? k) (%copy-vector s 0 (%vector-size s)))
+            ((or (id? k <pair>) (id? k <empty-list>) (id? k <deque>)
+                 (id? k <stretchy-vector>))
+             (%sequence-copy s 0 #f))
+            (else: (copy-sequence s))))))
 
 (define-generic-function concatenate-as (class sequence1 #rest more-sequences))
 (define-method concatenate-as ((class <class>) (s <sequence>) #rest more)
@@ -518,7 +533,7 @@ module: dylan
 ;;; class-for-copy (chapter 11): a range's is a list.
 (define-method shallow-copy ((s <sequence>))
   (bind ((class (class-for-copy s)))
-    (cond ((instance? s class) (copy-sequence s))
+    (cond ((instance? s class) (%library-copy s))
           ;; A list by the library's own as, as in the interpreter (Bugs02 B10)
           ((id? class <list>) (%list-of s))
           (else: (as class s)))))

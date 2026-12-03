@@ -5839,4 +5839,38 @@ member?: #f calls 0
 {<array> 7 7 7 7}
 {<array> 14 14 14 14}
 ")
+ ;; shallow-copy, add and add-new copy with the library's own
+ ;; copy-sequence, not a program's (Bugs09 B4)
+ (copy-sequence-methods-leave-library-copies
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define-method copy-sequence ((c <pair>) #key start end) 'mine)
+(define-method copy-sequence ((c <simple-object-vector>) #key start end) 'mine)
+(define-method copy-sequence ((c <deque>) #key start end) 'mine)
+(define-method copy-sequence ((c <byte-string>) #key start end) 'mine)
+(define-method copy-sequence ((c <stretchy-vector>) #key start end) 'mine)
+(print (try (method () (shallow-copy (list 1 2)))))
+(print (try (method () (shallow-copy (vector 1 2)))))
+(print (try (method () (shallow-copy \"ab\"))))
+(print (try (method () (shallow-copy (as <deque> (vector 1 2))))))
+(print (try (method () (shallow-copy (as <stretchy-vector> (vector 1 2))))))
+(print (try (method () (add (as <deque> (vector 1 2)) 0))))
+(print (try (method () (add-new (as <deque> (vector 1 2)) 0))))
+(print (try (method () (add (as <stretchy-vector> (vector 1 2)) 0))))
+(print (try (method () (add (vector 1 2) 0))))
+(print (try (method () (copy-sequence (vector 1 2)))))
+(define v (vector 1 2))
+(define c (shallow-copy v))
+(print (id? v c))"
+  "(1 2)
+#(1 2)
+\"ab\"
+{<deque> 1 2}
+{<stretchy-vector> 1 2}
+{<deque> 0 1 2}
+{<deque> 0 1 2}
+{<stretchy-vector> 1 2 0}
+#(0 1 2)
+mine
+#f
+")
 )

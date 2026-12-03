@@ -238,7 +238,7 @@
                          ;; its argument (chapter 12).  A copy of another
                          ;; class-for-copy is added to as that class adds.
                          (lambda (deque new-element)
-                           (let ((copy (dylan-call dylan/copy-sequence deque)))
+                           (let ((copy (library-copy-sequence deque)))
                              (if (true? (library-instance? copy <deque>))
                                  (dylan%push copy new-element)
                                  (dylan-call dylan/add copy new-element))))))

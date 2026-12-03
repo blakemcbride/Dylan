@@ -162,7 +162,8 @@ the keyword arguments REST."
     (when (or (not (integerp size)) (minusp size))
       (dylan-call dylan/error
                   "make: size: must be a non-negative integer: ~s" size))
-    (check-room size (if unicode? 4 1))
+    ;; Both kinds are strings of Lisp characters, 4 bytes each (Bugs10 L2)
+    (check-room size 4)
     (when have-fill?
       (if unicode?
           (unless (characterp fill)

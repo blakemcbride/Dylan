@@ -53,18 +53,34 @@ module: dylan
     (bind-methods ((limit (n) (when (or (not count) (binary< n count)) (set! count n))))
       ;; With by: 0 every value is FROM: the range is unbounded if FROM is
       ;; within the bound, and empty if not.
-      ;; Of integers, the counts are exact whatever the size of the bound
-      ;; less FROM (%range-steps).  Of others, only the quotient counts:
-      ;; %divide of the difference by BY would compute a remainder, which
-      ;; may overflow where the count does not.
-      (when up-to
-        (cond ((zero? by) (unless (binary< from up-to) (limit 0)))
-              ((%integers? up-to from by) (limit (%range-steps 1 up-to from by)))
-              (else: (limit (%max 0 (%divide 1 (%number-div (binary- up-to from) by) 1))))))
-      (when through
-        (cond ((zero? by) (when (binary< through from) (limit 0)))
-              ((%integers? through from by) (limit (%range-steps 2 through from by)))
-              (else: (limit (%max 0 (binary+ (%divide 0 (%number-div (binary- through from) by) 1) 1))))))
+      ;; Of rationals, the counts are exact whatever the size of the bound
+      ;; less FROM and of its quotient by BY (%range-steps).  Of floats,
+      ;; the quotient is clamped at 0, and at SIZE if given, before it is
+      ;; made an integer; a bound less FROM, both rational, is made a
+      ;; float exactly, as BY's format.  Only a count beyond 63 bits that
+      ;; SIZE does not limit is an integer overflow (Bugs10 C4).
+      (bind-methods ((steps (kind bound)
+                       (if (%list-every? (method (n) (%instance? n <rational>)) (list bound from by))
+                           (bind ((n (%range-steps kind bound from by)))
+                             (cond (n (limit n))
+                                   ((not count) (%integer-overflow))))
+                           (bind ((q (%number-div (if (and (%instance? bound <rational>)
+                                                           (%instance? from <rational>))
+                                                      (%range-steps 6 bound from by)
+                                                      (binary- bound from))
+                                                  by)))
+                             (cond ((if (id? kind 1) (not (binary< 0 q)) (binary< q 0)) (limit 0))
+                                   ((and count (not (binary< q count))))
+                                   ((id? kind 1) (limit (%divide 1 q 1)))
+                                   (else: (limit (binary+ (%divide 0 q 1) 1))))))))
+        (when up-to
+          (if (zero? by)
+              (unless (binary< from up-to) (limit 0))
+              (steps 1 up-to)))
+        (when through
+          (if (zero? by)
+              (when (binary< through from) (limit 0))
+              (steps 2 through))))
       (bind ((r (%make <range>)))
         (set! (%from r) from)
         (set! (%by r) by)

@@ -122,23 +122,169 @@ PRIMITIVE(divide) {
     return two_values(quotient, dy_float_remainder(a, b, q));
 }
 
-/* (%range-steps kind a b c), of integers: for KIND 0 to 3, C not 0, the
+/* Unsigned integers of up to 256 bits, in 32-bit words, the least
+ * significant first: enough for the exact count of a range of rationals,
+ * whose every part fits in 63 bits. */
+typedef struct { uint32_t w[8]; } Wide;
+
+static Wide wide_of(unsigned __int128 x) {
+    Wide r = {{0}};
+    for (int i = 0; i < 4; i++) { r.w[i] = (uint32_t)x; x >>= 32; }
+    return r;
+}
+
+static Wide wide_mul(Wide a, Wide b) {           /* the low 256 bits */
+    Wide r = {{0}};
+    for (int i = 0; i < 8; i++) {
+        uint64_t carry = 0;
+        for (int j = 0; i + j < 8; j++) {
+            uint64_t t = (uint64_t)a.w[i] * b.w[j] + r.w[i + j] + carry;
+            r.w[i + j] = (uint32_t)t;
+            carry = t >> 32;
+        }
+    }
+    return r;
+}
+
+static int wide_cmp(Wide a, Wide b) {
+    for (int i = 7; i >= 0; i--)
+        if (a.w[i] != b.w[i]) return a.w[i] < b.w[i] ? -1 : 1;
+    return 0;
+}
+
+/* floor(P / Q), Q not 0, with P - Q * floor(P / Q) stored */
+static Wide wide_divide(Wide p, Wide q, Wide *remainder) {
+    Wide quotient = {{0}}, r = {{0}};
+    for (int i = 255; i >= 0; i--) {
+        for (int k = 7; k > 0; k--) r.w[k] = (r.w[k] << 1) | (r.w[k - 1] >> 31);
+        r.w[0] = (r.w[0] << 1) | ((p.w[i / 32] >> (i % 32)) & 1);
+        if (wide_cmp(r, q) >= 0) {
+            uint64_t borrow = 0;
+            for (int k = 0; k < 8; k++) {
+                uint64_t t = (uint64_t)r.w[k] - q.w[k] - borrow;
+                r.w[k] = (uint32_t)t;
+                borrow = (t >> 32) & 1;
+            }
+            quotient.w[i / 32] |= (uint32_t)1 << (i % 32);
+        }
+    }
+    *remainder = r;
+    return quotient;
+}
+
+/* The low 256 bits of A * 2^S, 0 <= S < 256 */
+static Wide wide_shl(Wide a, int s) {
+    Wide r = {{0}};
+    int words = s / 32, bits = s % 32;
+    for (int i = 7; i >= words; i--) {
+        uint64_t v = (uint64_t)a.w[i - words] << bits;
+        if (bits && i - words > 0) v |= a.w[i - words - 1] >> (32 - bits);
+        r.w[i] = (uint32_t)v;
+    }
+    return r;
+}
+
+/* The number of bits of A, 0 if A is 0 */
+static int wide_bits(Wide a) {
+    for (int i = 7; i >= 0; i--)
+        if (a.w[i]) return 32 * i + 32 - __builtin_clz(a.w[i]);
+    return 0;
+}
+
+static bool wide_zero_p(Wide a) { return wide_bits(a) == 0; }
+
+/* N / D, both positive and below 2^128, rounded once -- to nearest, ties
+ * to even -- to BITS bits of precision, as number.c's wide_ratio_rounded
+ * does for a D within 63 bits.  The magnitude is between 2^-128 and 2^128,
+ * so a single-float's exponent is never out of range. */
+static double wide_rounded(Wide n, Wide d, int bits) {
+    /* Q = floor(N * 2^S / D), with BITS + 1 bits: one to round by */
+    int s = bits - (wide_bits(n) - wide_bits(d));
+    Wide q, r;
+    for (;;) {
+        q = wide_divide(s >= 0 ? wide_shl(n, s) : n, s >= 0 ? d : wide_shl(d, -s), &r);
+        if (wide_bits(q) > bits) break;
+        s++;
+    }
+    uint64_t whole = ((uint64_t)q.w[1] << 32) | q.w[0], mantissa = whole >> 1;
+    if ((whole & 1) && (!wide_zero_p(r) || (mantissa & 1))) mantissa++;
+    return ldexp((double)mantissa, 1 - s);
+}
+
+static void rational_arg(D x, int64_t *n, int64_t *d) {
+    if (DY_IS_INT(x)) { *n = DY_INT_VALUE(x); *d = 1; return; }
+    if (!dy_kind_p(x, DY_KIND_RATIO)) dy_error("not a rational", x);
+    DyRatio *r = DY_PTR(x);
+    *n = DY_INT_VALUE(r->numerator);
+    *d = DY_INT_VALUE(r->denominator);
+}
+
+/* The number of elements of a range of rationals from B by C, C not 0,
+ * below the bound A (KIND 1, up-to:) or not past it (KIND 2, through:):
+ * max(0, ceiling((A - B) / C)) or max(0, floor((A - B) / C) + 1), done
+ * exactly, though A - B and its quotient by C may be far beyond 63 bits
+ * where the count is not (Bugs10 C4).  #f if the count is beyond 63 bits. */
+static D rational_count(int kind, D a, D b, D c) {
+    int64_t an, ad, bn, bd, cn, cd;
+    rational_arg(a, &an, &ad);
+    rational_arg(b, &bn, &bd);
+    rational_arg(c, &cn, &cd);
+    if (cn == 0) dy_division_by_zero();
+    /* (A - B) / C = (AN BD - BN AD) CD / (AD BD CN) */
+    __int128 diff = (__int128)an * bd - (__int128)bn * ad;
+    if (diff == 0) return DY_INT(kind == 1 ? 0 : 1);
+    if ((diff < 0) != (cn < 0)) return DY_INT(0);
+    unsigned __int128 n = diff < 0 ? -(unsigned __int128)diff : (unsigned __int128)diff;
+    unsigned __int128 c_abs = cn < 0 ? -(unsigned __int128)cn : (unsigned __int128)cn;
+    Wide r, q = wide_divide(wide_mul(wide_of(n), wide_of((unsigned __int128)cd)),
+                            wide_mul(wide_of((unsigned __int128)ad * (unsigned __int128)bd),
+                                     wide_of(c_abs)),
+                            &r);
+    if (wide_bits(q) > 63) return DY_FALSE;
+    uint64_t count = ((uint64_t)q.w[1] << 32) | q.w[0];
+    if (count > DY_INT_MAX) return DY_FALSE;
+    if (kind == 2 || !wide_zero_p(r)) count++;
+    return count > DY_INT_MAX ? DY_FALSE : DY_INT((intptr_t)count);
+}
+
+/* A - B, of the rationals A and B, rounded once to the format of the float
+ * F, as Common Lisp converts the exact difference: it may be far beyond
+ * 63 bits (Bugs10 C4). */
+static D rational_difference(D a, D b, D f) {
+    int64_t an, ad, bn, bd;
+    rational_arg(a, &an, &ad);
+    rational_arg(b, &bn, &bd);
+    __int128 diff = (__int128)an * bd - (__int128)bn * ad;
+    if (diff == 0) return float_like(f, 0.0);
+    unsigned __int128 n = diff < 0 ? -(unsigned __int128)diff : (unsigned __int128)diff;
+    double v = wide_rounded(wide_of(n), wide_of((unsigned __int128)ad * (unsigned __int128)bd),
+                            dy_kind_p(f, DY_KIND_SINGLE_FLOAT) ? 24 : 53);
+    return float_like(f, diff < 0 ? -v : v);
+}
+
+/* (%range-steps kind a b c), of integers: for KIND 0 and 3, C not 0, the
  * arithmetic of a range of integers from B by C (chapter 12), done
  * exactly, whatever the size of A - B, which fits in 64 bits:
  *   0  the index at which A would be, (A - B) / C, if an integer and not
  *      negative; #f if not; #t if it is one beyond 63 bits
- *   1  the number of elements below the bound A (up-to:),
- *      max(0, ceiling((A - B) / C))
- *   2  the number not past the bound A (through:),
- *      max(0, floor((A - B) / C) + 1)
  *   3  (A - B) modulo C
- * A count beyond 63 bits is an integer overflow.  Of any C:
+ * Of rationals, C not 0, the number of elements of a range from B by C
+ * (rational_count), #f if it is beyond 63 bits:
+ *   1  below the bound A (up-to:), max(0, ceiling((A - B) / C))
+ *   2  not past the bound A (through:), max(0, floor((A - B) / C) + 1)
+ * Of any C:
  *   4  A + B * C, the element at the index B of a range from A by C: an
  *      integer overflow only if it is beyond 63 bits, not B * C
- *   5  the same, #f if it is beyond 63 bits */
+ *   5  the same, #f if it is beyond 63 bits
+ * Of rationals A and B and a float C:
+ *   6  A - B, rounded once to C's format (rational_difference) */
 PRIMITIVE(range_steps) {
     need(self, argc, 4, 4);
     intptr_t kind = int_arg(a0);
+    if (kind == 6) return rational_difference(a1, a2, a3);
+    if ((kind == 1 || kind == 2)
+        && !(DY_IS_INT(a1) && DY_IS_INT(a2) && DY_IS_INT(a3)))
+        return rational_count((int)kind, a1, a2, a3);
     int64_t a = int_arg(a1), b = int_arg(a2), c = int_arg(a3);
     if (kind >= 4) {
         __int128 e = (__int128)a + (__int128)b * c;
@@ -155,13 +301,11 @@ PRIMITIVE(range_steps) {
     case 1:
         if (r != 0 && (r > 0) == (c > 0)) q++;
         if (q <= 0) return DY_INT(0);
-        if (q > DY_INT_MAX) dy_integer_overflow();
-        return DY_INT(q);
+        return q > DY_INT_MAX ? DY_FALSE : DY_INT(q);
     case 2:
         if (r != 0 && (r > 0) != (c > 0)) q--;
         if (q < 0) return DY_INT(0);
-        if (q >= DY_INT_MAX) dy_integer_overflow();
-        return DY_INT(q + 1);
+        return q >= DY_INT_MAX ? DY_FALSE : DY_INT(q + 1);
     default:
         if (r != 0 && (r > 0) != (c > 0)) r += c;
         return DY_INT(r);

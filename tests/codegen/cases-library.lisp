@@ -4162,6 +4162,38 @@ last
 -4611686018427387903
 (0)
 ")
+ ;; A range's size is counted exactly, though its bound less its start,
+ ;; or their quotient by the step, is beyond 63 bits; it is clamped at 0
+ ;; and at size: first, and a difference of rationals by a float step is
+ ;; rounded once (chapter 12; Bugs10 C4).
+ (range-count-of-wide-bounds
+  "(print (range from: 1/2 up-to: 3000000000000000000))
+(print (range from: 0.0 up-to: 1e19 size: 3))
+(print (range from: 1e19 up-to: 0))
+(print (range from: 1/2 by: 1/1000000000000 through: 10000000 size: 2))
+(print (size (range from: 5/2 by: -1 up-to: 3000000000000000000)))
+(print (range from: -4611686018427387904 up-to: 4611686018427387903 size: 3))
+(print (range from: -4611686018427387904 through: 4611686018427387903 size: 3))
+(print (range from: 4611686018427387903/2 through: -4611686018427387903/3 by: -1/5 size: 5))
+(print (size (range from: 0.5 through: -1e30 by: 0.5)))
+(print (size (range from: 1/2 through: 4611686018427387903/2 by: 1/4611686018427387903 size: 9)))
+(print (size (range from: -4611686018427387903/3 up-to: 4611686018427387903 by: 1024.0)))
+(print (size (range from: -4611686018427387903/3 through: 4611686018427387903 by: 1024.0)))
+(print (size (range from: 570208001626381/992813 up-to: -632927399868971582 by: 41.04822198495553 size: 5)))"
+  "{range 1/2 by 1 size 3000000000000000000}
+{range 0.0 by 1 size 3}
+{range 1.0e19 by 1 size 0}
+{range 1/2 by 1/1000000000000 size 2}
+0
+{range -4611686018427387904 by 1 size 3}
+{range -4611686018427387904 by 1 size 3}
+{range 4611686018427387903/2 by -1/5 size 5}
+0
+9
+6004799503160661
+6004799503160662
+0
+")
  ;; A range whose step is zero meets another as test: says: = finds 1
  ;; and 1.0 the same, and the elements kept are the first range's
  ;; (Bugs07 B7)

@@ -22,7 +22,8 @@
 ;;;;   thread     ThreadSanitizer, gcc, in a debug build
 ;;;;
 ;;;; Every run has a 256 KB stack, so a tail call that is not a jump
-;;;; overflows it.  The output must be exactly the expected text; with
+;;;; overflows it, and 30 minutes (DYLAN_TEST_TIMEOUT, in seconds), so a
+;;;; program that loops fails instead of stalling the suite.  The output must be exactly the expected text; with
 ;;;; :error, the program must instead stop with an error whose message
 ;;;; contains the text, after writing the expected output; with
 ;;;; :compile-error, the compiler must report an error containing the text.
@@ -57,6 +58,14 @@
     (values (sb-ext:process-exit-code process)
             (get-output-stream-string out)
             (get-output-stream-string err))))
+
+(defparameter *time-limit*
+  (let ((given (sb-ext:posix-getenv "DYLAN_TEST_TIMEOUT")))
+    (or (and given (parse-integer given :junk-allowed t)) 1800))
+  "Seconds a test program may run (the environment variable
+DYLAN_TEST_TIMEOUT says otherwise).  GNU timeout ends it then, as a
+failure, so that a program that loops does not stall the suite, and is
+ended even if the runner itself is killed first.")
 
 (defparameter *run-environment*
   "ulimit -s 256; export DYLAN_GC_STRESS=1000 ASAN_OPTIONS=detect_stack_use_after_return=0:detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 TSAN_OPTIONS=halt_on_error=1"
@@ -99,10 +108,14 @@ the runtime turns it off itself (object.c), and this says so too.")
                                                    :optimize optimize :variant variant))
                          (list (format nil "~a: the C compiler failed on ~a" config c-file))
                          (multiple-value-bind (status out err)
-                             (run-captured (format nil "~a; ~:[~;export GC_MARKERS=1; ~]exec ~a" *run-environment*
+                             (run-captured (format nil "~a; ~:[~;export GC_MARKERS=1; ~]exec timeout -k 10 ~d ~a"
+                                                   *run-environment*
                                                    ;; Parallel marking, collecting
                                                    ;; this often, only spins.
-                                                   (eq variant :gc-stress) exe))
+                                                   (eq variant :gc-stress) *time-limit* exe))
+                           (when (= status 124)
+                             (setf err (format nil "timed out after ~d s~@[; ~a~]" *time-limit*
+                                               (and (plusp (length err)) err))))
                            (append
                             (unless (string= out expected)
                               (list (format nil "~a: output~%~a~%expected~%~a" config out expected)))

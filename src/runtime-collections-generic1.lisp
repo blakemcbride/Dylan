@@ -232,8 +232,10 @@ new instance of CLASS, by default FIRST's class-for-copy."
              (dylan-call dylan/apply proc
                          (mapcar (lambda (c) (library-element c key))
                                  collections))))
+      ;; The results' list read by its pairs, as the compiled library's
+      ;; %from-list reads it (Bugs09 B1)
       (if (subclass? class <sequence>)
-          (library-as class (mapcar #'value-at keys))
+          (sequence-of-class class (mapcar #'value-at keys))
           (let ((result
                   ;; An array is made with the first array's dimensions;
                   ;; anything else, by make alone, as the compiled library

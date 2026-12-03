@@ -58,9 +58,11 @@
   (iterate->list #'identity sequence))
 
 (defun list->sequence-like (sequence list)
-  "LIST as an instance of SEQUENCE's class-for-copy, by the library's own
-as if that is one of its classes."
-  (library-as (dylan-call dylan/class-for-copy sequence) list))
+  "LIST, the library's own list, as an instance of SEQUENCE's
+class-for-copy: read by its pairs, not by a program's methods on the
+iteration protocol, as the compiled library's %from-list reads it (Bugs09
+B1)."
+  (sequence-of-class (dylan-call dylan/class-for-copy sequence) list))
 
 (defparameter dylan/add
   (dylan%generic-fn
@@ -309,8 +311,7 @@ finds the same as VALUE, as REMOVE-ELEMENTS removes them."
                                        (true? (dylan-call test? a b)))
                                      elements-1))
                              (iterate->list #'identity seq-2))))
-      (library-as (dylan-call dylan/class-for-copy seq-1)
-                  (append elements-1 extra))))))
+      (list->sequence-like seq-1 (append elements-1 extra))))))
 
 (defparameter dylan/remove-duplicates
   (dylan%generic-fn
@@ -337,8 +338,7 @@ finds the same as VALUE, as REMOVE-ELEMENTS removes them."
            (push element kept))
          nil)
        seq)
-      (library-as (dylan-call dylan/class-for-copy seq)
-                  (reverse kept))))))
+      (list->sequence-like seq (reverse kept))))))
 
 (defparameter dylan/remove-duplicates!
   (dylan%generic-fn
@@ -608,9 +608,9 @@ strings; else a list's itself and any other's by its iteration protocol."
       (check-range-bounded "sort" seq))
     (let ((test? (dylan%find-keyword rest :test (lambda () dylan/<))))
       (dylan%find-keyword rest :stable (lambda () dylan%false)) ; Ignored
-      (library-as (dylan-call dylan/class-for-copy seq)
-                  (merge-sort-list (library-as <list> seq)
-                                   (lambda (x y) (true? (dylan-call test? x y)))))))))
+      (list->sequence-like seq
+                           (merge-sort-list (library-as <list> seq)
+                                            (lambda (x y) (true? (dylan-call test? x y)))))))))
 
 (defparameter dylan/sort!
   (dylan%generic-fn
@@ -812,51 +812,57 @@ a non-negative integer, and one that fits if it grows."
                     nil nil nil)
    nil))
 
+;;; The methods are on the classes the compiled library's are (Bugs09 B1):
+;;; a collection no method takes is no applicable method.
 (defparameter dylan/setter/element/
   (dylan%generic-fn
    'setter/element/
    (make-param-list `((mutable-collection ,<mutable-collection>)
                       (key ,<object>) (new-val ,<object>))
                     nil nil nil)
-   (lambda (collection key new-value)
-     (dylan-call dylan/error
-                 "(setter element) -- not defined for this collection type"
-                 collection key new-value))))
+   nil))
 
-(add-method
- dylan/setter/element/
- (dylan%function->method
-  (make-param-list `((mutable-sequence ,<mutable-sequence>)
-                     (key ,<integer>) (new-value ,<object>))
-                   nil nil nil)
-  (lambda (mut-seq key new-value)
+(defun sequence-element-setter (mut-seq key new-value)
+  "Set the element of MUT-SEQ at the index KEY denotes, if any (as for
+element), by the iteration protocol."
+  (let ((index (index-key key)))
     ;; No negative key is among them, as for element.
-    (do ((state (if (minusp key) nil (initial-state mut-seq))
+    (do ((state (if (and index (not (minusp index))) (initial-state mut-seq) nil)
                 (next-state mut-seq state))
          (k 0 (+ k 1)))
-        ((or (not state) (= k key))
+        ((or (not state) (= k index))
          (if state
              (progn
                (set-current-element mut-seq state new-value)
                new-value)
              (dylan-call dylan/error
                          "element: there is no element at the index ~s"
-                         key)))))))
+                         key))))))
 
-;;; Any other key: the index it denotes, if any, as for element.
 (add-method
  dylan/setter/element/
  (dylan%function->method
   (make-param-list `((mutable-sequence ,<mutable-sequence>)
                      (key ,<object>) (new-value ,<object>))
                    nil nil nil)
-  (lambda (mut-seq key new-value)
+  #'sequence-element-setter))
+
+;;; A list's, walking its pairs
+(add-method
+ dylan/setter/element/
+ (dylan%function->method
+  (make-param-list `((list ,<list>) (key ,<object>) (new-value ,<object>))
+                   nil nil nil)
+  (lambda (list key new-value)
     (let ((index (index-key key)))
-      (if index
-          (library-element-setter mut-seq index new-value)
-          (dylan-call dylan/error
-                      "element: there is no element at the index ~s"
-                      key))))))
+      (do ((rest (if (and index (not (minusp index))) list '()) (cdr rest))
+           (k 0 (+ k 1)))
+          ((or (atom rest) (= k index))
+           (cond ((consp rest) (setf (car rest) new-value))
+                 ((null rest)
+                  (dylan-call dylan/error
+                              "element: there is no element at the index ~s" key))
+                 (t (improper-list-tail rest)))))))))
 
 (add-method
  dylan/setter/element/

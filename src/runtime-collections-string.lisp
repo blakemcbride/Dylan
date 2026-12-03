@@ -56,19 +56,20 @@
     (check-as-bounded collection)
     (if (true? (library-instance? collection <byte-string>))
         collection
-        (let* ((size (collection-size collection))
-               (new-string (make-string size)))
-          (do ((state (initial-state collection)
-                      (next-state collection state))
-               (index 0 (+ index 1)))
-              ((not state) new-string)
-            ;; Its elements must be characters, as for element-setter.
-            (let ((character (current-element collection state)))
-              (unless (and (characterp character) (< (char-code character) 256))
-                (dylan-call dylan/error
-                            "a <byte-string> holds only 8-bit characters: ~s"
-                            character))
-              (setf (char new-string index) character))))))))
+        ;; The elements as the iteration gives them, then a string of that
+        ;; many, as the compiled library's as makes it: a list's iteration
+        ;; may be a program's, and its size its pairs' (Bugs09 B1)
+        (let ((characters
+                (iterate->list
+                 (lambda (character)
+                   ;; Its elements must be characters, as for element-setter.
+                   (unless (and (characterp character) (< (char-code character) 256))
+                     (dylan-call dylan/error
+                                 "a <byte-string> holds only 8-bit characters: ~s"
+                                 character))
+                   character)
+                 collection)))
+          (coerce characters 'simple-string))))))
 
 ;;; Chapter 12: <unicode-string> (see MAKE-UNICODE-STRING in compat.lisp)
 (add-method
@@ -138,10 +139,12 @@ above 255."
     (check-as-bounded collection)
     (if (true? (library-instance? collection <string>))
         collection
+        ;; The elements' list read by its pairs, as the compiled
+        ;; library's %from-list reads it (Bugs09 B1)
         (let ((elements (iterate->list #'identity collection)))
-          (library-as (let ((class (string-class-for class elements)))
-                        (if (eq class <string>) <byte-string> class))
-                      elements))))))
+          (sequence-of-class (let ((class (string-class-for class elements)))
+                               (if (eq class <string>) <byte-string> class))
+                             elements))))))
 
 ;;;
 ;;; BYTE-STRING MAKE yields a Lisp string

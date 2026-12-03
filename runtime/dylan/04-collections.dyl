@@ -62,8 +62,8 @@ module: dylan
 ;;; unbounded
 (define %collection-any?
   (method (f c)
-    (for ((state (initial-state c) (next-state c state)))
-         ((or (not state) (f (current-element c state))) (if state #t #f)))))
+    (for ((state (%initial-state c) (%next-state c state)))
+         ((or (not state) (f (%current-element c state))) (if state #t #f)))))
 
 ;;; F of each pair of elements of two lists of one length
 (define %list-every2?
@@ -93,6 +93,77 @@ module: dylan
 (define-generic-function final-state (collection))
 (define-generic-function previous-state (collection state))
 
+;;; The library reads a collection of one of its own classes, but a list,
+;;; by its own iteration protocol, not by a program's methods on these
+;;; generic functions, as the interactive implementation does (Bugs02
+;;; B10, Bugs09 B1): a direct instance of one of the classes below by the
+;;; bodies of the library's methods for its class (07-vectors.dyl to
+;;; 13-arrays.dyl), or the error that no method applies where the library
+;;; has none; any other collection, a list included, by the generic
+;;; function.  These are what the library calls.
+(define %vector-class?
+  (method (k)
+    (or (id? k <simple-object-vector>) (id? k <byte-string>) (id? k <unicode-string>))))
+
+(define %initial-state
+  (method (c)
+    (bind ((k (%object-class c)))
+      (cond ((%vector-class? k) (%vector-initial-state c))
+            ((or (id? k <stretchy-vector>) (id? k <deque>)) (if (zero? (%count c)) #f 0))
+            ((id? k <range>) (if (%range-index? c 0) 0 #f))
+            ((id? k <table>) (%table-from c 0))
+            ((id? k <%general-array>) (if (zero? (%vector-size (%data c))) #f 0))
+            (else: (initial-state c))))))
+
+(define %next-state
+  (method (c state)
+    (bind ((k (%object-class c)))
+      (cond ((%vector-class? k) (%vector-next-state c state))
+            ((or (id? k <stretchy-vector>) (id? k <deque>))
+             (bind ((j (binary+ state 1))) (if (binary< j (%count c)) j #f)))
+            ((id? k <range>)
+             (bind ((j (binary+ state 1)) (n (%size c)))
+               (if (or (not n) (binary< j n)) j #f)))
+            ((id? k <table>) (%table-next c state))
+            ((id? k <%general-array>)
+             (bind ((j (binary+ state 1))) (if (binary< j (%vector-size (%data c))) j #f)))
+            (else: (next-state c state))))))
+
+(define %current-element
+  (method (c state)
+    (bind ((k (%object-class c)))
+      (cond ((%vector-class? k) (%vector-element c state))
+            ((id? k <stretchy-vector>)
+             (%stretchy-check c state)
+             (%vector-element (%data c) state))
+            ((id? k <deque>) (%deque-element c state %no-default))
+            ((id? k <range>) (%range-element c state))
+            ((id? k <table>) (cdr (car (cdr state))))
+            ((id? k <%general-array>) (%vector-element (%data c) state))
+            (else: (current-element c state))))))
+
+(define %current-element-setter
+  (method (c state new-value)
+    (bind ((k (%object-class c)))
+      (cond ((%vector-class? k) (%vector-element-setter c state new-value))
+            ((id? k <stretchy-vector>)
+             (%stretchy-check c state)
+             (%vector-element-setter (%data c) state new-value))
+            ((id? k <deque>) (%deque-element-setter c state new-value))
+            ((id? k <range>) (error "no applicable method for (setter current-element)"))
+            ((id? k <table>) (%set-cdr! (car (cdr state)) new-value))
+            ((id? k <%general-array>) (%vector-element-setter (%data c) state new-value))
+            (else: (set! (current-element c state) new-value))))))
+
+(define %current-key
+  (method (c state)
+    (bind ((k (%object-class c)))
+      (cond ((or (%vector-class? k) (id? k <stretchy-vector>)) state)
+            ((or (id? k <deque>) (id? k <range>)) (error "no applicable method for current-key"))
+            ((id? k <table>) (car (car (cdr state))))
+            ((id? k <%general-array>) (%general-array-key c state))
+            (else: (current-key c state))))))
+
 (define-generic-function copy-state (collection state))
 (define-method copy-state ((c <collection>) state) state)
 
@@ -104,8 +175,8 @@ module: dylan
 ;;; iteration gives its keys in its natural order.  (The chapter's sample
 ;;; method, which conses them up, would reverse them.)
 (define-method key-sequence ((c <explicit-key-collection>))
-  (for ((state (initial-state c) (next-state c state))
-        (keys '() (cons (current-key c state) keys)))
+  (for ((state (%initial-state c) (%next-state c state))
+        (keys '() (cons (%current-key c state) keys)))
        ((not state) (%list-reverse keys))))
 
 (define-method key-sequence ((c <sequence>))
@@ -141,9 +212,9 @@ module: dylan
 (define-generic-function element (collection key #key default))
 
 (define-method element ((c <explicit-key-collection>) key #key (default %no-default))
-  (for ((state (initial-state c) (next-state c state)))
-       ((or (not state) (= (current-key c state) key))
-        (cond (state (current-element c state))
+  (for ((state (%initial-state c) (%next-state c state)))
+       ((or (not state) (= (%current-key c state) key))
+        (cond (state (%current-element c state))
               ((id? default %no-default) (error "element: there is no element for the key ~s" key))
               (else: default)))))
 
@@ -152,11 +223,11 @@ module: dylan
 (define %sequence-element
   (method (c key default)
     (bind ((index (%index-key key)))
-      (for ((state (and index (not (negative? index)) (initial-state c))
-                   (next-state c state))
+      (for ((state (and index (not (negative? index)) (%initial-state c))
+                   (%next-state c state))
             (k 0 (binary+ k 1)))
            ((or (not state) (binary= k index))
-            (cond (state (current-element c state))
+            (cond (state (%current-element c state))
                   ((id? default %no-default) (error "element: there is no element at the index ~s" key))
                   (else: default)))))))
 
@@ -172,21 +243,21 @@ module: dylan
 (define-generic-function (setter element) (collection key new-value))
 
 (define-method (setter element) ((c <mutable-explicit-key-collection>) key new-value)
-  (for ((state (initial-state c) (next-state c state)))
-       ((or (not state) (= (current-key c state) key))
+  (for ((state (%initial-state c) (%next-state c state)))
+       ((or (not state) (= (%current-key c state) key))
         (if state
-            (set! (current-element c state) new-value)
+            (%current-element-setter c state new-value)
             (error "element: there is no element for the key ~s" key)))))
 
 (define %sequence-element-setter
   (method (c key new-value)
     (bind ((index (%index-key key)))
-      (for ((state (and index (not (negative? index)) (initial-state c))
-                   (next-state c state))
+      (for ((state (and index (not (negative? index)) (%initial-state c))
+                   (%next-state c state))
             (k 0 (binary+ k 1)))
            ((or (not state) (binary= k index))
             (if state
-                (set! (current-element c state) new-value)
+                (%current-element-setter c state new-value)
                 (error "element: there is no element at the index ~s" key)))))))
 
 (define-method (setter element) ((c <mutable-sequence>) key new-value)
@@ -199,7 +270,7 @@ module: dylan
 
 (define-generic-function size (collection))
 (define-method size ((c <collection>))
-  (for ((state (initial-state c) (next-state c state))
+  (for ((state (%initial-state c) (%next-state c state))
         (n 0 (binary+ n 1)))
        ((not state) n)))
 
@@ -224,7 +295,7 @@ module: dylan
   (set! (element c key) new-value))
 
 (define-generic-function empty? (collection))
-(define-method empty? ((c <collection>)) (not (initial-state c)))
+(define-method empty? ((c <collection>)) (not (%initial-state c)))
 
 (define-generic-function class-for-copy (object))
 (define-method class-for-copy ((x <object>)) (%object-class x))
@@ -259,10 +330,10 @@ module: dylan
               (for ((l elements (cdr l)) (i 0 (binary+ i 1)))
                    ((id? l '()) result)
                 (%library-element-setter result i (car l)))
-              (for ((state (initial-state result) (next-state result state))
+              (for ((state (%initial-state result) (%next-state result state))
                     (l elements (cdr l)))
                    ((or (not state) (id? l '())) result)
-                (set! (current-element result state) (car l))))))))
+                (%current-element-setter result state (car l))))))))
 
 ;;; Mapping (chapter 12, "Collection Alignment").  Sequences are walked
 ;;; together; any other collections are aligned by the intersection of
@@ -274,14 +345,17 @@ module: dylan
     (if (%list-every? (method (c) (%instance? c <sequence>)) collections)
         (bind-methods ((loop (states)
                          (when (%list-every? (method (s) s) states)
-                           (function (%list-map2 current-element collections states))
-                           (loop (%list-map2 next-state collections states)))))
-          (loop (%list-map initial-state collections)))
+                           (function (%list-map2 %current-element collections states))
+                           (loop (%list-map2 %next-state collections states)))))
+          (loop (%list-map %initial-state collections)))
         ;; In increasing order if the first is a sequence, whichever
         ;; collection's keys bound them, as the interpreter visits them
-        (for-each ((key (%aligned-keys collections)))
-                  ()
-          (function (%list-map (method (c) (%library-element c key %no-default)) collections))))))
+        ;; (The keys' list by its pairs, not by a program's methods on
+        ;; the iteration protocol: for-each would call them, Bugs09 B1)
+        (for ((keys (%aligned-keys collections) (cdr keys)))
+             ((id? keys '()) #f)
+          (bind ((key (car keys)))
+            (function (%list-map (method (c) (%library-element c key %no-default)) collections)))))))
 
 ;;; Whether each of COLLECTIONS is a sequence, which for-each walks with
 ;;; the others in step (compiler/front/macros.lisp)
@@ -339,9 +413,9 @@ module: dylan
 
 (define-method do ((f <function>) (c <collection>) #rest more)
   (if (id? more '())
-      (for ((state (initial-state c) (next-state c state)))
+      (for ((state (%initial-state c) (%next-state c state)))
            ((not state) #f)
-        (f (current-element c state)))
+        (f (%current-element c state)))
       (%each-group (cons c more) (method (arguments) (apply f arguments))))
   #f)
 
@@ -371,11 +445,12 @@ module: dylan
                            ;; An array is made with its dimensions
                            (%make-array (dimensions (car collections)) #f)
                            (%make-empty class))))
-          (for-each ((key (%aligned-keys collections)))
-                    ()
-            (%library-element-setter
-             result key
-             (apply f (%list-map (method (c) (%library-element c key %no-default)) collections))))
+          (for ((keys (%aligned-keys collections) (cdr keys)))
+               ((id? keys '()))
+            (bind ((key (car keys)))
+              (%library-element-setter
+               result key
+               (apply f (%list-map (method (c) (%library-element c key %no-default)) collections)))))
           result)
         (bind ((results '()))
           (%each-group collections
@@ -393,21 +468,21 @@ module: dylan
         ;; elements already replaced when TARGET is also a source.  The
         ;; walk stops when TARGET or any source runs out: the sources may
         ;; be unbounded.
-        (for ((state (initial-state target) (next-state target state))
-              (states (%list-map initial-state collections)
-                      (%list-map2 next-state collections states)))
+        (for ((state (%initial-state target) (%next-state target state))
+              (states (%list-map %initial-state collections)
+                      (%list-map2 %next-state collections states)))
              ((or (not state) (not (%list-every? (method (s) s) states))) target)
-          (set! (current-element target state)
-                (apply f (%list-map2 current-element collections states))))
+          (%current-element-setter target state (apply f (%list-map2 %current-element collections states))))
         ;; The target's keys aligned with the sources' as theirs are, as
         ;; in the interpreter: a table's asked of each key, not by
         ;; intersection and member? (Bugs02 B10)
         (bind ((keys (%common-keys (cons target collections))))
-          (for-each ((key keys))
-                    ()
-            (%library-element-setter
-             target key
-             (apply f (%list-map (method (c) (%library-element c key %no-default)) collections))))
+          (for ((keys keys (cdr keys)))
+               ((id? keys '()))
+            (bind ((key (car keys)))
+              (%library-element-setter
+               target key
+               (apply f (%list-map (method (c) (%library-element c key %no-default)) collections)))))
           target))))
 
 (define-generic-function any? (procedure collection #rest more-collections))
@@ -415,9 +490,9 @@ module: dylan
 (define-method any? ((f <function>) (c <collection>) #rest more)
   (bind-exit (return)
     (if (id? more '())
-        (for ((state (initial-state c) (next-state c state)))
+        (for ((state (%initial-state c) (%next-state c state)))
              ((not state) #f)
-          (bind ((v (f (current-element c state))))
+          (bind ((v (f (%current-element c state))))
             (when v (return v))))
         (%each-group (cons c more)
                      (method (arguments)
@@ -430,9 +505,9 @@ module: dylan
 (define-method every? ((f <function>) (c <collection>) #rest more)
   (bind-exit (return)
     (if (id? more '())
-        (for ((state (initial-state c) (next-state c state)))
+        (for ((state (%initial-state c) (%next-state c state)))
              ((not state) #f)
-          (unless (f (current-element c state)) (return #f)))
+          (unless (f (%current-element c state)) (return #f)))
         (%each-group (cons c more)
                      (method (arguments)
                        (unless (apply f arguments) (return #f)))))
@@ -444,19 +519,19 @@ module: dylan
 ;;; iteration of the library does.
 (define-method reduce ((f <function>) initial-value (c <collection>))
   (bind ((value initial-value))
-    (for ((state (initial-state c) (next-state c state)))
+    (for ((state (%initial-state c) (%next-state c state)))
          ((not state) value)
-      (set! value (f value (current-element c state))))))
+      (set! value (f value (%current-element c state))))))
 
 (define-generic-function reduce1 (procedure collection))
 
 (define-method reduce1 ((f <function>) (c <collection>))
-  (bind ((state (initial-state c)))
+  (bind ((state (%initial-state c)))
     (unless state (error "reduce1: the collection is empty"))
-    (bind ((value (current-element c state)))
-      (for ((state (next-state c state) (next-state c state)))
+    (bind ((value (%current-element c state)))
+      (for ((state (%next-state c state) (%next-state c state)))
            ((not state) value)
-        (set! value (f value (current-element c state)))))))
+        (set! value (f value (%current-element c state)))))))
 
 (define-generic-function member? (value collection #key test))
 
@@ -465,8 +540,8 @@ module: dylan
 
 (define %collection-member?
   (method (value c test)
-    (for ((state (initial-state c) (next-state c state)))
-         ((or (not state) (test value (current-element c state)))
+    (for ((state (%initial-state c) (%next-state c state)))
+         ((or (not state) (test value (%current-element c state)))
           (if state #t #f)))))
 
 (define-generic-function find-key (collection procedure #key skip failure))
@@ -475,13 +550,13 @@ module: dylan
 (define-method find-key ((c <collection>) (f <function>) #key (skip 0) (failure #f))
   (bind ((sequence? (%instance? c <sequence>)))
     (bind-exit (return)
-      (for ((state (initial-state c) (next-state c state))
+      (for ((state (%initial-state c) (%next-state c state))
             (index 0 (binary+ index 1)))
            ((not state) failure)
-        (when (f (current-element c state))
+        (when (f (%current-element c state))
           ;; A skip below 1 skips none
           (if (not (binary< 0 skip))
-              (return (if sequence? index (current-key c state)))
+              (return (if sequence? index (%current-key c state)))
               (set! skip (binary- skip 1))))))))
 
 (define-generic-function replace-elements! (mutable-collection predicate new-value-fn #key count))
@@ -489,12 +564,12 @@ module: dylan
 (define-method replace-elements! ((c <mutable-collection>) (predicate <function>)
                                   (new-value-fn <function>) #key count)
   ;; A count below 1 replaces none
-  (for ((state (initial-state c) (next-state c state))
+  (for ((state (%initial-state c) (%next-state c state))
         (left count left))
        ((or (not state) (and left (not (binary< 0 left)))) c)
-    (bind ((e (current-element c state)))
+    (bind ((e (%current-element c state)))
       (when (predicate e)
-        (set! (current-element c state) (new-value-fn e))
+        (%current-element-setter c state (new-value-fn e))
         (when left (set! left (binary- left 1)))))))
 
 ;;; START and END must be indexes of the sequence S, END exclusive and not
@@ -514,14 +589,14 @@ module: dylan
   (when (%instance? c <sequence>)
     (%check-start-end "fill!: bad start: or end: for ~s: ~s ~s" c start end))
   (if (%instance? c <sequence>)
-      (for ((state (initial-state c) (next-state c state))
+      (for ((state (%initial-state c) (%next-state c state))
             (index 0 (binary+ index 1)))
            ((or (not state) (and end (not (binary< index end)))) c)
         (unless (binary< index start)
-          (set! (current-element c state) value)))
-      (for ((state (initial-state c) (next-state c state)))
+          (%current-element-setter c state value)))
+      (for ((state (%initial-state c) (%next-state c state)))
            ((not state) c)
-        (set! (current-element c state) value))))
+        (%current-element-setter c state value))))
 
 ;;; Equality (chapter 9): collections are = when they have the same keys
 ;;; and the elements of the same key are =.
@@ -539,10 +614,10 @@ module: dylan
 
 (define-method binary= ((x <sequence>) (y <sequence>))
   (bind-exit (return)
-    (for ((sx (initial-state x) (next-state x sx))
-          (sy (initial-state y) (next-state y sy)))
+    (for ((sx (%initial-state x) (%next-state x sx))
+          (sy (%initial-state y) (%next-state y sy)))
          ((or (not sx) (not sy)) (and (not sx) (not sy)))
-      (unless (= (current-element x sx) (current-element y sy))
+      (unless (= (%current-element x sx) (%current-element y sy))
         (return #f)))))
 
 ;;; Collections that are = have = keys and elements, whatever their
@@ -563,9 +638,9 @@ module: dylan
                                                    (=hash (cdr (car (cdr state))))))
                           72057594037927935)))
            ((not state) h))
-      (for ((state (initial-state c) (next-state c state))
-            (h 0 (%logand (binary+ h (%entry-hash (=hash (current-key c state))
-                                                   (=hash (current-element c state))))
+      (for ((state (%initial-state c) (%next-state c state))
+            (h 0 (%logand (binary+ h (%entry-hash (=hash (%current-key c state))
+                                                   (=hash (%current-element c state))))
                           72057594037927935)))
            ((not state) h))))
 
@@ -575,9 +650,9 @@ module: dylan
             (h 0 (%logand (binary+ h (%entry-hash i (=hash (%library-element s i %no-default))))
                           72057594037927935)))
            ((not (binary< i (%library-size s))) h))
-      (for ((state (initial-state s) (next-state s state))
+      (for ((state (%initial-state s) (%next-state s state))
             (i 0 (binary+ i 1))
-            (h 0 (%logand (binary+ h (%entry-hash i (=hash (current-element s state))))
+            (h 0 (%logand (binary+ h (%entry-hash i (=hash (%current-element s state))))
                           72057594037927935)))
            ((not state) h))))
 
@@ -585,8 +660,8 @@ module: dylan
 ;;; them, as a list.
 (define %iterated-elements
   (method (c)
-    (for ((state (initial-state c) (next-state c state))
-          (l '() (cons (current-element c state) l)))
+    (for ((state (%initial-state c) (%next-state c state))
+          (l '() (cons (%current-element c state) l)))
          ((not state) (%list-reverse l)))))
 
 ;;; The collection C as a list, as the library's own as makes one, not by
@@ -625,9 +700,13 @@ module: dylan
          ;; refuses an <empty-list> with elements and an empty <pair>.
          ;; The elements as the collection's iteration gives them, as do
          ;; and shallow-copy see them, not as element finds them by key.
-         (bind ((result (%map-as (if (%subclass? class <list>) <list> class)
-                                 identity
-                                 (list (if (%instance? c <sequence>) c (%iterated-elements c))))))
+         ;; A collection that is not a sequence: its elements' list by its
+         ;; pairs, not by a program's methods on the iteration protocol
+         ;; (Bugs09 B1).
+         (bind ((result (if (%instance? c <sequence>)
+                            (%map-as (if (%subclass? class <list>) <list> class) identity (list c))
+                            (%from-list (if (%subclass? class <list>) <list> class)
+                                        (%iterated-elements c)))))
            (if (%instance? result class)
                result
                (error "as: ~s cannot be converted to ~s" c class))))

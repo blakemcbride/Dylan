@@ -193,7 +193,9 @@ module: dylan
   (bind ((kept (%remove-elements (%elements d) value test count)))
     (set! (%count d) 0)
     (set! (%first d) 0)
-    (for-each ((e kept)) () (%deque-push-last d e))
+    ;; The list by its pairs, not by a program's methods on the iteration
+    ;; protocol (Bugs09 B1)
+    (for ((l kept (cdr l))) ((id? l '())) (%deque-push-last d (car l)))
     d))
 
 ;;; In place too, as in the Common Lisp implementation
@@ -201,5 +203,5 @@ module: dylan
   (bind ((kept (%list-remove-duplicates (%elements d) test)))
     (set! (%count d) 0)
     (set! (%first d) 0)
-    (for-each ((e kept)) () (%deque-push-last d e))
+    (for ((l kept (cdr l))) ((id? l '())) (%deque-push-last d (car l)))
     d))

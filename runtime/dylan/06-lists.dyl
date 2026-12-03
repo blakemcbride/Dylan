@@ -231,9 +231,14 @@ module: dylan
                          (else: (%improper-list-tail l)))))
     (loop l '())))
 
-;;; Dotted lists are = when their elements and final cdrs are.
-(define-method binary= ((x <pair>) (y <pair>))
-  (and (= (car x) (car y)) (= (cdr x) (cdr y))))
+;;; Dotted lists are = when their elements and final cdrs are.  Two lists
+;;; are walked by their pairs to the end, as in the interactive
+;;; implementation, not by a program's methods on the iteration protocol
+;;; (Bugs09 B1).
+(define-method binary= ((x <list>) (y <list>))
+  (if (and (%pair? x) (%pair? y))
+      (and (= (car x) (car y)) (= (cdr x) (cdr y)))
+      (and (id? x '()) (id? y '()))))
 
 ;;; =hash of a list: a proper one's is any sequence's of its elements; a
 ;;; dotted one hashes as though its final tail were one more element; and

@@ -193,13 +193,20 @@ simple object vector."
         (check-as-bounded dimensions)
         (let ((instance (dylan%make-<object> <%general-array>))
               (dim-list
-                (iterate->list
+                (mapcar
                  (lambda (elem)
                    ;; Chapter 12: non-negative integers.
                    (if (not (and (integerp elem) (not (minusp elem))))
                        (bad-dimensions)
                        elem))
-                 dimensions)))
+                 ;; A list by its pairs, not by a program's methods on the
+                 ;; iteration protocol, as the compiled library reads it
+                 ;; (Bugs09 B1)
+                 (if (listp dimensions)
+                     (loop for tail = dimensions then (list-rest (cdr tail))
+                           while tail
+                           collect (car tail))
+                     (iterate->list #'identity dimensions)))))
           (check-room (cl:reduce #'* dim-list) 8)
           ;; One dimension: a <simple-object-vector>, as in a compiled
           ;; program (a vector is an array of one dimension).
@@ -360,7 +367,7 @@ in a compiled program."
 (add-method
  dylan/current-key
  (dylan%function->method
-  (make-param-list `((array ,<array>) (state ,<integer>)) nil nil nil)
+  (make-param-list `((array ,<%general-array>) (state ,<integer>)) nil nil nil)
   (lambda (array state)
     (coerce (row-major-indices (dylan-call dylan/get-array-dimensions array) state)
             'simple-vector))))
@@ -372,7 +379,7 @@ in a compiled program."
 (add-method
  dylan/setter/current-element/
  (dylan%function->method
-  (make-param-list `((array ,<array>) (state ,<integer>) (new-value ,<object>))
+  (make-param-list `((array ,<%general-array>) (state ,<integer>) (new-value ,<object>))
                    nil nil nil)
   ;; The state is the element's row-major index.
   (lambda (array state new-value)

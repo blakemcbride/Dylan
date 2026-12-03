@@ -35,9 +35,12 @@ module: dylan
       (when (binary< (binary* 2 (%vector-size old)) (%count t))
         (bind ((new (%make-vector (binary* 4 (%vector-size old)) '())))
           (set! (%buckets t) new)
+          ;; Each bucket's list by its pairs, not by a program's methods on
+          ;; the iteration protocol (Bugs09 B1)
           (dotimes (i (%vector-size old))
-            (for-each ((entry (%vector-element old i))) ()
-              (bind ((k (%bucket-index t (car entry))))
+            (for ((l (%vector-element old i) (cdr l))) ((id? l '()))
+              (bind ((entry (car l))
+                     (k (%bucket-index t (car entry))))
                 (%vector-element-setter new k (cons entry (%vector-element new k)))))))))))
 
 (define-method size ((t <table>)) (%count t))
@@ -112,8 +115,8 @@ module: dylan
   (%set-cdr! (car (cdr state)) new-value))
 
 (define-method key-sequence ((t <table>))
-  (for ((state (initial-state t) (next-state t state))
-        (keys '() (cons (current-key t state) keys)))
+  (for ((state (%initial-state t) (%next-state t state))
+        (keys '() (cons (%current-key t state) keys)))
        ((not state) keys)))
 
 ;;; The keys of T, a table of the library's own, as its iteration gives
@@ -151,6 +154,6 @@ module: dylan
 ;;; Chapter 11: the copy is made by make of the class-for-copy.
 (define-method shallow-copy ((t <table>))
   (bind ((copy (%make-empty (class-for-copy t))))
-    (for ((state (initial-state t) (next-state t state)))
+    (for ((state (%initial-state t) (%next-state t state)))
          ((not state) copy)
-      (%library-element-setter copy (current-key t state) (current-element t state)))))
+      (%library-element-setter copy (%current-key t state) (%current-element t state)))))

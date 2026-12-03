@@ -8,8 +8,8 @@ module: dylan
 
 (define %elements
   (method (s)
-    (for ((state (initial-state s) (next-state s state))
-          (l '() (cons (current-element s state) l)))
+    (for ((state (%initial-state s) (%next-state s state))
+          (l '() (cons (%current-element s state) l)))
          ((not state) (%list-reverse l)))))
 
 ;;; The elements of S as a list, as the library reads them: a vector,
@@ -206,9 +206,9 @@ module: dylan
 (define-method copy-sequence ((s <sequence>) #key (start 0) end)
   (unless end (%check-range-bounded "copy-sequence" s))
   (%check-start-end "copy-sequence: bad start: or end: for ~s: ~s ~s" s start end)
-  (%copy-like s (for ((state (initial-state s) (next-state s state))
+  (%copy-like s (for ((state (%initial-state s) (%next-state s state))
                       (index 0 (binary+ index 1))
-                      (l '() (if (binary< index start) l (cons (current-element s state) l))))
+                      (l '() (if (binary< index start) l (cons (%current-element s state) l))))
                      ((or (not state) (and end (not (binary< index end))))
                       (%list-reverse l)))))
 
@@ -304,18 +304,18 @@ module: dylan
   (unless (%library-size insert)
     (error "replace-subsequence!: the sequence is too short"))
   (bind ((elements (%elements insert))
-         (state (for ((state (initial-state target) (next-state target state))
+         (state (for ((state (%initial-state target) (%next-state target state))
                       (index 0 (binary+ index 1)))
                      ((or (not state) (= index start)) state))))
-    (for ((s state (next-state target s))
+    (for ((s state (%next-state target s))
           (l elements (cdr l)))
          ((id? l '()))
       (unless s
         (error "replace-subsequence!: the sequence is too short")))
-    (for ((s state (next-state target s))
+    (for ((s state (%next-state target s))
           (l elements (cdr l)))
          ((id? l '()) target)
-      (set! (current-element target s) (car l)))))
+      (%current-element-setter target s (car l)))))
 
 ;;; Reversing and sorting
 
@@ -337,10 +337,10 @@ module: dylan
         (for ((l l (cdr l)) (i 0 (binary+ i 1)))
              ((id? l '()) s)
           (%library-element-setter s i (car l)))
-        (for ((state (initial-state s) (next-state s state))
+        (for ((state (%initial-state s) (%next-state s state))
               (l l (cdr l)))
              ((or (not state) (id? l '())) s)
-          (set! (current-element s state) (car l))))))
+          (%current-element-setter s state (car l))))))
 
 ;;; A deque's too as the library reads it, as the interpreter's method
 ;;; reads it (Bugs08 B5)
@@ -433,14 +433,14 @@ module: dylan
 ;;; last takes default: too (design note 2).
 (define-generic-function last (sequence #key default))
 (define-method last ((s <sequence>) #key (default %no-default))
-  (bind ((state (initial-state s)))
+  (bind ((state (%initial-state s)))
     (cond ((not (%library-size s)) (error "last: the sequence is unbounded"))
           ((not state)
            (if (id? default %no-default) (error "last: the sequence is empty") default))
           (else:
-           (for ((state state (next-state s state))
+           (for ((state state (%next-state s state))
                  (previous state state))
-                ((not state) (current-element s previous)))))))
+                ((not state) (%current-element s previous)))))))
 
 (define-generic-function (setter last) (sequence new-value))
 (define-method (setter last) ((s <mutable-sequence>) new-value)
@@ -465,8 +465,8 @@ module: dylan
          (p '())
          (ptail #f)
          (m 0)
-         (pstate (initial-state pattern))
-         (state (initial-state big))
+         (pstate (%initial-state pattern))
+         (state (%initial-state big))
          ;; The elements of BIG read from INDEX on, HAVE of them, the last
          ;; in the pair TAIL
          (window '())
@@ -476,20 +476,20 @@ module: dylan
                      ;; Has PATTERN more than HAVE elements?
                      (cond ((binary< have m) #t)
                            (pstate
-                            (bind ((cell (list (current-element pattern pstate))))
+                            (bind ((cell (list (%current-element pattern pstate))))
                               (if (id? p '()) (set! p cell) (%set-cdr! ptail cell))
                               (set! ptail cell)
                               (set! m (binary+ m 1))
-                              (set! pstate (next-state pattern pstate))
+                              (set! pstate (%next-state pattern pstate))
                               #t))
                            (else: #f)))
                    (fill ()
                      (when (and state (longer?))
-                       (bind ((cell (list (current-element big state))))
+                       (bind ((cell (list (%current-element big state))))
                          (if (id? window '()) (set! window cell) (%set-cdr! tail cell))
                          (set! tail cell)
                          (set! have (binary+ have 1))
-                         (set! state (next-state big state))
+                         (set! state (%next-state big state))
                          (fill))))
                    (matches? (w p)
                      (cond ((id? p '()) #t)
@@ -509,7 +509,7 @@ module: dylan
                             (set! have (binary- have 1))
                             (search (binary+ index 1) left))
                            (state
-                            (set! state (next-state big state))
+                            (set! state (%next-state big state))
                             (search (binary+ index 1) left))
                            (else: #f))))
       (if (binary< count 1) #f (search 0 count)))))

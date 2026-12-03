@@ -107,7 +107,33 @@
 (declaim (ftype function range-size range-ref
                          deque-count deque-ref deque-check))
 
-(defun initial-state (collection)
+;;; The library reads a collection of one of its own classes but a list by
+;;; its own iteration protocol, not by a program's methods, as the compiled
+;;; library does (Bugs02 B10, Bugs09 B1); a list, as there, and a
+;;; collection of a program's class, by the generic functions.  The
+;;; library's own are copies of the generic functions made when it is
+;;; loaded (SNAPSHOT-LIBRARY-COLLECTION-METHODS, below).
+(defvar *library-classes*)
+(defvar *library-initial-state*)
+(defvar *library-next-state*)
+(defvar *library-current-element*)
+(defvar *library-current-element-setter*)
+(defvar *library-current-key*)
+(declaim (inline own-protocol))
+(defun own-protocol (collection own generic-function)
+  "OWN, the library's copy of GENERIC-FUNCTION, for a collection of one of
+the library's classes but a list (every collection of one is a direct
+instance of a concrete class: a vector, string, stretchy vector, deque,
+range, table or array), once the library is loaded; else GENERIC-FUNCTION."
+  (if (and own (not (listp collection)) (gethash (get-type collection) *library-classes*))
+      own
+      generic-function))
+
+;;; Each is the library's own (OWN true) or the program's: the program's
+;;; own for-each statement (DYLAN%FOR-EACH) calls the generic functions, as
+;;; a compiled program's does.
+(declaim (inline protocol-initial-state protocol-next-state protocol-current-element))
+(defun protocol-initial-state (collection own)
   (cond ((and (listp collection) *fast-iterate-list*)
          (if (consp collection) collection nil))
         ((and (simple-vector-p collection) *fast-iterate-vector*)
@@ -119,10 +145,14 @@
         ((and *fast-iterate-deque* (instance? collection)
               (eq (instance.class collection) <deque>))
          (if (plusp (deque-count collection)) 0 nil))
-        (t (lisp-state (dylan-call dylan/initial-state collection)))))
+        (t (lisp-state (dylan-call (if own
+                                       (own-protocol collection *library-initial-state*
+                                                     dylan/initial-state)
+                                       dylan/initial-state)
+                                   collection)))))
 (defun final-state (collection)
   (lisp-state (dylan-call dylan/final-state collection)))
-(defun next-state (collection state)
+(defun protocol-next-state (collection state own)
   (cond ((and (listp collection) *fast-iterate-list*)
          (and (consp state) (list-rest (cdr state))))
         ((and (simple-vector-p collection) *fast-iterate-vector*
@@ -137,13 +167,16 @@
               (eq (instance.class collection) <deque>))
          (let ((next (+ state 1)))
            (and (< next (deque-count collection)) next)))
-        (t (lisp-state (dylan-call dylan/next-state collection
-                                   (dylan-state state))))))
+        (t (lisp-state (dylan-call (if own
+                                       (own-protocol collection *library-next-state*
+                                                     dylan/next-state)
+                                       dylan/next-state)
+                                   collection (dylan-state state))))))
 (defun previous-state (collection state)
   (lisp-state (dylan-call dylan/previous-state collection (dylan-state state))))
 (defun copy-state (collection state)
   (lisp-state (dylan-call dylan/copy-state collection (dylan-state state))))
-(defun current-element (collection state)
+(defun protocol-current-element (collection state own)
   (cond ((and (listp collection) *fast-iterate-list*)
          (car state))
         ((and (simple-vector-p collection) *fast-iterate-vector*
@@ -156,13 +189,25 @@
         ((and *fast-iterate-deque* (integerp state) (instance? collection)
               (eq (instance.class collection) <deque>))
          (deque-ref collection (deque-check collection state)))
-        (t (dylan-call dylan/current-element collection
-                       (dylan-state state)))))
+        (t (dylan-call (if own
+                           (own-protocol collection *library-current-element*
+                                         dylan/current-element)
+                           dylan/current-element)
+                       collection (dylan-state state)))))
+(defun initial-state (collection) (protocol-initial-state collection t))
+(defun next-state (collection state) (protocol-next-state collection state t))
+(defun current-element (collection state) (protocol-current-element collection state t))
+(defun program-initial-state (collection) (protocol-initial-state collection nil))
+(defun program-next-state (collection state) (protocol-next-state collection state nil))
+(defun program-current-element (collection state)
+  (protocol-current-element collection state nil))
 (defun current-key (collection state)
-  (dylan-call dylan/current-key collection (dylan-state state)))
+  (dylan-call (own-protocol collection *library-current-key* dylan/current-key)
+              collection (dylan-state state)))
 (defun set-current-element (collection state new-value)
-  (dylan-call dylan/setter/current-element/ collection (dylan-state state)
-              new-value))
+  (dylan-call (own-protocol collection *library-current-element-setter*
+                            dylan/setter/current-element/)
+              collection (dylan-state state) new-value))
 
 ;;; The library's own size and element.  A program may add methods to
 ;;; size, element and (setter element) for the library's classes, but they
@@ -176,6 +221,7 @@
 
 (defvar *library-classes* nil
   "The classes the library defines, once it is loaded: a hash set.")
+(defvar *library-current-element-setter* nil)
 (defvar *library-size* nil)
 (defvar *library-element* nil)
 (defvar *library-element-setter* nil)
@@ -329,6 +375,8 @@ size, element, (setter element) and as."
           *library-next-state* (snapshot-generic-function dylan/next-state)
           *library-current-element* (snapshot-generic-function dylan/current-element)
           *library-current-key* (snapshot-generic-function dylan/current-key)
+          *library-current-element-setter*
+          (snapshot-generic-function dylan/setter/current-element/)
           *library-member?* (snapshot-generic-function dylan/member?)
           *library-key-sequence* (snapshot-generic-function dylan/key-sequence)
           *library-intersection* (snapshot-generic-function dylan/intersection)
@@ -430,26 +478,28 @@ row-major INDEX, and the index in it."
 ;;
 ;; INITIAL-STATE
 ;;
+;;; The library's iteration protocol methods are on the classes the
+;;; compiled library's are (runtime/dylan), so that a program's method on
+;;; one of the library's classes replaces one of them, or is more or less
+;;; specific than one, as it is there (Bugs09 B1).  A collection with no
+;;; iteration protocol is no applicable method, as there.
 (defparameter dylan/initial-state
-  (dylan%generic-fn
-   'initial-state one-collection
-   ;; A collection with no iteration protocol: the compiled library's
-   ;; error, which names no collection -- printing one iterates it.
-   (lambda (collection)
-     (declare (ignore collection))
-     (dylan-call dylan/error "no applicable method for initial-state"))))
+  (dylan%generic-fn 'initial-state one-collection nil))
+
+(defparameter +array-classes+
+  (list <simple-object-vector> <byte-string> <unicode-string> <stretchy-vector>
+        <%general-array>)
+  "The library's classes of arrays with storage, whose state is the
+row-major index of an element, each with its own state methods, as in the
+compiled library.")
 
 (add-method dylan/initial-state
-            (state-method-1 'null <empty-list>
-                     (lambda (null) (declare (ignore null)) nil)))
-(add-method dylan/initial-state
             (state-method-1 'list <list> #'identity))
-;;; An array's state, a vector's included, is the row-major index of its
-;;; element, as in the compiled library.
-(add-method dylan/initial-state
-            (state-method-1 'array <array>
-                     (lambda (array)
-                       (if (plusp (array-count array)) 0 nil))))
+(dolist (class +array-classes+)
+  (add-method dylan/initial-state
+              (state-method-1 'array class
+                       (lambda (array)
+                         (if (plusp (array-count array)) 0 nil)))))
 (add-method dylan/initial-state
             (state-method-1 'deque <deque>
                      (lambda (deque)
@@ -484,11 +534,12 @@ row-major INDEX, and the index in it."
 ;;;                      (lambda (string)
 ;;;                        (let ((length (length string)))
 ;;;                          (if (zerop length) nil (- length 1))))))
-(add-method dylan/final-state           ; Not specified in the manual
-            (state-method-1 'array <array>
-                     (lambda (array)
-                       (let ((count (array-count array)))
-                         (if (plusp count) (- count 1) nil)))))
+(dolist (class +array-classes+)          ; Not specified in the manual
+  (add-method dylan/final-state
+              (state-method-1 'array class
+                       (lambda (array)
+                         (let ((count (array-count array)))
+                           (if (plusp count) (- count 1) nil))))))
 (add-method dylan/final-state
             (state-method-1 'range <range>
                      (lambda (range)
@@ -522,13 +573,14 @@ row-major INDEX, and the index in it."
     (declare (ignore list))
     (list-rest (cdr state)))))
 
-(add-method                             ; The row-major index
- dylan/next-state
- (state-method
-  (make-param-list `((array ,<array>) (state ,<integer>)) nil nil nil)
-  (lambda (array state)
-    (let ((next (+ state 1)))
-      (if (< next (array-count array)) next nil)))))
+(dolist (class +array-classes+)          ; The row-major index
+  (add-method
+   dylan/next-state
+   (state-method
+    (make-param-list `((array ,class) (state ,<integer>)) nil nil nil)
+    (lambda (array state)
+      (let ((next (+ state 1)))
+        (if (< next (array-count array)) next nil))))))
 
 (add-method
  dylan/next-state
@@ -572,13 +624,14 @@ row-major INDEX, and the index in it."
 (defparameter dylan/previous-state
   (dylan%generic-fn 'previous-state one-collection-and-a-state nil))
 
-(add-method                             ; The row-major index
- dylan/previous-state
- (state-method
-  (make-param-list `((array ,<array>) (state ,<integer>)) nil nil nil)
-  (lambda (array state)
-    (declare (ignore array))
-    (if (zerop state) nil (- state 1)))))
+(dolist (class +array-classes+)          ; The row-major index
+  (add-method
+   dylan/previous-state
+   (state-method
+    (make-param-list `((array ,class) (state ,<integer>)) nil nil nil)
+    (lambda (array state)
+      (declare (ignore array))
+      (if (zerop state) nil (- state 1))))))
 
 (add-method
  dylan/previous-state
@@ -607,7 +660,7 @@ row-major INDEX, and the index in it."
 (add-method
  dylan/current-element
  (dylan%function->method
-  (make-param-list `((array ,<array>) (state ,<integer>)) nil nil nil)
+  (make-param-list `((array ,<%general-array>) (state ,<integer>)) nil nil nil)
   (lambda (array state) (array-row-major-ref array state))))
 (add-method
  dylan/current-element
@@ -616,11 +669,11 @@ row-major INDEX, and the index in it."
   (lambda (vec state)
     (unless (< -1 state (length vec)) (index-out-of-range state))
     (aref vec state))))
-;;; Any other vector, such as a stretchy vector: its index
+;;; A stretchy vector: its index
 (add-method
  dylan/current-element
  (dylan%function->method
-  (make-param-list `((vector ,<vector>) (state ,<integer>)) nil nil nil)
+  (make-param-list `((vector ,<stretchy-vector>) (state ,<integer>)) nil nil nil)
   (lambda (vec state)
     (let ((value (vector-value vec)))
       (unless (< -1 state (length value))
@@ -700,47 +753,48 @@ elements or FN returns a non-NIL value."
 
 (declaim (ftype function aligned-keys sequence?))
 
-(defun collections-iterate (fn done? default-value collections)
+(defun collections-iterate (fn done? default-value collections &optional program)
   "FN is a Dylan function to be applied to parallel elements from each
 collection.  DONE? is a Lisp function applied to the result of FN to test
 for loop completion.  It returns NIL to continue the iteration, or a Lisp
 thunk to return the value.  DEFAULT-VALUE is returned if any collection
-runs out before the DONE? test causes an exit."
+runs out before the DONE? test causes an exit.  PROGRAM: the walk is the
+program's own for-each, by the generic functions of the iteration
+protocol, not the library's (PROTOCOL-INITIAL-STATE)."
   ;; Chapter 12, "Collection Alignment": unless they are all sequences,
   ;; several collections are aligned by key, and FN sees the elements at
   ;; each key they share.  Among them, what is not a collection has no
   ;; key-sequence, as in the compiled library.
   (when (and (cdr collections) (notevery #'sequence? collections))
-    (let ((keys (aligned-keys collections)))
+    ;; The keys as the library reads them, a list of them by its pairs,
+    ;; not by a program's methods on the iteration protocol (Bugs09 B1)
+    (let ((keys (library-elements (aligned-keys collections))))
       (when (sequence? (car collections))
-        (setf keys (sort (iterate->list #'identity keys) #'<)))
-      (let ((result? (iterate-until
-                      (lambda (key)
-                        (funcall done?
-                                 (dylan-apply fn
-                                              (mapcar (lambda (collection)
-                                                        (library-element
-                                                         collection key))
-                                                      collections))))
-                      keys)))
-        (return-from collections-iterate
-          (if result? (funcall result?) default-value)))))
-  (loop with states = (mapcar (lambda (collection)
-                                (initial-state collection))
+        (setf keys (sort keys #'<)))
+      (dolist (key keys (return-from collections-iterate default-value))
+        (let ((result? (funcall done?
+                                (dylan-apply fn
+                                             (mapcar (lambda (collection)
+                                                       (library-element
+                                                        collection key))
+                                                     collections)))))
+          (when result?
+            (return-from collections-iterate (funcall result?)))))))
+  (loop with own = (not program)
+        with states = (mapcar (lambda (collection)
+                                (protocol-initial-state collection own))
                               collections)
         do (if (any? #'not states)
                (return default-value)
                (let* ((ins (mapcar (lambda (collection state)
-                                     (current-element
-                                                 collection state))
+                                     (protocol-current-element collection state own))
                                    collections states))
                       (next-val (dylan-apply fn ins))
                       (result? (funcall done? next-val)))
                  (if result?
                      (return (funcall result?))
                      (setf states (mapcar (lambda (collection state)
-                                            (next-state
-                                                        collection state))
+                                            (protocol-next-state collection state own))
                                           collections states)))))))
 
 (defun iterate! (fn collection)
@@ -790,17 +844,6 @@ integer, whatever the sequence, as in a compiled program."
    (make-param-list `((collection ,<collection>) (key ,<object>))
                     nil nil '(:default))
    nil))
-
-(add-method
- dylan/element
- (dylan%dylan-callable->method
-  (make-param-list `((collection ,<collection>) (key ,<object>))
-                   nil nil '(:default))
-  (lambda (multiple-values next-method coll key &rest rest)
-    (declare (ignore multiple-values coll key))
-    (dylan%keyword-validate next-method rest '(:default))
-    ;; As a compiled program, whose element has no method here, says it
-    (dylan-call dylan/error "no applicable method for element"))))
 
 (add-method
  dylan/element
@@ -883,24 +926,18 @@ INTEGER-FUNCTION's, a method's function; any other is INDEX-KEY's index."
                    (element-by-protocol seq key rest))))
 
 (defparameter dylan/key-sequence
-  (dylan%generic-fn
-   'key-sequence one-collection
-   (lambda (collection)
-     (declare (ignore collection))
-     ;; As a compiled program, whose key-sequence has no method here,
-     ;; says it
-     (dylan-call dylan/error "no applicable method for key-sequence"))))
+  (dylan%generic-fn 'key-sequence one-collection nil))
 
-(add-method
- dylan/key-sequence
- (dylan%function->method
-  (make-param-list `((explicit-key-collection ,<explicit-key-collection>))
-                   nil nil nil)
-  (lambda (exp-coll)
-    (do ((state (initial-state exp-coll)
-                (next-state exp-coll state))
-         (keys '() (cons (current-key exp-coll state) keys)))
-        ((not state) (reverse keys))))))
+(dolist (class (list <explicit-key-collection> <table>))
+  (add-method
+   dylan/key-sequence
+   (dylan%function->method
+    (make-param-list `((explicit-key-collection ,class)) nil nil nil)
+    (lambda (exp-coll)
+      (do ((state (initial-state exp-coll)
+                  (next-state exp-coll state))
+           (keys '() (cons (current-key exp-coll state) keys)))
+          ((not state) (reverse keys)))))))
 
 (add-method
  dylan/key-sequence

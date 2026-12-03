@@ -519,12 +519,14 @@ exit -- and is then taken on.  Any other unwind runs AFTER as it passes."
                      do (visit (car tail)))
                (return-from dylan%for-each dylan%false))
               ;; Any other single collection, by the iteration protocol
-              ;; (as COLLECTIONS-ITERATE does), without its lists.
+              ;; (as COLLECTIONS-ITERATE does), without its lists: the
+              ;; generic functions, which a program's methods change, as
+              ;; for a compiled program's for-each
               ((subclass? (get-type collection) <collection>)
-               (loop for state = (initial-state collection)
-                       then (next-state collection state)
+               (loop for state = (program-initial-state collection)
+                       then (program-next-state collection state)
                      while state
-                     do (visit (current-element collection state)))
+                     do (visit (program-current-element collection state)))
                (return-from dylan%for-each dylan%false))))))
   ;; As a compiled program finds it: what is not a collection has no
   ;; initial-state alone, and among several, no key-sequence
@@ -535,7 +537,8 @@ exit -- and is then taken on.  Any other unwind runs AFTER as it passes."
   (collections-iterate fn
                        (lambda (result) (and result (car result)))
                        dylan%false
-                       collections))
+                       collections
+                       t))
 
 (defun dylan%quasi (skeleton values)
   "Build the value of a backquote from its SKELETON (see QUASI-SKELETON in

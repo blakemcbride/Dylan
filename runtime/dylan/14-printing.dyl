@@ -153,11 +153,11 @@ module: dylan
         (dotimes (i (%library-size s))
           (unless (id? i 0) (%put stream #\space))
           (print-object (%library-element s i %no-default) stream escape?))
-        (for ((state (initial-state s) (next-state s state))
+        (for ((state (%initial-state s) (%next-state s state))
               (first? #t #f))
              ((not state))
           (unless first? (%put stream #\space))
-          (print-object (current-element s state) stream escape?)))))
+          (print-object (%current-element s state) stream escape?)))))
 
 ;;; The name of a class or function, a symbol of the library's own class,
 ;;; as the library writes it, not by print-object, whose methods a
@@ -263,7 +263,7 @@ module: dylan
   (method (s)
     (if (or (%library-vector? s) (id? (%object-class s) <deque>))
         (binary< 0 (%library-size s))
-        (initial-state s))))
+        (%initial-state s))))
 
 ;;; Other sequences: their class and their elements
 (define-method print-object ((x <sequence>) stream escape?)
@@ -283,7 +283,7 @@ module: dylan
   (%put stream "{<array>")
   (when (if (id? (%object-class x) <%general-array>)
             (binary< 0 (%vector-size (%data x)))
-            (initial-state x))
+            (%initial-state x))
     (%put stream #\space)
     (if (id? (%object-class x) <%general-array>)
         (bind ((data (%data x)))
@@ -316,12 +316,12 @@ module: dylan
         (print-object (car (car (cdr state))) stream escape?)
         (%put stream " => ")
         (print-object (cdr (car (cdr state))) stream escape?))
-      (for ((state (initial-state x) (next-state x state)))
+      (for ((state (%initial-state x) (%next-state x state)))
            ((not state))
         (%put stream #\space)
-        (print-object (current-key x state) stream escape?)
+        (print-object (%current-key x state) stream escape?)
         (%put stream " => ")
-        (print-object (current-element x state) stream escape?)))
+        (print-object (%current-element x state) stream escape?)))
   (%put stream #\})
   x)
 
@@ -447,9 +447,14 @@ module: dylan
         (if (%instance? control <string>)
             (scan 0 (%library-size control))
             (print-object control s #f))
-        (for-each ((a arguments)) ()
+        ;; The rest of the arguments' list by its pairs, as the interactive
+        ;; implementation writes them, and any other collection by its
+        ;; iteration (Bugs09 B1)
+        (for ((l (if (%instance? arguments <list>) arguments (%iterated-elements arguments))
+                 (cdr l)))
+             ((not (%pair? l)))
           (%put s #\space)
-          (print-object a s #f)))
+          (print-object (car l) s #f)))
       (stream-contents s))))
 
 ;;; The functions
@@ -516,11 +521,12 @@ module: dylan
     (bind ((flat (%printed-form object)))
       (bind-methods ((lines (elements indent)
                        ;; Each of ELEMENTS on a new line at INDENT
-                       (for-each ((element elements)) ()
+                       ;; (by its pairs: a proper list's tail, Bugs09 B1)
+                       (for ((l elements (cdr l))) ((id? l '()))
                          (%put s #\newline)
                          (for ((i 0 (binary+ i 1))) ((not (binary< i indent)))
                            (%put s #\space))
-                         (%pretty-print element s indent))))
+                         (%pretty-print (car l) s indent))))
         (cond ((%fits? column flat) (%put s flat))
               ((%proper-list? object)
                (bind ((head (car object)))

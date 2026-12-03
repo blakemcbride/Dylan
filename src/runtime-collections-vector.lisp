@@ -67,16 +67,12 @@
   (lambda (class collection)
     (declare (ignore class))
     (check-as-bounded collection)
+    ;; The elements as the iteration gives them, then a vector of that
+    ;; many, as the compiled library's as makes it: a list's iteration
+    ;; may be a program's, and its size its pairs' (Bugs09 B1)
     (if (true? (library-instance? collection <simple-object-vector>))
         collection
-        (let* ((size (collection-size collection))
-               (new-vector (make-array size)))
-          (do ((state (initial-state collection)
-                      (next-state collection state))
-               (index 0 (+ index 1)))
-              ((not state) new-vector)
-            (setf (aref new-vector index)
-                  (current-element collection state))))))))
+        (coerce (iterate->list #'identity collection) 'simple-vector)))))
 
 (add-method
  dylan/as
@@ -88,16 +84,15 @@
     (check-as-bounded collection)
     (if (true? (library-instance? collection <stretchy-vector>))
         collection
-        (let* ((size (collection-size collection))
+        ;; As for <simple-object-vector> above
+        (let* ((elements (iterate->list #'identity collection))
                (new-s-vector (library-make <stretchy-vector>
-                                         :size size))
+                                         :size (length elements)))
                (vector-value (dylan-call dylan/get-array-value new-s-vector)))
-          (do ((state (initial-state collection)
-                      (next-state collection state))
-               (index 0 (+ index 1)))
-              ((not state) new-s-vector)
-            (setf (aref vector-value index)
-                  (current-element collection state))))))))
+          (loop for element in elements
+                for index from 0
+                do (setf (aref vector-value index) element))
+          new-s-vector)))))
 
 ;;;
 ;;; VECTOR SPECIALIZED MAKE
@@ -380,23 +375,35 @@
       (setf (aref value state) new-value))
     new-value)))
 
+;;; A simple object vector's and a stretchy vector's own, and any other
+;;; vector's by the iteration protocol, on the classes the compiled
+;;; library's are (Bugs09 B1)
+(dolist (class (list <simple-object-vector> <stretchy-vector>))
+  (add-method
+   dylan/setter/element/
+   (dylan%function->method
+    (make-param-list `((vector ,class) (index ,<object>)
+                       (new-value ,<object>))
+                     nil nil nil)
+    ;; Chapter 12: it is an error to set an element whose key is not
+    ;; already in the vector.
+    (lambda (vector-instance key new-value)
+      (let ((vector (vector-value vector-instance))
+            (index (index-key key)))
+        (unless (and index (< -1 index (length vector)))
+          (dylan-call dylan/error
+                      "element: there is no element at the index ~s"
+                      key))
+        (setf (aref vector index) new-value)
+        new-value)))))
+
 (add-method
  dylan/setter/element/
  (dylan%function->method
   (make-param-list `((vector ,<vector>) (index ,<object>)
                      (new-value ,<object>))
                    nil nil nil)
-  ;; Chapter 12: it is an error to set an element whose key is not
-  ;; already in the vector.
-  (lambda (vector-instance key new-value)
-    (let ((vector (vector-value vector-instance))
-          (index (index-key key)))
-      (unless (and index (< -1 index (length vector)))
-        (dylan-call dylan/error
-                    "element: there is no element at the index ~s"
-                    key))
-      (setf (aref vector index) new-value)
-      new-value))))
+  #'sequence-element-setter))
 
 ;;; Design note 12: elements past the old size are what MAKE gives without
 ;;; fill:, #f.

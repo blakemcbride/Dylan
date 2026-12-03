@@ -5278,7 +5278,7 @@ after
 ")
  ;; A program's current-element on library vectors, deques, strings, arrays
  ;; and tables: printing and the copying functions read them as the library
- ;; does, and nothing is transformed twice (Bugs08 B5)
+ ;; does, and nothing is transformed twice (Bugs08 B5, Bugs09 B1)
  (current-element-on-library-sequences
   "(define-method p (f) (format #t \"~s~%\" (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
 (define-method current-element ((v <simple-object-vector>) (i <integer>)) (list 'e (element v i)))
@@ -5319,30 +5319,30 @@ after
 (p (method () (concatenate v v)))
 (p (method () (choose (always #t) s)))"
   "({<deque> 1 2} {<stretchy-vector> 1 2} {<array> 0 0} {table 0 => a})
-{<deque> (e 1) (e 2)}
-{<stretchy-vector> (e 1) (e 2)}
+{<deque> 1 2}
+{<stretchy-vector> 1 2}
 #(1 2)
-{<deque> (e 1) (e 2)}
+{<deque> 1 2}
 \"ab\"
 #(1 2)
 \"ab\"
 #(2 1)
-{<deque> (e 2) (e 1)}
+{<deque> 2 1}
 {<stretchy-vector> 2 1}
 \"ba\"
 #(1 2)
 {<stretchy-vector> 1 2}
 {<deque> 1 2}
 #(9 1 2)
-{<deque> 9 (e 1) (e 2)}
+{<deque> 9 1 2}
 {<stretchy-vector> 1 2 9}
 \"zab\"
-#(1 1 2)
-{<deque> 1 (e 1) (e 2)}
+#(1 2)
+{<deque> 1 2}
 (1 2)
-((e 1) (e 2))
+(1 2)
 #(1 2 1 2)
-{<stretchy-vector> (e 1) (e 2)}
+{<stretchy-vector> 1 2}
 ")
  ;; A program's member?, key-sequence and intersection methods on lists,
  ;; ranges and tables: the library aligns keys and intersects by its own
@@ -5618,8 +5618,9 @@ range: (lib lib lib lib lib lib mine mine lib mine)
 list: (lib lib lib lib lib lib mine lib lib mine)
 deque: (lib mine lib lib lib lib mine lib lib mine)
 ")
- ;; reverse!, sort! and fill! write the library's own sequences directly,
- ;; and remove! reads them by their iteration protocol (Bugs08 B7)
+ ;; reverse!, sort!, fill! and remove! read and write the library's own
+ ;; sequences as the library does, not by a program's methods on their
+ ;; iteration protocol (Bugs08 B7, Bugs09 B1)
  (library-writes-its-own-sequences
   "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
 (define-method current-element ((v <stretchy-vector>) (i <integer>)) (list 's (element v i)))
@@ -5640,16 +5641,148 @@ reverse! 1: {<stretchy-vector> 2 1 3}
 reverse! 2: {<deque> 2 1 3}
 reverse! 3: \"bac\"
 sort! 0: #(1 2 3)
-sort! 1: {<stretchy-vector> (s 1) (s 2) (s 3)}
-sort! 2: {<deque> (d 1) (d 2) (d 3)}
+sort! 1: {<stretchy-vector> 1 2 3}
+sort! 2: {<deque> 1 2 3}
 sort! 3: \"abc\"
 fill! 0: #(3 3 3)
-fill! 1: {<stretchy-vector> 3 (w 3) (w 3)}
-fill! 2: {<deque> 3 (w 3) (w 3)}
-fill! 3: \"cCC\"
+fill! 1: {<stretchy-vector> 3 3 3}
+fill! 2: {<deque> 3 3 3}
+fill! 3: \"ccc\"
 remove! 0: #(3 2)
-remove! 1: {<stretchy-vector> (s 3) (s 2)}
-remove! 2: {<deque> (d 3) (d 2)}
+remove! 1: {<stretchy-vector> 3 2}
+remove! 2: {<deque> 3 2}
 remove! 3: \"cb\"
+")
+ ;; The library reads its own collections other than lists by its own
+ ;; iteration protocol, whose methods are on the same classes in both;
+ ;; a program's methods on it change only the program's own calls, and
+ ;; next-method of one that replaces a library method is #f (Bugs09 B1, B7)
+ (library-reads-its-own-iteration-protocol
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define sv (as <stretchy-vector> '(1 2)))
+(define v (vector 1 2))
+(define-method current-element ((c <stretchy-vector>) s) 'mine-sv)
+(define-method next-state ((c <simple-object-vector>) s) 'mine-v)
+(print (current-element sv 0))
+(print (next-state v 0))
+(define-method current-element ((c <stretchy-vector>) (s <integer>)) (list 'e (next-method)))
+(print (try (method () (current-element sv 0))))
+(print (map identity sv))
+(print (as <list> sv))
+(print (member? 2 sv))
+(print (last sv))
+(print (reduce1 + sv))
+(define-method initial-state ((c <table>)) #f)
+(define t (make <table>))
+(set! (element t 'a) 1)
+(print (as <list> t))
+(print (empty? t))
+(print (key-sequence t))
+(for-each ((x t)) () (print x))
+(define-method initial-state ((c <deque>)) #f)
+(define d (as <deque> (vector 1 2)))
+(print (list (reduce + 0 d) (empty? d) (any? odd? d) (initial-state d)))
+(define-method current-element ((c <range>) (s <integer>)) 'r)
+(print (as <list> (range from: 1 size: 2)))
+(define-method current-element ((c <array>) (s <integer>)) 'x)
+(define a (make <array> dimensions: '(1 2) fill: 3))
+(print (list (as <list> a) (current-element a 0)))
+(define-class <my-sv> (<stretchy-vector>))
+(define-method initial-state ((c <my-sv>)) #f)
+(define m (make <my-sv>))
+(add! m 1)
+(print (list (size m) (as <list> m) (empty? m)))
+(define-method initial-state ((c <deque>)) next-method)
+(print (initial-state d))
+(print (size (make <array> dimensions: (list 2 2))))"
+  "1
+1
+(e mine-sv)
+{<stretchy-vector> 1 2}
+(1 2)
+#t
+2
+3
+(1)
+#f
+(a)
+(3 #f #t #f)
+(1 2)
+((3 3) 3)
+(1 () #t)
+#f
+4
+")
+ ;; The library walks the lists it makes for itself by their pairs, not by
+ ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
+ (library-walks-its-own-lists
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method current-element ((c <list>) s) (list 'e (next-method)))
+(define-method current-element ((c <pair>) s) (list 'e (next-method)))
+(define v (vector 3 1 2 1))
+(define sv (make <stretchy-vector>))
+(add! sv 3) (add! sv 1) (add! sv 2) (add! sv 1)
+(define d (make <deque>))
+(push-last d 3) (push-last d 1) (push-last d 2) (push-last d 1)
+(define a (make <array> dimensions: (vector 2 2) fill: 7))
+(define t (make <table>))
+(set! (element t 0) 'x)
+(p \"sort v\" (method () (sort v)))
+(p \"sort str\" (method () (sort (copy-sequence \"cab\"))))
+(p \"rd v\" (method () (remove-duplicates v)))
+(p \"union v\" (method () (union v (vector 5))))
+(p \"rd sv\" (method () (remove-duplicates sv)))
+(p \"remove! sv\" (method () (remove! (shallow-copy sv) 1)))
+(p \"remove! d\" (method () (remove! (shallow-copy d) 1)))
+(p \"rd! d\" (method () (remove-duplicates! (shallow-copy d))))
+(p \"map a\" (method () (map identity a)))
+(p \"as list a\" (method () (as <list> a)))
+(p \"as vector a\" (method () (as <vector> a)))
+(p \"as list t\" (method () (as <list> t)))
+(p \"as string\" (method () (as <byte-string> (vector #\\a #\\b))))
+(p \"shallow a\" (method () (shallow-copy a)))
+(p \"map-as vector a\" (method () (map-as <vector> identity a)))
+(p \"map t\" (method () (map identity t)))
+(define big (make <table>))
+(for ((i 0 (+ i 1))) ((= i 50)) (set! (element big i) i))
+(p \"big\" (method () (list (size big) (element big 33))))
+(p \"err\" (method () (error \"x ~a y\" 1 2 3)))
+(p \"do a a\" (method () (do (method (x y) x) a a)))
+(define r '())
+(do (method (x y) (set! r (cons (vector x y) r))) (vector 1 2) t)
+(p \"do v t\" (method () r))
+(p \"map a a\" (method () (map list a a)))
+(define-method initial-state ((c <pair>)) #f)
+(p \"as vector list\" (method () (as <vector> (list 1 2))))
+(p \"as sv list\" (method () (as <stretchy-vector> (list 1 2))))
+(p \"sort v 2\" (method () (sort (vector 2 1))))
+(p \"as bs list\" (method () (as <byte-string> (list #\\a #\\b))))
+(p \"= lists\" (method () (list (= (list 1 2) '()) (= (list 1 2) (list 1 2)) (= '() '()))))"
+  "sort v: #(1 1 2 3)
+sort str: \"abc\"
+rd v: #(3 1 2)
+union v: #(3 1 2 1 5)
+rd sv: {<stretchy-vector> 3 1 2}
+remove! sv: {<stretchy-vector> 3 2}
+remove! d: {<deque> 3 2}
+rd! d: {<deque> 3 1 2}
+map a: {<array> 7 7 7 7}
+as list a: (7 7 7 7)
+as vector a: #(7 7 7 7)
+as list t: (x)
+as string: \"ab\"
+shallow a: {<array> 7 7 7 7}
+map-as vector a: #(7 7 7 7)
+map t: {table 0 => x}
+big: (50 33)
+err: \"ERR: x 1 y 2 3\"
+do a a: #f
+do v t: (#(1 x))
+map a a: {<array> (7 7) (7 7) (7 7) (7 7)}
+as vector list: #()
+as sv list: {<stretchy-vector>}
+sort v 2: #(1 2)
+as bs list: \"\"
+= lists: (#f #t #t)
 ")
 )

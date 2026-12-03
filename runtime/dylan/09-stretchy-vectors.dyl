@@ -135,12 +135,14 @@ module: dylan
 (define-method remove! ((v <stretchy-vector>) value #key (test id?) count)
   (bind ((kept (%remove-elements (%elements v) value test count)))
     (set! (%count v) 0)
-    (for-each ((e kept)) () (%stretchy-add! v e))
+    ;; The list by its pairs, not by a program's methods on the iteration
+    ;; protocol (Bugs09 B1)
+    (for ((l kept (cdr l))) ((id? l '())) (%stretchy-add! v (car l)))
     v))
 
 ;;; In place too, as in the Common Lisp implementation
 (define-method remove-duplicates! ((v <stretchy-vector>) #key (test id?))
   (bind ((kept (%list-remove-duplicates (%elements v) test)))
     (set! (%count v) 0)
-    (for-each ((e kept)) () (%stretchy-add! v e))
+    (for ((l kept (cdr l))) ((id? l '())) (%stretchy-add! v (car l)))
     v))

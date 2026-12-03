@@ -1188,6 +1188,11 @@ b-slot
 (define-class <r2> (<base>) (t init-value: 'y))
 (define-class <lr2> (<l> <r2>))
 (print (t (make <lr2>)))
+(define-class <l2> (<base>) (t init-value: 'z))
+(define-class <l2r> (<l2> <r>))
+(print (t (make <l2r>)))
+(define-class <l2b> (<l2> <base>))
+(print (t (make <l2b>)))
 (define-method three () 3)
 (define-class <c> (<object>) (u init-value: (three)))
 (define-class <d> (<object>) (u init-value: (+ 1 2)))
@@ -1201,6 +1206,8 @@ b-slot
   "1.5
 x
 y
+z
+z
 3
 before
 "

@@ -622,7 +622,7 @@ direct superclasses, but for any that another of them overrides."
                          (and (not (eq other sd)) (sdef-class other) (sdef-class sd)
                               (subclass-info-p (sdef-class other) (sdef-class sd))))
                        sds))
-               (nreverse sds))))
+               (reverse sds))))
 
 (defun slot-option-comparison (sd1 sd2 reader what)
   "Whether the option of SD1 and SD2 that READER reads from their specs

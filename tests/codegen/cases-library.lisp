@@ -5816,4 +5816,27 @@ map: (10 20) calls 2
 as vector: #(10 20) calls 2
 member?: #f calls 0
 ")
+ ;; The library reads an array's keys itself, whatever a program's
+ ;; key-sequence on <array> answers (Bugs09 B3)
+ (array-key-sequence-method-leaves-library
+  "(define-method try (f) (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(define a (make <array> dimensions: '(2 2) fill: 7))
+(define-method key-sequence ((c <array>)) (list (list 0 0)))
+(print (key-sequence a))
+(print (try (method () (map identity a))))
+(print (try (method () (shallow-copy a))))
+(print (try (method () (= a a))))
+(print (try (method () (size (as <table> a)))))
+(print (try (method () (element (as <table> a) (vector 1 0)))))
+(print (try (method () (map-into (make <array> dimensions: '(2 2)) identity a))))
+(print (try (method () (map + a a))))"
+  "((0 0))
+{<array> 7 7 7 7}
+{<array> 7 7 7 7}
+#t
+4
+7
+{<array> 7 7 7 7}
+{<array> 14 14 14 14}
+")
 )

@@ -194,6 +194,11 @@ module: dylan
                  (id? class <deque>) (%library-vector? c))
              (bind ((n (%library-size c)))
                (if n (%range 0 n #f 1 #f) (%range 0 #f #f 1 #f))))
+            ;; An array's keys are vectors of its indexes (Bugs09 B3)
+            ((id? class <%general-array>)
+             (for ((state (%initial-state c) (%next-state c state))
+                   (keys '() (cons (%current-key c state) keys)))
+                  ((not state) (%list-reverse keys))))
             (else: (key-sequence c))))))
 
 ;;; The index a sequence's key denotes, or #f.  The default element below

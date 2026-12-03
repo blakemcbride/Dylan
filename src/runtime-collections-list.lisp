@@ -217,9 +217,11 @@
     (declare (ignore multiple-values))
     (dylan%keyword-validate next-method rest '(:test :count))
     (check-range-bounded "remove!" list)
-    (remove-elements list value
-                     (dylan%find-keyword rest :test (lambda () dylan/id?))
-                     (dylan%find-keyword rest :count (lambda () nil))))))
+    ;; Its own pairs, not by a program's methods on the iteration protocol,
+    ;; as in a compiled program (Bugs09 B2)
+    (remove-from-list list value
+                      (dylan%find-keyword rest :test (lambda () dylan/id?))
+                      (dylan%find-keyword rest :count (lambda () nil))))))
 
 ;; The pairs themselves, relinked, as in a compiled program.
 (add-method dylan/reverse!

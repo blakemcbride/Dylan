@@ -5785,4 +5785,35 @@ sort v 2: #(1 2)
 as bs list: \"\"
 = lists: (#f #t #t)
 ")
+ ;; remove!, concatenate-as and copy-sequence walk a list's pairs, as
+ ;; in a compiled program, not a program's current-element (Bugs09 B2)
+ (list-functions-and-pair-current-element
+  "(define n 0)
+(define-method current-element ((v <pair>) s)
+  (set! n (+ n 1))
+  (bind ((x (next-method))) (if (instance? x <integer>) (* x 10) x)))
+(define-method p (name f) (set! n 0) (bind ((r (f))) (format #t \"~a: ~s calls ~a~%\" name r n)))
+(p \"remove!\" (method () (remove! (list 1 2 3) 2)))
+(p \"remove! 20\" (method () (remove! (list 1 2 3) 20)))
+(p \"concatenate-as\" (method () (concatenate-as <vector> (list 1 2) (list 3))))
+(p \"remove\" (method () (remove (list 1 2 3) 20)))
+(p \"concatenate\" (method () (concatenate (list 1 2) (list 3))))
+(p \"copy-sequence 1 3\" (method () (copy-sequence (list 1 2 3 4) start: 1 end: 3)))
+(p \"replace-elements!\" (method () (replace-elements! (list 1 2 3 4) odd? (method (x) 0))))
+(p \"reduce\" (method () (reduce + 0 (list 1 2))))
+(p \"map\" (method () (map identity (list 1 2))))
+(p \"as vector\" (method () (as <vector> (list 1 2))))
+(p \"member?\" (method () (member? 10 (list 1 2))))"
+  "remove!: (1 3) calls 0
+remove! 20: (1 2 3) calls 0
+concatenate-as: #(1 2 3) calls 0
+remove: (10 30) calls 3
+concatenate: (1 2 3) calls 0
+copy-sequence 1 3: (20 30) calls 2
+replace-elements!: (1 2 3 4) calls 4
+reduce: 30 calls 2
+map: (10 20) calls 2
+as vector: #(10 20) calls 2
+member?: #f calls 0
+")
 )

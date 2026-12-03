@@ -190,11 +190,16 @@ finds the same as VALUE, as REMOVE-ELEMENTS removes them."
   (let ((count (false->nil count))
         (changed 0)
         (kept '()))
-    (dolist (element elements (nreverse kept))
-      (if (and (or (null count) (library-less? changed count))
-               (true? (dylan-call test? element value)))
-          (incf changed)
-          (push element kept)))))
+    ;; An improper list is the error of its tail, as in the compiled
+    ;; library
+    (loop for tail = elements then (list-rest (cdr tail))
+          while tail
+          do (let ((element (car tail)))
+               (if (and (or (null count) (library-less? changed count))
+                        (true? (dylan-call test? element value)))
+                   (incf changed)
+                   (push element kept))))
+    (nreverse kept)))
 
 (defparameter dylan/remove!
   (dylan%generic-fn
@@ -381,11 +386,12 @@ finds the same as VALUE, as REMOVE-ELEMENTS removes them."
             with kept = '()
             with index = 0
             do (if (and state (<= index (- end 1)))
-                   (let ((element (current-element
-                                              source state)))
-                     (setf state (next-state source state))
+                   ;; Only the elements kept are read, as the compiled
+                   ;; library reads them (Bugs09 B2)
+                   (progn
                      (when (>= index start)
-                       (push element kept))
+                       (push (current-element source state) kept))
+                     (setf state (next-state source state))
                      (incf index))
                    (return (copy-like source (nreverse kept)))))))))
 
@@ -430,8 +436,9 @@ unbounded range, which has no end to stop at."
      (check-bounded "concatenate-as" (cons seq-1 rest))
      ;; A new instance of CLASS, made as map-as makes one: an abstract
      ;; class cannot be made, though the elements' list is an instance
-     ;; of it.
-     (sequence-of-class class (mapcan #'sequence->list (cons seq-1 rest))))))
+     ;; of it.  A list's elements are its own pairs', as concatenate and
+     ;; the compiled library read them (Bugs09 B2).
+     (sequence-of-class class (concatenated-elements class (cons seq-1 rest))))))
 
 (defparameter dylan/concatenate
   (dylan%generic-fn

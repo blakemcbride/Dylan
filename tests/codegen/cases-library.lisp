@@ -5901,6 +5901,37 @@ remove! 3: \"cb\"
 P[SEQ[{instance of <pair>}]]
 #(MINE-REAL MINE-REAL) P[MINE-LIST] MINE-REAL {table}
 ")
+ ;; A program's subclass of <string> prints as a string on any stream, its
+ ;; characters by its iteration protocol, and one holding a non-character
+ ;; is the same error in both (Bugs10 B5).
+ (program-string-prints-as-a-string
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-class <my-string> (<string>) (chars init-keyword: chars:))
+(define-method size ((s <my-string>)) (size (chars s)))
+(define-method element ((s <my-string>) i #key default) (element (chars s) i))
+(define-method initial-state ((s <my-string>)) (if (> (size (chars s)) 0) 0 #f))
+(define-method next-state ((s <my-string>) i) (if (< (+ i 1) (size (chars s))) (+ i 1) #f))
+(define-method current-element ((s <my-string>) i) (element (chars s) i))
+(define ms (make <my-string> chars: \"a\\\"b\"))
+(format #t \"~s~%\" (format #f \"~a ~s\" ms ms))
+(print ms)
+(format #t \"~a~%\" ms)
+(display ms)
+(newline)
+(define bad (make <my-string> chars: (vector #\\a 1)))
+(p 1 (method () (format #f \"~a\" bad)))
+(p 2 (method () (format #f \"~s\" bad)))
+(p 3 (method () (display bad)))
+(p 4 (method () (print bad)))"
+  "\"a\\\"b \\\"a\\\\\\\"b\\\"\"
+\"a\\\"b\"
+a\"b
+a\"b
+1: \"ERR: a string holds only characters: 1\"
+2: \"ERR: a string holds only characters: 1\"
+a3: \"ERR: a string holds only characters: 1\"
+\"a4: \"ERR: a string holds only characters: 1\"
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

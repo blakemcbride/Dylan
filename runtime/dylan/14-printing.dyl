@@ -96,7 +96,21 @@ module: dylan
 
 ;;; Write a string or a character
 (define-generic-function %put (stream x))
-(define-method %put ((s <%fd-stream>) x) (%write-fd (%fd s) x))
+;;; The characters of a program's string S, each given to PUT, by its
+;;; iteration protocol
+(define %program-string-characters
+  (method (s put)
+    (for-each ((c s)) ()
+      (unless (%instance? c <character>)
+        (error "a string holds only characters: ~s" c))
+      (put c))))
+
+;;; A program's string is written a character at a time, as on a string
+;;; stream (Bugs10 B5).
+(define-method %put ((s <%fd-stream>) x)
+  (if (and (%instance? x <string>) (not (%library-string? x)))
+      (%program-string-characters x (method (c) (%write-fd (%fd s) c)))
+      (%write-fd (%fd s) x)))
 ;;; print-object given what is no stream (the library writes only
 ;;; characters and strings)
 (define-method %put ((s <object>) x) (error "not a stream: ~s" s))
@@ -112,7 +126,7 @@ module: dylan
         (%stream-room s n (%wide-string? x))
         (%replace-vector! (%buffer s) (%fill s) x 0 n)
         (set! (%fill s) (binary+ (%fill s) n)))
-      (for-each ((c x)) () (%put s c))))
+      (%program-string-characters x (method (c) (%put s c)))))
 
 (define stream-contents
   (method (s)
@@ -228,7 +242,7 @@ module: dylan
         (%put stream #\")
         (if (%library-string? x)
             (dotimes (i (%vector-size x)) (put (%vector-element x i)))
-            (for-each ((c x)) () (put c)))
+            (%program-string-characters x put))
         (%put stream #\"))
       (%put stream x))
   x)

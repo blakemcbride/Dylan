@@ -395,12 +395,43 @@ writes (compiler/front/front-end.lisp).")
                                         ; message print writes to it
                                         ; (CONDITION-PRINT-TEXT)
 
+;;; The standard error is written as a compiled program writes it, to
+;;; whatever Lisp's error output is at the time: what the program wrote to
+;;; the standard output before goes out first, and each write goes out at
+;;; once, as to C's unbuffered stderr, though it end with no newline
+;;; (Bugs10 L9).
+(defclass standard-error-output (sb-gray:fundamental-character-output-stream) ())
+
+(defmethod sb-gray:stream-write-char ((stream standard-error-output) char)
+  (finish-output *standard-output*)
+  (write-char char *error-output*)
+  (force-output *error-output*)
+  char)
+
+(defmethod sb-gray:stream-write-string ((stream standard-error-output) string
+                                        &optional (start 0) end)
+  (finish-output *standard-output*)
+  (write-string string *error-output* :start start :end end)
+  (force-output *error-output*)
+  string)
+
+(defmethod sb-gray:stream-line-column ((stream standard-error-output))
+  (sb-kernel:charpos *error-output*))
+
+(defmethod sb-gray:stream-force-output ((stream standard-error-output))
+  (force-output *error-output*))
+
+(defmethod sb-gray:stream-finish-output ((stream standard-error-output))
+  (finish-output *error-output*))
+
+(defvar *standard-error-output* (make-instance 'standard-error-output))
+
 (defun dylan-stream-lisp (stream)
   "The Lisp stream that writing to the Dylan STREAM writes to."
   (let ((target (dylan-stream-target stream)))
     (case target
       (:stdout *standard-output*)
-      (:stderr *error-output*)
+      (:stderr *standard-error-output*)
       (:string (or (dylan-stream-output stream)
                    (setf (dylan-stream-output stream)
                          (make-string-output-stream))))

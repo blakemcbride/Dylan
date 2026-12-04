@@ -261,6 +261,24 @@ check "bin/dylan < file: the error reported" grep -q "^Dylan error: " batch.err
 check "bin/dylan < file: break reported" grep -q "^Dylan break: look 42" batch.err
 echo '(print 4)' | "$dylan" > batch.out 2>&1; status=$?
 check "bin/dylan < file: status 0 without an error" test "$status" = 0
+# bin/dylan writes the standard output and error in the order a compiled
+# program does: the output so far first, and the error at once, though it
+# end with no newline (Bugs10 L9)
+cat > order.dyl <<'EOF'
+(define-method main ()
+  (format #t "a")
+  (format *standard-error* "b~%")
+  (format #t "c~%")
+  (format *standard-error* "d")
+  (format #t "e~%")
+  (write 1 stream: *standard-error*)
+  (print 2)
+  (format *standard-error* "f~%"))
+(main)
+EOF
+printf 'ab\nc\nde\n12\nf\n' > order.want
+check "the standard output and error in order, compiled" sh -c "'$dylanc' order.dyl && ./order > order.c.out 2>&1 && cmp -s order.c.out order.want"
+check "the standard output and error in order, bin/dylan" sh -c "'$dylan' < order.dyl > order.l.raw 2>&1 && grep -v -e '^Dylan version' -e '^Entering Dylan' -e '^Leave by typing' -e '^;' -e '^? *\$' -e '^\$' order.l.raw > order.l.out && cmp -s order.l.out order.want"
 # bin/dylan: the heap filling up is reported as "out of memory", and the
 # run ends, as in a compiled program, within the memory its cgroup allows
 # (where systemd-run can make one)

@@ -1182,8 +1182,15 @@ the compiler to C reports one: \"define-for-macros: boom\"."
                                            (unquote-form? tail 'unquote-splicing))
                                       ;; `(a . ,@b)
                                       (dylan%error "unquote-splicing (,@) not in a list"))
-                                     ((not (consp tail))
-                                      (return (nreconc result tail)))
+                                     ((or (not (consp tail))
+                                          (unquote-form? tail 'quasiquote)
+                                          (unquote-form? tail 'unquote)
+                                          (unquote-form? tail 'unquote-splicing))
+                                      ;; A dotted tail, walked whole: a
+                                      ;; vector that holds unquotes, a
+                                      ;; backquote, or an unquote of a
+                                      ;; backquote within (Bugs10 L11)
+                                      (return (nreconc result (walk tail depth))))
                                      ((and (= depth 1)
                                            (unquote-form? (car tail)
                                                           'unquote-splicing))

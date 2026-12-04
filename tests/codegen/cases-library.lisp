@@ -6242,6 +6242,34 @@ done
 done2
 end
 ")
+ ;; A backquote's dotted tail is walked whole: a vector in it is filled in,
+ ;; and a backquote or an unquote there is at its own depth (Bugs10 L11).
+ (backquote-dotted-tail-walked
+  "(define x 5)
+(define l '(7 8))
+(format #t \"~s~%\" `(1 . #(2 ,x)))
+(format #t \"~s~%\" `(1 2 . #(,x ,@l 3)))
+(format #t \"~s~%\" `(1 . ,x))
+(format #t \"~s~%\" `(1 . #(2 3)))
+(format #t \"~s~%\" `(1 . 2))
+(format #t \"~s~%\" `#(1 (2 . #(,x))))
+(format #t \"~s~%\" `(1 . `#(2 ,,x)))
+(format #t \"~s~%\" `(1 . `(2 . ,,x)))
+(format #t \"~s~%\" `(1 . `(2 ,,x . ,x)))
+(format #t \"~s~%\" ``(1 . ,(a . ,x)))
+(format #t \"~s~%\" `(a b . (quasiquote c)))"
+  "(1 . #(2 5))
+(1 2 . #(5 7 8 3))
+(1 . 5)
+(1 . #(2 3))
+(1 . 2)
+#(1 (2 . #(5)))
+(1 quasiquote #(2 (unquote 5)))
+(1 quasiquote (2 unquote 5))
+(1 quasiquote (2 (unquote 5) unquote x))
+(quasiquote (1 unquote (a . 5)))
+(a b quasiquote c)
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

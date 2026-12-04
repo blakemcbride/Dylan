@@ -578,7 +578,7 @@ compiler.lisp) and the VALUES of its unquoted expressions."
                                        ((marker? e 'dylan%qq-tail)
                                         (setf tail (value e)))
                                        (t (push (fill-in e) result))))
-                            finally (unless (null rest) (setf tail rest)))
+                            finally (unless (null rest) (setf tail (fill-in rest))))
                       (nreconc result tail)))
                    (t (coerce (fill-in (coerce x 'list)) 'simple-vector)))))
     (fill-in skeleton)))

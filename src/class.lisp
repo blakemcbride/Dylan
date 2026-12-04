@@ -244,12 +244,20 @@ in both -- the options' values id? -- or CLASS must define it."
   (lambda (class getter) (declare (ignore class getter)) nil))
 
 ;;; The methods made for slots, as against a program's own on the same
-;;; specializers, which a class's slot going does not take away.
+;;; specializers, which no change of a class takes away (Bugs11 L2).
 (defvar *slot-accessor-methods* (make-hash-table :test 'eq :weakness :key))
 
 (defun slot-accessor-method (method)
   (setf (gethash method *slot-accessor-methods*) t)
   method)
+
+(defvar *kept-accessors* '()
+  "The getter and setter generic functions whose method on the class being
+rebuilt is the program's own, not a slot's: the slot's is not put back.")
+
+(defun add-accessor-method (generic-function method)
+  (unless (member generic-function *kept-accessors*)
+    (add-method generic-function method)))
 
 (defun combine-slots (class superclasses new-getter-fns)
   "Merge the slots CLASS inherits from SUPERCLASSES (in order).  Answers a
@@ -757,7 +765,7 @@ answer the class precedence list."
 a copy of one it inherits, the slot's accessor methods."
   (flet ((add-method (generic-function method)
            (unless (slot.inherited? new-slot)
-             (add-method generic-function method))))
+             (add-accessor-method generic-function method))))
     (case (slot.allocation new-slot)
       ((instance)
        ;; The live instances get the slot, and its accessors their methods,
@@ -1186,12 +1194,30 @@ that holds it; or NIL."
         when (and slot (not (slot.inherited? slot)))
           collect slot))
 
-(defun rebuild-class! (class &optional (own-slots (own-slots class)))
+(defun program-accessors (class)
+  "The getter and setter generic functions of CLASS's own slots whose
+method on CLASS is the program's, defined in place of the slot's."
+  (let ((result '()))
+    (flet ((note (generic-function specializers)
+             (let ((method (and generic-function
+                                (find-method generic-function specializers))))
+               (when (and method (not (gethash method *slot-accessor-methods*)))
+                 (push generic-function result)))))
+      (dolist (slot (own-slots class))
+        (unless (eq (slot.allocation slot) 'virtual)
+          (note (slot.getter slot) (list class))
+          (note (slot.setter slot) (list class <object>)))))
+    result))
+
+(defun rebuild-class! (class &optional (own-slots (own-slots class)) redefined)
   "Rebuild CLASS from its superclasses and OWN-SLOTS (by default the slots
-it has now)."
+it has now).  Unless REDEFINED, by a define-class of its own that defines
+its slots' methods anew, a method the program has defined in place of one
+of its slots' stays (Bugs11 L2)."
   (let* ((old-slots (class.slots class))
          (old-class-data (class.class-data class))
-         (instances (class.instances class)))
+         (instances (class.instances class))
+         (*kept-accessors* (if redefined '() (program-accessors class))))
     (remove-class-accessors! class)
     ;; Build the new layout with no instances attached, so that adding the
     ;; own slots does not touch them; they are converted below.
@@ -1272,8 +1298,10 @@ it has now)."
                             (get-initial-slot-value slot)))))))
            (setf (instance.data instance) data)))))))
 
-(defun rebuild-with-descendants! (class &optional (own-slots (own-slots class)))
-  "Rebuild CLASS, with OWN-SLOTS, and every class below it."
+(defun rebuild-with-descendants! (class &optional (own-slots (own-slots class))
+                                           redefined)
+  "Rebuild CLASS, with OWN-SLOTS, and every class below it.  REDEFINED: as
+for rebuild-class!, of CLASS."
   (let ((affected (cons class (class-descendants class))))
     (forget-precedence-lists! affected)
     ;; A class's precedence list is longer than any of its superclasses',
@@ -1281,7 +1309,7 @@ it has now)."
     (dolist (c (sort (copy-list affected) #'<
                      :key (lambda (c) (length (class-precedence-list c)))))
       (if (eq c class)
-          (rebuild-class! c own-slots)
+          (rebuild-class! c own-slots redefined)
           (rebuild-class! c)))
     (incf *class-structure-epoch*)))
 
@@ -1318,7 +1346,7 @@ superclasses."
        (setf (class.superclasses old) supers)
        (dolist (super supers)
          (add-to-population! (class.subclasses super) old))
-       (rebuild-with-descendants! old own)))
+       (rebuild-with-descendants! old own t)))
     old))
 
 (defvar *library-class-getters* (make-hash-table :test 'eq)

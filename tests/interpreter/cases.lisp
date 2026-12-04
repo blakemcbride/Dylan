@@ -307,4 +307,41 @@
 \"ERR: <c> inherits two different definitions of the slot s, from <b> and <a>\"
 (1 3 ({the class <a>}))
 ")
+ ;; A program's own method in place of a slot's accessor, or on a class
+ ;; below the slot's, stays when a class above is redefined or given other
+ ;; superclasses, and when the slot goes; the class's own define-class
+ ;; defines its slots' accessors anew.  freeze-methods on a getter leaves
+ ;; the class open to subclasses (Bugs11 L1, L2)
+ (accessor-methods-across-redefinition
+  "(define-class <base> (<object>))
+(define-class <mix> (<object>))
+(define-class <a> (<base>) (y init-value: 2) (w init-value: 0))
+(define-class <b> (<a>))
+(define-method y ((o <a>)) 'mine)
+(define-method (setter w) ((o <b>) v) (next-method o (* 2 v)))
+(define-method w ((o <b>)) (list 'b (next-method)))
+(define a (make <a>))
+(define b (make <b>))
+(define-method show () (set! (w a) 1) (set! (w b) 2) (list (y a) (y b) (w a) (w b) (size (generic-function-methods y))))
+(print (show))
+(define-class <base> (<object>) (extra init-value: 0))
+(print (show))
+(set! (direct-superclasses <a>) (list <base> <mix>))
+(print (show))
+(define-class <a> (<base>) (y init-value: 3) (w init-value: 0) (other init-value: 3))
+(print (show))
+(define-method y ((o <b>)) 'b-mine)
+(define-class <a> (<base>) (w init-value: 0))
+(print (list (y b) (w b) (map method-specializers (generic-function-methods y))))
+(define-class <frozen> (<object>) (x init-value: 1))
+(freeze-methods x <frozen>)
+(define-class <under> (<frozen>))
+(print (x (make <under>)))"
+  "(mine mine 1 (b 4) 1)
+(mine mine 1 (b 4) 1)
+(mine mine 1 (b 4) 1)
+(2 2 1 (b 4) 1)
+(b-mine (b 4) (({the class <b>})))
+1
+")
 )

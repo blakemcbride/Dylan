@@ -6634,6 +6634,31 @@ end
 125: (mine-ss {stream})
 126: \"ERR: a <byte-string> holds only 8-bit characters: #\\\\Ÿ\"
 ")
+ ;; The intersection of an unbounded range of rationals with a range of
+ ;; floats tries only the elements between the float range's bounds, found
+ ;; exactly, a float bound taken as the rational it holds: a single-float
+ ;; bound's rounding does not widen them to billions (Bugs10 B20)
+ (range-intersection-exact-window
+  "(define x (range by: 1/2 from: -3000000000000000000/11))
+(format #t \"~s~%\" (intersection x (range by: -0.25s0 from: 0.5s0 size: 0)))
+(format #t \"~s~%\" (intersection x (range by: -0.25 from: 0.5 size: 0)))
+(format #t \"~s~%\" (intersection x (range by: 0.5s0 from: 0.5s0 size: 3) test: =))
+(format #t \"~s~%\" (intersection (range by: 1/2 from: -300000000000000000) (range by: 0.5s0 from: 0.5s0 size: 3) test: =))
+(format #t \"~s~%\" (intersection (range by: -1/2 from: 300000000000000000) (range by: 0.5s0 from: 0.5s0 size: 3) test: =))
+(format #t \"~s~%\" (intersection (range by: 1/2 from: -300000000000000000) (range by: -0.5s0 from: 1.5s0 size: 3) test: =))
+(format #t \"~s~%\" (intersection (range by: 1/1024 from: 0) (range by: 0.0009765625 from: 0.0 size: 5) test: =))
+(format #t \"~s~%\" (intersection (range by: 1/3 from: 1/3) (range by: -1.0 from: 1.0 size: 2) test: =))
+(format #t \"~s~%\" (intersection (range by: 3 from: 1) (range by: 1.0 from: 1.0e-30 size: 8) test: =))"
+  "{range 0 by 1 size 0}
+{range 0 by 1 size 0}
+{range 0 by 1 size 0}
+{range 1/2 by 1/2 size 3}
+{range 3/2 by -1/2 size 3}
+{range 1/2 by 1/2 size 3}
+{range 0 by 1/1024 size 5}
+{range 1 by 1/3 size 1}
+{range 1 by 3 size 3}
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

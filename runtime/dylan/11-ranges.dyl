@@ -510,7 +510,8 @@ module: dylan
                 (else: v))))))
 
 ;;; The elements of the range X that may be in the bounded range Y: those
-;;; between Y's lowest and highest, with one more at each end.  Of an
+;;; between Y's lowest and highest, with one more at each end if found in
+;;; floats.  Of an
 ;;; unbounded X, indexes from 4.0e18 on are of no element, as for member?;
 ;;; a bounded X's are found by halving its indexes, comparing elements,
 ;;; so that no quotient of a difference by its step can overflow where
@@ -552,8 +553,27 @@ module: dylan
 
 (define %unbounded-window
   (method (x y)
-    (bind ((lo hi (%range-interval y))
-           (q1 (binary/ (binary- lo (%from x)) (%by x)))
+    (bind ((lo hi (%range-interval y)))
+      (if (and (%rational? (%from x)) (%rational? (%by x)))
+          (%exact-window x lo hi)
+          (%float-window x lo hi)))))
+
+;;; Of a range of rationals, the elements between LO and HI exactly, a
+;;; float bound taken as the rational it holds: the bounds' format does
+;;; not widen the window by rounding (Bugs10 B20).
+(define %exact-window
+  (method (x lo hi)
+    (bind ((up? (positive? (%by x)))
+           (a (%range-steps 1 (if up? lo hi) (%from x) (%by x)))
+           (n (%range-steps 2 (if up? hi lo) (%from x) (%by x))))
+      (if (or (not a) (not (binary< a 4000000000000000000)) (and n (not (binary< a n))))
+          (%empty-range)
+          (bind ((b (if (and n (binary< n 4000000000000000000)) n 4000000000000000000)))
+            (%sub-range x a 1 (binary- b a)))))))
+
+(define %float-window
+  (method (x lo hi)
+    (bind ((q1 (binary/ (binary- lo (%from x)) (%by x)))
            (q2 (binary/ (binary- hi (%from x)) (%by x)))
            (qa (if (binary< q1 q2) q1 q2))
            (qb (if (binary< q1 q2) q2 q1)))

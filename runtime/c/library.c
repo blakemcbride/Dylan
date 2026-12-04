@@ -393,6 +393,51 @@ static D rational_index(D a, D b, D c) {
     return DY_INT((intptr_t)wide_low(q));
 }
 
+/* The count of rational_count of a float bound A, taken as the rational
+ * M 2^E it holds (Bugs10 B20).  With B = BN/BD, C = CN/CD and S the sign
+ * of CN, (A - B) / C = (X - BN CD S) / (BD |CN|), X = A BD CD S; of X =
+ * floor(X) + F, 0 <= F < 1, the floor of that quotient is the floor of
+ * (floor(X) - BN CD S) / (BD |CN|), and its ceiling one more than that
+ * floor if F is not 0 or that division leaves a remainder. */
+static D float_count(int kind, D a, D b, D c) {
+    int64_t bn, bd, cn, cd;
+    rational_arg(b, &bn, &bd);
+    rational_arg(c, &cn, &cd);
+    if (cn == 0) dy_division_by_zero();
+    double v = dy_float_value(a);
+    if (v == 0.0) return rational_count(kind, DY_INT(0), b, c);
+    if (isinf(v)) return (v > 0) == (cn > 0) ? DY_FALSE : DY_INT(0);
+    int e;
+    int64_t m = (int64_t)ldexp(frexp(v, &e), 53);   /* v = M 2^(E - 53) */
+    e -= 53;
+    int64_t scd = cn < 0 ? -cd : cd;
+    SWide x = swide_mul(swide_of((__int128)m * bd), swide_of(scd));
+    bool fraction = false;
+    if (e >= 0) {
+        if (wide_bits(x.mag) + e > 250) return x.neg ? DY_INT(0) : DY_FALSE;
+        x.mag = wide_shl(x.mag, e);
+    } else {
+        Wide r = x.mag;
+        x.mag = -e < 256 ? wide_divide(x.mag, wide_shl(wide_of(1), -e), &r) : wide_of(0);
+        fraction = !wide_zero_p(r);
+        if (fraction && x.neg) x.mag = wide_add(x.mag, wide_of(1));
+        if (wide_zero_p(x.mag)) x.neg = false;
+    }
+    SWide n = swide_add(x, swide_of(-((__int128)bn * scd)));
+    unsigned __int128 c_abs = cn < 0 ? -(unsigned __int128)cn : (unsigned __int128)cn;
+    Wide den = wide_of((unsigned __int128)bd * c_abs), r;
+    Wide q = wide_divide(n.mag, den, &r);
+    bool rem = !wide_zero_p(r);
+    /* floor(N / DEN), then the count: floor + 1, or the ceiling */
+    SWide t = { n.neg, q };
+    if (n.neg && rem) t.mag = wide_add(t.mag, wide_of(1));
+    if (wide_zero_p(t.mag)) t.neg = false;
+    if (kind == 2 || fraction || rem) t = swide_add(t, swide_of(1));
+    if (t.neg || wide_zero_p(t.mag)) return DY_INT(0);
+    if (wide_bits(t.mag) > 63 || wide_low(t.mag) > (uint64_t)DY_INT_MAX) return DY_FALSE;
+    return DY_INT((intptr_t)wide_low(t.mag));
+}
+
 /* (%range-steps kind a b c), for KIND 0 and 3, C not 0, the arithmetic
  * of a range of integers from B by C (chapter 12), done exactly, whatever
  * the size of A - B, which fits in 64 bits:
@@ -404,6 +449,7 @@ static D rational_index(D a, D b, D c) {
  * (rational_count), #f if it is beyond 63 bits:
  *   1  below the bound A (up-to:), max(0, ceiling((A - B) / C))
  *   2  not past the bound A (through:), max(0, floor((A - B) / C) + 1)
+ *      A may be a float, taken as the rational it holds (float_count).
  * Of rationals A and C and an integer B (rational_step):
  *   4  A + B * C, the element at the index B of a range from A by C: an
  *      integer overflow only if it is beyond 63 bits, not B * C
@@ -417,6 +463,7 @@ PRIMITIVE(range_steps) {
     intptr_t kind = int_arg(a0);
     if (kind == 6) return rational_difference(a1, a2, a3);
     if (kind == 7) return float_step(a1, a2, a3);
+    if ((kind == 1 || kind == 2) && float_p(a1)) return float_count((int)kind, a1, a2, a3);
     if (!(DY_IS_INT(a1) && DY_IS_INT(a2) && DY_IS_INT(a3))) {
         if (kind == 1 || kind == 2) return rational_count((int)kind, a1, a2, a3);
         if (kind == 0) return rational_index(a1, a2, a3);

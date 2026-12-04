@@ -763,7 +763,8 @@ first, the step and the count are kept, so that many need no memory."
 
 (defun range-window (range-1 range-2)
   "The elements of RANGE-1 that may be in the bounded RANGE-2: those
-between RANGE-2's lowest and highest, with one more at each end.  Of an
+between RANGE-2's lowest and highest, with one more at each end if found
+in floats.  Of an
 unbounded RANGE-1, indexes from 4.0e18 on are of no element, as for
 member?; a bounded one's are found by halving its indexes, comparing
 elements, so that no quotient of a difference by its step can overflow
@@ -803,17 +804,34 @@ holds of, PRED holding of every element after one it holds of; N if none."
 
 (defun unbounded-window (range-1 range-2)
   (multiple-value-bind (lo hi) (range-interval range-2)
-    (let* ((from (range-number (dylan-call dylan/get-range-start range-1)))
-           (by (range-number (dylan-call dylan/get-range-step range-1)))
-           (q1 (/ (- (range-number lo) from) by))
-           (q2 (/ (- (range-number hi) from) by))
-           (qa (min q1 q2))
-           (qb (max q1 q2)))
-      (if (or (< qb -1) (not (< qa 4.0d18)))
-          (empty-range)
-          (let ((a (if (< qa 1) 0 (- (floor qa) 1)))
-                (b (+ (ceiling (if (< qb 4.0d18) qb 4.0d18)) 1)))
-            (sub-range range-1 a 1 (+ (- b a) 1)))))))
+    (let ((from (range-number (dylan-call dylan/get-range-start range-1)))
+          (by (range-number (dylan-call dylan/get-range-step range-1))))
+      (if (and (rationalp from) (rationalp by))
+          (exact-window range-1 from by
+                        (rational (range-number lo)) (rational (range-number hi)))
+          (float-window range-1 from by lo hi)))))
+
+(defun exact-window (range-1 from by lo hi)
+  "Of a range of rationals, the elements between LO and HI exactly, a float
+bound taken as the rational it holds: the bounds' format does not widen
+the window by rounding (Bugs10 B20)."
+  (let* ((up? (plusp by))
+         (a (max 0 (ceiling (- (if up? lo hi) from) by)))
+         (n (max 0 (1+ (floor (- (if up? hi lo) from) by)))))
+    (if (or (>= a 4000000000000000000) (>= a n))
+        (empty-range)
+        (sub-range range-1 a 1 (- (min n 4000000000000000000) a)))))
+
+(defun float-window (range-1 from by lo hi)
+  (let* ((q1 (/ (- (range-number lo) from) by))
+         (q2 (/ (- (range-number hi) from) by))
+         (qa (min q1 q2))
+         (qb (max q1 q2)))
+    (if (or (< qb -1) (not (< qa 4.0d18)))
+        (empty-range)
+        (let ((a (if (< qa 1) 0 (- (floor qa) 1)))
+              (b (+ (ceiling (if (< qb 4.0d18) qb 4.0d18)) 1)))
+          (sub-range range-1 a 1 (+ (- b a) 1))))))
 
 (defun range-match (range value test)
   "The element of RANGE, of a step not zero, that TEST, id? or =, finds the

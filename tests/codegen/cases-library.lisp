@@ -6222,6 +6222,26 @@ a3: \"ERR: a string holds only characters: 1\"
 11: #f
 12: #f
 ")
+ ;; handler-bind refuses an instance of a program's subclass of <method>, which
+ ;; is no function, when it is evaluated (Bugs10 L13).
+ (handler-bind-takes-only-functions
+  "(define-class <mym> (<method>))
+(print (handler-case (handler-bind (<error> (make <mym>)) 'no-signal) ((<error> condition: c) (list 'caught c))))
+(print (handler-case (handler-bind (<error> (make <mym>)) (error \"x\")) ((<error> condition: c) (list 'caught c))))
+(print (handler-case (handler-bind (<error> (method (c) 'h) test: (make <mym>)) 'no-signal) ((<error> condition: c) (list 'caught c))))
+(print (handler-bind (<warning> (method (c next) (print (quote handled)) (quote h))) (signal \"w\") 'done))
+(define-generic-function g (c next))
+(define-method g (c next) (quote gh))
+(print (handler-bind (<warning> g) (signal \"w\") 'done2))
+(print 'end)"
+  "(caught handler-bind: not a function: {instance of <mym>})
+(caught handler-bind: not a function: {instance of <mym>})
+(caught handler-bind: the test: is not a function: {instance of <mym>})
+handled
+done
+done2
+end
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

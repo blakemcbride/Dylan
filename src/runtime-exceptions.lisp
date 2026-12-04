@@ -119,7 +119,10 @@
   ;; TEST a function (#f, as a compiled program takes it, for none); all
   ;; are evaluated before the forms are, and checked then, as a compiled
   ;; program checks them.
-  (flet ((function-p (x) (true? (library-instance? x <function>))))
+  ;; A function is what a call can call: not an instance of a program's
+  ;; subclass of <method>, which is no function, as a compiled program
+  ;; checks it (Bugs10 L13)
+  (flet ((function-p (x) (functionp x)))
     (unless (or (class? type) (singleton? type))
       (dylan-call dylan/error "handler-bind: not a class or singleton: ~s" type))
     (unless (function-p function)

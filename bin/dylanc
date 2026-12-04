@@ -6,5 +6,16 @@
 # A control stack of 1 GB, as bin/dylan has, in place of SBCL's 2 MB: the
 # compiler walks a program's forms recursively, and a cond of thousands of
 # clauses nests that deep.  Only the part used is memory.
-here=$(dirname "$(readlink -f "$0")")
+#
+# Its directory is found through any links to it a link at a time, by
+# readlink without -f, which older macOS lacks.
+self=$0
+while [ -h "$self" ]; do
+    link=$(readlink "$self")
+    case $link in
+        /*) self=$link ;;
+        *) self=$(dirname "$self")/$link ;;
+    esac
+done
+here=$(cd "$(dirname "$self")" && pwd)
 exec sbcl --control-stack-size 1024MB --script "$here/../compiler/dylanc.lisp" "$@"

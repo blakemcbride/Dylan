@@ -61,8 +61,8 @@ $ bin/dylan
 ? dylan:done
 ```
 
-`make` loads the system into SBCL and saves it as the executable
-`bin/dylan`, which starts in the read-eval-print loop; `dylan:done`, `(exit)`
+`make` loads the system into SBCL and saves it as `bin/dylan-image`,
+with `bin/dylan`, the script that starts it in the read-eval-print loop; `dylan:done`, `(exit)`
 or end of file (Ctrl-D) leaves it. Run `make` again after changing `src/`. To run
 `dylan` from anywhere, put `bin/` on your `PATH` or link to it:
 

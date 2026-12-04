@@ -141,7 +141,17 @@ SBCL's finalizer thread, say -- ends the run with a message and status
 # fit, half and an eighth of the limit, as a compiled program sizes its
 # heap to the limit.  SBCL's finalizer thread takes a stack of that size
 # too, so the limit must be 1152 MB at least.
-here=$(dirname \"$(readlink -f \"$0\")\")
+# Its directory is found through any links to it a link at a time, by
+# readlink without -f, which older macOS lacks.
+self=$0
+while [ -h \"$self\" ]; do
+    link=$(readlink \"$self\")
+    case $link in
+        /*) self=$link ;;
+        *) self=$(dirname \"$self\")/$link ;;
+    esac
+done
+here=$(cd \"$(dirname \"$self\")\" && pwd)
 image=\"$here/dylan-image\"
 limit=$(ulimit -v 2>/dev/null)
 case $limit in

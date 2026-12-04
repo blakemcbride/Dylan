@@ -23,10 +23,6 @@ to expect. It applies to Apple Silicon and Intel Macs.
   supports Apple silicon. To build programs with the Boehm-Demers-Weiser
   collector instead (`dylanc --gc boehm`), also `brew install bdw-gc`.
 
-- **macOS 13 (Ventura) or later.** `bin/dylanc` uses `readlink -f`, which
-  older macOS lacks. On older systems, `brew install coreutils` and change
-  `readlink` to `greadlink` in `bin/dylanc`.
-
 If you installed `bdw-gc`: Homebrew's headers and libraries are not where
 Apple Clang looks (`/opt/homebrew` on Apple Silicon, `/usr/local` on
 Intel). Tell it, in `~/.zshrc`:
@@ -57,8 +53,8 @@ $ bin/dylan
 ? dylan:done
 ```
 
-`make` loads the system into SBCL and saves it as the executable
-`bin/dylan`, which starts in the read-eval-print loop; `dylan:done`, `(exit)`
+`make` loads the system into SBCL and saves it as `bin/dylan-image`,
+with `bin/dylan`, the script that starts it in the read-eval-print loop; `dylan:done`, `(exit)`
 or end of file (Ctrl-D) leaves it. Run `make` again after changing `src/`. To run
 `dylan` from anywhere, put `bin/` on your `PATH` or link to it:
 
@@ -140,6 +136,5 @@ install MacTeX (`brew install --cask mactex-no-gui`) and run
 | Message | Cause |
 |---|---|
 | `'gc.h' file not found` / `library 'gc' not found` | `--gc boehm` with `CPATH` and `LIBRARY_PATH` not set to Homebrew's (above) |
-| `readlink: illegal option -- f` | macOS older than 13; see above |
 | `unknown option: --gc-sections` | `-Os`; see above |
 | `This C compiler cannot guarantee tail calls (musttail)` | update Xcode, use Homebrew's Clang, or `--trampoline` |

@@ -891,7 +891,37 @@ of a call of G on ARGS."
            (indented (gen-fallback-call g args dest tail))))
        (emit "}")))))
 
+(defparameter *own-number-operations*
+  '(("binary+" "dy_add({0}, {1})") ("binary-" "dy_sub({0}, {1})")
+    ("binary*" "dy_mul({0}, {1})") ("binary/" "dy_div({0}, {1})")
+    ("binary<" "DY_BOOL(dy_number_less({0}, {1}))")
+    ("binary=" "DY_BOOL(dy_number_equal({0}, {1}))")
+    ("unary-" "dy_negate({0})")
+    ("zero?" "DY_BOOL(dy_number_equal({0}, DY_INT(0)))")
+    ("positive?" "DY_BOOL(dy_number_less(DY_INT(0), {0}))")
+    ("negative?" "DY_BOOL(dy_number_less({0}, DY_INT(0)))"))
+  "The library's own methods of *LIBRARY-ARITHMETIC* on its numbers (00-kernel.dyl,
+02-numbers.dyl), as C: what its own arithmetic does for numbers no inline
+case covers, such as an integer and a float.")
+
 (defun gen-fallback-call (g args dest tail)
+  "The call of G on ARGS not done inline.  The library's own arithmetic
+on numbers is its own methods' (*OWN-NUMBER-OPERATIONS*), whatever methods
+the program adds, for all its numbers, not for integers and floats alone
+(Bugs10 B9); anything else goes on as GEN-OTHER-FALLBACK-CALL makes it."
+  (let ((op (and *own-call* (library-arithmetic-gfun-p g)
+                 (assoc (dylan::dylan-symbol->string (name-symbol (module-var-name (gfun-var g))))
+                        *own-number-operations* :test #'string=))))
+    (if op
+        (progn
+          (emit "if (~{dy_number_p(~a)~^ && ~}) {" (mapcar #'atom-c args))
+          (indented (deliver-pure dest (template (second op) args)))
+          (emit "} else {")
+          (indented (gen-other-fallback-call g args dest tail))
+          (emit "}"))
+        (gen-other-fallback-call g args dest tail))))
+
+(defun gen-other-fallback-call (g args dest tail)
   "The call of G on ARGS not done inline: by G's dispatch, or, for the
 library's own comparison when the program has methods on binary< or
 binary=, by the function <, = or > it was written as (*ORIGINAL-FUNCTION*),

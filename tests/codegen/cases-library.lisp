@@ -6454,6 +6454,34 @@ end
 4: (3)
 5: (5)
 ")
+ ;; The library counts with its own comparison and arithmetic for all its
+ ;; numbers, a non-integer count: or skip: too, whatever binary< and binary-
+ ;; methods the program adds, in both (Bugs10 B9).
+ (library-counts-with-its-own-arithmetic
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method binary< ((a <integer>) (b <float>)) #f)
+(p 1 (method () (remove (list 1 2 1 1) 1 count: 1.5)))
+(p 2 (method () (find-key (list 1 2 1 1) odd? skip: 0.5)))
+(p 3 (method () (replace-elements! (list 1 2 1 1) odd? (method (x) 0) count: 2.5)))
+(p 4 (method () (remove! (as <stretchy-vector> '(1 2 1 1)) 1 count: 1.5)))
+(p 5 (method () (dotimes (i 2.5 i) i)))
+(p 6 (method () (< 1 2.5)))
+(p 7 (method () (remove (list 1 2 1 1) 1 count: 1/2)))
+(p 8 (method () (dotimes (i 5/2 i) i)))
+(define-method binary- ((a <float>) (b <integer>)) 0.0)
+(p 9 (method () (remove (list 1 2 1 1) 1 count: 2.5)))
+(p 10 (method () (- 2.5 1)))"
+  "1: (2 1)
+2: 2
+3: (0 2 0 0)
+4: {<stretchy-vector> 2 1}
+5: 3
+6: #f
+7: (2 1 1)
+8: 3
+9: (2)
+10: 0.0
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

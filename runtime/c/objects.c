@@ -244,6 +244,7 @@ static const char *slot_name(DySlotDescriptor *s) {
 }
 
 static DySlotDescriptor *descriptor(D d);
+static bool class_within(D a, D b);
 
 /* The check of dy_check_slot_respecified, against the N descriptors OLDS
  * (#f for none) */
@@ -288,6 +289,67 @@ void dy_check_slot_respecified(D d, const D *supers, intptr_t n) {
     for (intptr_t i = 0; i < n; i++)
         olds[i] = dy_find_slot_descriptor(supers[i], descriptor(d)->getter);
     check_respecified(d, olds, n);
+}
+
+/* A slot's type as L compares it: none is <object>, the class with no
+   superclass */
+static D compared_type(D type) {
+    if (type != DY_UNBOUND && dy_kind_p(type, DY_KIND_CLASS)
+        && DY_VECTOR_SIZE(((DyClass *)DY_PTR(type))->direct_superclasses) == 0)
+        return DY_UNBOUND;
+    return type;
+}
+
+/* Are the definitions S and O of a slot the same, every option id? */
+static bool same_definition(DySlotDescriptor *s, DySlotDescriptor *o) {
+    return s->kind == o->kind && s->setter == o->setter
+        && s->init_keyword == o->init_keyword && s->required == o->required
+        && dy_identical(compared_type(s->type), compared_type(o->type))
+        && dy_identical(s->init_value, o->init_value)
+        && dy_identical(s->init_function, o->init_function);
+}
+
+void dy_check_inherited_slots(const char *name, const D *supers, intptr_t n,
+                              const D *own, intptr_t m) {
+    intptr_t total = 0;
+    for (intptr_t i = 0; i < n; i++)
+        if (supers[i] != DY_UNBOUND) total += DY_VECTOR_SIZE(supers[i]);
+    D kept[total > 0 ? total : 1];
+    intptr_t count = 0;
+    for (intptr_t i = 0; i < n; i++) {
+        if (supers[i] == DY_UNBOUND) continue;
+        for (intptr_t k = 0; k < DY_VECTOR_SIZE(supers[i]); k++) {
+            D d = DY_VECTOR_DATA(supers[i])[k];
+            DySlotDescriptor *s = descriptor(d);
+            bool defined = false;
+            for (intptr_t j = 0; j < m && !defined; j++)
+                defined = descriptor(own[j])->getter == s->getter;
+            if (defined) continue;
+            intptr_t at = -1;
+            for (intptr_t j = 0; j < count && at < 0; j++)
+                if (descriptor(kept[j])->getter == s->getter) at = j;
+            if (at < 0) { kept[count++] = d; continue; }
+            DySlotDescriptor *o = descriptor(kept[at]);
+            /* The same slot, or one overridden along the other path */
+            if (class_within(o->owner, s->owner)) continue;
+            if (class_within(s->owner, o->owner)) { kept[at] = d; continue; }
+            if (same_definition(s, o)) continue;
+            const char *slot = slot_name(s);
+            const char *first = dy_symbol_utf8(((DyClass *)DY_PTR(o->owner))->name);
+            const char *second = dy_symbol_utf8(((DyClass *)DY_PTR(s->owner))->name);
+            char *format = dy_alloc_bytes(strlen(name) + strlen(slot) + strlen(first)
+                                          + strlen(second) + 80), *out = format;
+            out = add_text(out, name);
+            out = add_text(out, " inherits two different definitions of the slot ");
+            out = add_text(out, slot);
+            out = add_text(out, ", from ");
+            out = add_text(out, first);
+            out = add_text(out, " and ");
+            out = add_text(out, second);
+            *out = 0;
+            dy_error_format(format, DY_EMPTY);
+        }
+    }
 }
 
 /* ------------------------------------------------------- Next methods */

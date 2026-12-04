@@ -1440,6 +1440,14 @@ void dy_check_slot_type_within(D type, D inherited, const char *getter);
  * none), respecifies every feature each of them specifies, with a type
  * within theirs.  A virtual slot respecifies nothing. */
 void dy_check_slot_respecified(D descriptor, const D *supers, intptr_t n);
+/* Chapter 6, as the interpreter checks it when a define-class runs: the
+ * class NAME inherits each slot it does not define itself (the M slot
+ * descriptors OWN) from its N direct superclasses' slot vectors SUPERS, as
+ * they are now (DY_UNBOUND for none), in order.  Two definitions from
+ * owners neither of which is within the other's must be the same, every
+ * option id? (Bugs10 C7). */
+void dy_check_inherited_slots(const char *name, const D *supers, intptr_t n,
+                              const D *own, intptr_t m);
 /* The same for a define-slot of DESCRIPTOR on the class OWNER, if the
  * slot it replaces there is an inherited one; and for the slots of their
  * own with its getter of the subclasses it will reach, which must

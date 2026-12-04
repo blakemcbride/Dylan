@@ -1171,10 +1171,10 @@ b-slot
 (define-class <ab> (<a> <b>))
 (print (s (make <ab>)))"
   ""
-  :compile-error "<ab> inherits two different definitions of the slot s, from <a> and <b>")
+  :error "<ab> inherits two different definitions of the slot s, from <a> and <b>")
  ;; The same definitions -- options whose values are id?, a slot inherited
  ;; along two paths from one class, or overridden on one of them -- are
- ;; one; values known only when the class is defined are compared then.
+ ;; one; the definitions are compared when the class is defined.
  (inherited-slot-agreement
   "(define-class <a> (<object>) (s init-value: 1.5 type: <real>))
 (define-class <b> (<object>) (s init-value: 1.5 type: <real>))
@@ -4881,4 +4881,46 @@ def #f again: (1 2)
 2: \"ERR: the variable b7@dylan-user has no value\"
 3: \"ERR: slot q: the new slot type <string> is not a subtype of the inherited type <integer>\"
 4: \"ERR: the variable b8@dylan-user has no value\"
+")
+ ;; A slot inherited along two paths is compared when the define-class runs,
+ ;; against the definitions then in force, not when compiling: a define-slot
+ ;; before it counts, and one never run does not (Bugs10 C7).
+ (inherited-slots-compared-when-defined
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-class <a2> (<object>) (y init-value: 1))
+(define-class <b2> (<object>) (y init-value: 2))
+(define-slot <b2> y init-value: 1)
+(define-class <c2> (<a2> <b2>))
+(p 1 (method () (y (make <c2>))))
+(define-class <a3> (<object>) (z init-value: 2))
+(define-class <b3> (<object>) (z init-value: 1))
+(define-method mk () (define-class <c3> (<a3> <b3>)) 'made)
+(p 2 (method () (mk)))
+(define-slot <b3> z init-value: 2)
+(p 3 (method () (mk)))
+(p 4 (method () (z (make <c3>))))
+(define-method never () (define-class <c4> (<a3> <a2>)))
+(define-class <a5> (<object>) (w init-value: 1 type: <object>))
+(define-class <b5> (<object>) (w init-value: 1))
+(define-class <c5> (<a5> <b5>))
+(p 5 (method () (w (make <c5>))))
+(define-class <a6> (<object>) (v init-value: 1 setter: #f))
+(define-class <b6> (<object>) (v init-value: 1))
+(p 6 (method () (define-class <c6> (<a6> <b6>)) 'made))
+(define-class <a7> (<object>) (u allocation: class init-value: 3))
+(define-class <b7> (<object>) (u init-value: 3))
+(p 7 (method () (define-class <c7> (<a7> <b7>)) 'made))
+(define-class <d8> (<a2>))
+(define-class <e8> (<a2>) (y init-value: 9))
+(p 8 (method () (define-class <f8> (<d8> <e8>)) (y (make <f8>))))
+(p 9 (method () (define-class <g8> (<e8> <d8>)) (y (make <g8>))))"
+  "1: 1
+2: \"ERR: <c3> inherits two different definitions of the slot z, from <a3> and <b3>\"
+3: made
+4: 2
+5: 1
+6: \"ERR: <c6> inherits two different definitions of the slot v, from <a6> and <b6>\"
+7: \"ERR: <c7> inherits two different definitions of the slot u, from <a7> and <b7>\"
+8: 9
+9: 9
 "))

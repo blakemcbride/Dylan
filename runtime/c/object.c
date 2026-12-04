@@ -105,9 +105,13 @@ typedef struct {
     void *objects[];               /*   0 once its object has died        */
 } WeakList;
 
+/* A list that cannot be made ends the program, whatever its size, as
+ * with the MPS (reserve_commit): whoever adds to a weak list holds the
+ * lock that serializes its use, which an error a handler caught would
+ * leave held (Bugs11 C4). */
 static WeakList *make_weak_list(intptr_t size) {
     WeakList *l = GC_MALLOC_ATOMIC(sizeof(WeakList) + (size_t)size * sizeof(void *));
-    if (!l) dy_boehm_cannot_allocate(sizeof(WeakList) + (size_t)size * sizeof(void *));
+    if (!l) dy_boehm_cannot_allocate(0);
     memset(l, 0, sizeof(WeakList) + (size_t)size * sizeof(void *));
     l->size = size;
     return l;

@@ -724,6 +724,21 @@ EOF2
 "$dylanc" --gc boehm -o symtable symtable.dyl >/dev/null 2>&1
 (GC_MAXIMUM_HEAP_SIZE=40000000 timeout 60 ./symtable) > symtable.out 2>&1
 check "--gc boehm out of memory while the table of symbols grows" sh -c "printf '\"out of memory\"\ns5\n' | cmp -s - symtable.out"
+# And while the list of a class's instances made before a define-slot
+# of it grows, which is under a lock: the program ends, as with the MPS
+# (Bugs11 C4)
+cat > earlylist.dyl <<'EOF2'
+(define-class <c> (<object>) (a init-value: 1))
+(define keep '())
+(print (handler-case
+         (begin (dotimes (i 100000000) (set! keep (cons (make <c>) keep))) 'filled)
+         ((<error> condition: c) (format #f "~a" c))))
+(print (a (make <c>)))
+(define-slot <c> b init-value: 2)
+EOF2
+"$dylanc" --gc boehm -o earlylist earlylist.dyl >/dev/null 2>&1
+(GC_MAXIMUM_HEAP_SIZE=20000000 timeout 60 ./earlylist) > earlylist.out 2>&1; status=$?
+check "--gc boehm out of memory while a list of early instances grows" sh -c "test $status = 1 && printf 'Dylan error: out of memory\n' | cmp -s - earlylist.out"
 "$dylan" < deeper.dyl > deeper.out 2> deeper.err; status=$?
 check "bin/dylan: the stack exhausted in a handler: status 1" test "$status" = 1
 check "bin/dylan: the stack exhausted in a handler: reported" sh -c 'grep -q "^before" deeper.out && ! grep -q after deeper.out && grep -q "^Dylan error: the stack is exhausted" deeper.err'

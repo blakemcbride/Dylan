@@ -4966,4 +4966,13 @@ def #f again: (1 2)
 (7 30 10 1)
 (l r (both r2) l r2 z)
 ")
+ ;; The specializer of a library method written without one is the class
+ ;; the manual gives its first argument (Bugs11 C7)
+ (library-method-specializers
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(p 1 (method () (map method-specializers (list - / max min curry rcurry compose complement conjoin disjoin caar cadr cddr car cdr apply))))
+(p 2 (method () (list (applicable-method? - \"a\") (applicable-method? max #\\z) (applicable-method? curry 1) (applicable-method? cadr 5) (applicable-method? - 1) (applicable-method? max 1 2 3) (applicable-method? cadr '(1 2)))))"
+  "1: (({the class <number>}) ({the class <number>}) ({the class <real>}) ({the class <real>}) ({the class <function>}) ({the class <function>}) ({the class <function>}) ({the class <function>}) ({the class <function>}) ({the class <function>}) ({the class <list>}) ({the class <list>}) ({the class <list>}) ({the class <list>}) ({the class <list>}) ({the class <function>}))
+2: (#f #f #f #f #t #t #t)
+")
 )

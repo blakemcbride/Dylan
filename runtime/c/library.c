@@ -1282,12 +1282,29 @@ static const struct { DyFunction *f; int required; bool rest; } primitive_argume
     { &dy_default_initialize, 1, true }, { &dy_always_true, 1, false },
 };
 
+/* The library's methods written with no specializer whose first argument
+ * the manual gives a class, which the interactive implementation answers
+ * (Bugs11 C7) */
+static const struct { const char *name; const DyWrapper *wrapper; } first_arguments[] = {
+    { "-", &dy_wrapper_number }, { "/", &dy_wrapper_number },
+    { "max", &dy_wrapper_real }, { "min", &dy_wrapper_real },
+    { "curry", &dy_wrapper_function }, { "rcurry", &dy_wrapper_function },
+    { "compose", &dy_wrapper_function }, { "complement", &dy_wrapper_function },
+    { "conjoin", &dy_wrapper_function }, { "disjoin", &dy_wrapper_function },
+    { "caar", &dy_wrapper_list }, { "cadr", &dy_wrapper_list }, { "cddr", &dy_wrapper_list },
+};
+
 /* For the method F: how many arguments it requires, and the specializer
  * of the first -- <object>, where F records none, but for car and cdr
- * (<list>) and apply (<function>), as the manual gives them. */
+ * (<list>), apply (<function>) and the methods of FIRST_ARGUMENTS, as
+ * the manual gives them. */
 intptr_t dy_method_required(D f, D *first) {
     DyFunction *m = DY_PTR(f);
     *first = dy_wrapper_object.class;
+    if (m->name)
+        for (size_t i = 0; i < sizeof first_arguments / sizeof first_arguments[0]; i++)
+            if (!strcmp(m->name, first_arguments[i].name))
+                *first = first_arguments[i].wrapper->class;
     if (m->info != 0 && m->info != DY_FALSE)
         return DY_INT_VALUE(((DyVector *)DY_PTR(m->info))->data[0]);
     if (m == &dy_prim_car || m == &dy_prim_cdr) *first = dy_wrapper_list.class;

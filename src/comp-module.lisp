@@ -73,7 +73,7 @@
 
 (defun find-module (name &optional (errorp t))
   (or (gethash name *dylan-modules*)
-      (and errorp (dylan%error "unknown module ~a" name))))
+      (and errorp (dylan%error "unknown module ~a" (printed-form name)))))
 
 ;;; Lisp names made for module variables, so that a name already resolved
 ;;; is never resolved again.
@@ -210,7 +210,7 @@ symbol) -- refers to in the current module."
   (if (and (list-of-length? spec 3) (eq (cadr spec) '=>)
            (symbolp (car spec)) (symbolp (caddr spec)))
       (cons (car spec) (caddr spec))
-      (dylan%error "define-module: bad rename ~a" spec)))
+      (dylan%error "define-module: bad rename ~a" (printed-form spec))))
 
 (defun process-use-clause (module clause)
   "Import into MODULE what CLAUSE says; answer the names it imports."
@@ -228,11 +228,11 @@ symbol) -- refers to in the current module."
            (export (dylan%find-keyword options :export (lambda () '())))
            (pairs '()))                 ; (old . new)
       (unless (stringp prefix)
-        (dylan%error "define-module: prefix: must be a string, not ~a" prefix))
+        (dylan%error "define-module: prefix: must be a string, not ~a" (printed-form prefix)))
       (when (and exclude (not (eq import 'all)))
         (dylan%error "define-module: exclude: needs import: all"))
       (unless (or (eq import 'all) (listp import))
-        (dylan%error "define-module: bad import: ~a" import))
+        (dylan%error "define-module: bad import: ~a" (printed-form import)))
       (flet ((add (old new)
                (unless (member old exports)
                  (dylan%error "define-module: ~a is not exported from ~a"
@@ -279,20 +279,20 @@ symbol) -- refers to in the current module."
                    (dylan%error "define-module: export: of ~a, which is not imported"
                                 name)))
                export)
-              (t (dylan%error "define-module: bad export: ~a" export)))))))
+              (t (dylan%error "define-module: bad export: ~a" (printed-form export))))))))
 
 (defun dylan%define-module (name clauses)
   "Define (or redefine) the module NAME; answer NAME."
   ;; Its faults are worded as the compiler to C words them.
   (unless (and (symbolp name) name (not (keyword? name)) (not (eq name t)))
-    (dylan%error "define-module: bad module name ~a" name))
+    (dylan%error "define-module: bad module name ~a" (printed-form name)))
   (when (eq name 'dylan)
     (dylan%error "define-module: the dylan module cannot be redefined"))
   (let ((module (make-dylan-module :name name :clauses clauses))
         (exports '()))
     (dolist (clause clauses)
       (unless (and (consp clause) (null (cdr (cl:last clause))))
-        (dylan%error "define-module: bad clause ~a" clause))
+        (dylan%error "define-module: bad clause ~a" (printed-form clause)))
       (case (car clause)
         ((use)
          (unless (and (consp (cdr clause)) (symbolp (cadr clause)) (cadr clause)
@@ -307,9 +307,9 @@ symbol) -- refers to in the current module."
         ((export create)
          (dolist (variable (cdr clause))
            (unless (and (symbolp variable) (variable-name? variable))
-             (dylan%error "define-module: bad variable name ~a" variable))
+             (dylan%error "define-module: bad variable name ~a" (printed-form variable)))
            (push variable exports)))
-        (t (dylan%error "define-module: unknown clause ~a" clause))))
+        (t (dylan%error "define-module: unknown clause ~a" (printed-form clause)))))
     ;; Owned variables may not also be imported.
     (dolist (clause clauses)
       (when (member (car clause) '(export create))

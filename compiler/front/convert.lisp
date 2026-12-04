@@ -63,7 +63,7 @@ and the variable."
           ((symbolp form)
            (compile-error "~a cannot be used as a variable" form))
           ((not (consp form))
-           (compile-error "~a is not a Dylan expression" form))
+           (compile-error "~a is not a Dylan expression" (written form)))
           ((and (symbolp (car form)) (gethash (car form) *special-forms*))
            (funcall (gethash (car form) *special-forms*) form env))
           ((and (symbolp (car form)) (find-macro (car form)))
@@ -73,7 +73,7 @@ and the variable."
           ((proper-list-p form)
            (make-call (convert (car form) env)
                       (mapcar (lambda (f) (convert f env)) (cdr form))))
-          (t (compile-error "~a is not a Dylan expression" form)))))
+          (t (compile-error "~a is not a Dylan expression" (written form))))))
 
 (defun convert-body (forms env)
   "FORMS evaluated in order: the value of the last, or #f if none."
@@ -138,7 +138,7 @@ and the variable."
                 (convert (fourth form) env)))
 
 (define-special-form dylan::setter (form env)
-  (compile-error "bad setter variable ~a" form))
+  (compile-error "bad setter variable ~a" (written form)))
 
 (define-special-form %primitive (form env)
   ;; Not available to programs: the Dylan reader interns nothing in this
@@ -215,7 +215,7 @@ and the variable."
              ((dylan::setter ,(car place)) ,@temps ,value-temp)
              ,value-temp)
           env)))
-      (t (compile-error "set!: bad place ~a" place)))))
+      (t (compile-error "set!: bad place ~a" (written place))))))
 
 ;;; BIND (chapter 4): bindings made one after another, each binding
 ;;; variables to the values of one expression.
@@ -229,7 +229,7 @@ and the variable."
   (require-list form 2 "bind")
   (let ((bindings (second form)))
     (unless (proper-list-p bindings)
-      (compile-error "bind: bad bindings ~a" bindings))
+      (compile-error "bind: bad bindings ~a" (written bindings)))
     (convert-bindings bindings (cddr form) env)))
 
 (defun convert-bindings (bindings body env)
@@ -245,7 +245,7 @@ and the variable."
   "Answer the variables of BINDING as a list of (name . type form), the
 #rest variable's name or NIL, and the init form."
   (unless (and (proper-list-p binding) (>= (length binding) 2))
-    (compile-error "bind: bad binding ~a" binding))
+    (compile-error "bind: bad binding ~a" (written binding)))
   (let* ((init (car (last binding)))
          (specs (butlast binding))
          (rest-tail (member 'dylan::!rest specs))
@@ -253,13 +253,13 @@ and the variable."
                     (if (and (= (length rest-tail) 2)
                              (variable-name-p (second rest-tail)))
                         (second rest-tail)
-                        (compile-error "bind: bad #rest in ~a" binding))))
+                        (compile-error "bind: bad #rest in ~a" (written binding)))))
          (vars (mapcar (lambda (spec)
                          (cond ((variable-name-p spec) (cons spec nil))
                                ((and (list-of-length-p spec 2)
                                      (variable-name-p (car spec)))
                                 (cons (car spec) (cadr spec)))
-                               (t (compile-error "bind: bad variable ~a" spec))))
+                               (t (compile-error "bind: bad variable ~a" (written spec)))))
                        (ldiff specs rest-tail))))
     (check-unique (append (mapcar #'car vars) (and rest (list rest))) "bind")
     (values vars rest init)))
@@ -316,7 +316,7 @@ answers for the extended environment."
   (require-list form 2 "bind-exit")
   (let ((spec (second form)))
     (unless (and (list-of-length-p spec 1) (variable-name-p (car spec)))
-      (compile-error "bind-exit: bad exit variable ~a" spec))
+      (compile-error "bind-exit: bad exit variable ~a" (written spec)))
     (multiple-value-bind (env var) (bind-lexical (car spec) env)
       (make-bind-exit-node var (convert-body (cddr form) env)))))
 
@@ -383,11 +383,11 @@ does."
   (require-list form 2 "bind-methods")
   (let ((bindings (second form)))
     (unless (proper-list-p bindings)
-      (compile-error "bind-methods: bad bindings ~a" bindings))
+      (compile-error "bind-methods: bad bindings ~a" (written bindings)))
     (dolist (b bindings)
       (with-form (b)
         (unless (and (list-of-at-least-p b 2) (variable-name-p (car b)))
-          (compile-error "bind-methods: bad binding ~a" b))))
+          (compile-error "bind-methods: bad binding ~a" (written b)))))
     (check-unique (mapcar #'car bindings) "bind-methods")
     (let ((vars '()))
       (dolist (b bindings)
@@ -551,14 +551,14 @@ replaced by the error that the variable has no value."
         (options (cdddr form)))
     (require-variable-name name "define-generic-function")
     (unless (proper-list-p params)
-      (compile-error "define-generic-function: bad parameter list ~a" params))
+      (compile-error "define-generic-function: bad parameter list ~a" (written params)))
     (unless (and (evenp (length options))
                  (loop for k in options by #'cddr always (keywordp k)))
-      (compile-error "define-generic-function: bad options ~a" options))
+      (compile-error "define-generic-function: bad options ~a" (written options)))
     (let ((required 0) rest keys (l params))
       (loop while (and l (not (parameter-marker-p (car l))))
             do (unless (variable-name-p (car l))
-                 (compile-error "define-generic-function: bad parameter ~a" (car l)))
+                 (compile-error "define-generic-function: bad parameter ~a" (written (car l))))
                (incf required)
                (pop l))
       (when (eq (car l) 'dylan::!rest)
@@ -582,7 +582,7 @@ replaced by the error that the variable has no value."
         (when (consp keys) (check-unique keys "define-generic-function")))
       (when l
         (compile-error "define-generic-function: unexpected ~a in parameter list"
-                       (car l)))
+                       (written (car l))))
       ;; Chapter 6: of a variable imported, which exists already, it
       ;; checks the generic function the variable holds -- the library's
       ;; when it runs, another module's as that module's own.
@@ -611,14 +611,14 @@ replaced by the error that the variable has no value."
               ((and (consp spec) (keywordp (car spec))) (values nil spec))
               ((and (consp spec) (simple-variable-name-p (car spec)))
                (values (car spec) (cdr spec)))
-              (t (compile-error "bad slot specification ~a" spec)))
+              (t (compile-error "bad slot specification ~a" (written spec))))
       (let* ((alist (keyword-options options
                                      '(:getter :setter :type :init-value
                                        :init-function :init-keyword
                                        :required-init-keyword :allocation)
                                      "slot"))
              (getter (or (cdr (assoc :getter alist)) default-getter
-                         (compile-error "slot: no getter name in ~a" spec)))
+                         (compile-error "slot: no getter name in ~a" (written spec))))
              (setter-entry (assoc :setter alist))
              ;; Chapter 6: the default setter is (setter slot-name) if
              ;; the slot name is given; otherwise there is none.
@@ -633,7 +633,7 @@ replaced by the error that the variable has no value."
              (allocation (let ((a (assoc :allocation alist)))
                            (if a (cdr a) (dylan-name "instance")))))
         (unless (simple-variable-name-p getter)
-          (compile-error "slot: bad getter name ~a" getter))
+          (compile-error "slot: bad getter name ~a" (written getter)))
         (when setter (require-variable-name setter "slot setter"))
         (when (and init-value init-function)
           (compile-error "slot ~a: both init-value: and init-function:" getter))
@@ -675,7 +675,7 @@ replaced by the error that the variable has no value."
         (supers (third form)))
     (require-variable-name name "define-class")
     (unless (proper-list-p supers)
-      (compile-error "define-class: bad superclass list ~a" supers))
+      (compile-error "define-class: bad superclass list ~a" (written supers)))
     (let* ((var (defining-module-var *module* name "define-class"))
            (slots (mapcar (lambda (s) (parse-slot s env)) (cdddr form))))
       (check-unique (mapcar (lambda (s) (module-var-name (slot-spec-getter s))) slots)

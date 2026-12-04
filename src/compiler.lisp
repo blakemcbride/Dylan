@@ -633,7 +633,7 @@ it; the last result form delivers MULTIPLE-VALUES?."
                         (funcall continue
                                  `(dylan%call ,multiple-values? ,@forms)
                                  module-vars))))
-      (t (dylan%error "~a is not a Dylan expression" e)))))
+      (t (dylan%error "~a is not a Dylan expression" (printed-form e))))))
 
 (defparameter compilation-functions
   '((and            . compile-and-form)
@@ -1252,7 +1252,7 @@ the compiler to C reports one: \"define-for-macros: boom\"."
   (declare (ignore module-vars bound-vars really-compile
                    multiple-values? continue))
   ;; A well-formed (setter name) is a variable (REALLY-COMPILE)
-  (dylan%error "bad setter variable ~a" (cons 'setter forms)))
+  (dylan%error "bad setter variable ~a" (printed-form (cons 'setter forms))))
 
 (defun compile-unless-form (forms module-vars bound-vars really-compile
                             multiple-values? continue)

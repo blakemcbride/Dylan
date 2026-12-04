@@ -98,6 +98,12 @@ which is 1 MB whatever the control stack's size."
         (let ((dylan::*print-false-for-lisp* nil))
           (dylan::dylan-write object out)))))
 
+(defun written (form)
+  "FORM of the program as it wrote it, for a message: a string or a
+character with its quotes, which MESSAGE-STRING leaves out of a string
+argument, text of the message's own (Bugs10 B16)."
+  (dylan-string form))
+
 (defun message-string (control arguments)
   "CONTROL formatted with ARGUMENTS, each of which except a string is
 written as Dylan would write it."

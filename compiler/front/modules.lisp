@@ -60,7 +60,7 @@
 
 (defun find-module (name &optional (errorp t))
   (or (gethash name *dylan-modules*)
-      (and errorp (compile-error "unknown module ~a" name))))
+      (and errorp (compile-error "unknown module ~a" (written name)))))
 
 (defun dylan-module () (find-module 'dylan::dylan))
 
@@ -132,11 +132,11 @@ ALLOWED and given at most once."
       (cond ((null options) (return (nreverse alist)))
             ((not (and (consp options) (keywordp (car options))
                        (consp (cdr options))))
-             (compile-error "~a: bad keyword options ~a" what options))
+             (compile-error "~a: bad keyword options ~a" what (written options)))
             ((not (member (car options) allowed))
-             (compile-error "~a: unknown option ~a" what (car options)))
+             (compile-error "~a: unknown option ~a" what (written (car options))))
             ((assoc (car options) alist)
-             (compile-error "~a: option ~a given twice" what (car options)))
+             (compile-error "~a: option ~a given twice" what (written (car options))))
             (t (push (cons (car options) (cadr options)) alist)
                (setf options (cddr options)))))))
 
@@ -145,7 +145,7 @@ ALLOWED and given at most once."
            (eq (cadr spec) 'dylan::=>)
            (module-name-p (car spec)) (module-name-p (caddr spec)))
       (cons (car spec) (caddr spec))
-      (compile-error "define-module: bad rename ~a" spec)))
+      (compile-error "define-module: bad rename ~a" (written spec))))
 
 (defun all-p (x)
   "Whether X is the name all, which import: and export: take -- not the
@@ -158,7 +158,7 @@ otherwise the error the interactive implementation gives, which names
 what ends it."
   (loop for tail = value then (cdr tail)
         while (consp tail)
-        finally (when tail (compile-error "not a list: ~a" tail)))
+        finally (when tail (compile-error "not a list: ~a" (written tail))))
   value)
 
 (defun process-use-clause (module clause)
@@ -181,11 +181,11 @@ exports again."
         (when (eq used module)
           (compile-error "define-module: a module cannot use itself"))
         (unless (stringp prefix)
-          (compile-error "define-module: prefix: must be a string, not ~a" prefix))
+          (compile-error "define-module: prefix: must be a string, not ~a" (written prefix)))
         (when (and exclude (not import-all))
           (compile-error "define-module: exclude: needs import: all"))
         (unless (or import-all (listp import))
-          (compile-error "define-module: bad import: ~a" import))
+          (compile-error "define-module: bad import: ~a" (written import)))
         (flet ((add (old new)
                  (unless (member old exports)
                    (compile-error "define-module: ~a is not exported from ~a"
@@ -228,7 +228,7 @@ exports again."
                      (compile-error "define-module: export: of ~a, which is not imported"
                                     name)))
                  export)
-                (t (compile-error "define-module: bad export: ~a" export))))))))
+                (t (compile-error "define-module: bad export: ~a" (written export)))))))))
 
 (defun define-module-now (name)
   "Define the module NAME, if it is not defined yet, and answer it."
@@ -247,7 +247,7 @@ exports again."
              (with-form (clause)
                (unless (and (consp clause) (listp (cdr clause))
                             (null (cdr (last clause))))
-                 (compile-error "define-module: bad clause ~a" clause))
+                 (compile-error "define-module: bad clause ~a" (written clause)))
                (case (car clause)
                  ((dylan::use)
                   (unless (and (consp (cdr clause)) (module-name-p (cadr clause)))
@@ -257,12 +257,12 @@ exports again."
                  ((dylan::export dylan::create)
                   (dolist (variable (cdr clause))
                     (unless (module-name-p variable)
-                      (compile-error "define-module: bad variable name ~a" variable))
+                      (compile-error "define-module: bad variable name ~a" (written variable)))
                     (push (cons clause variable) own)
                     (when (eq (car clause) 'dylan::create)
                       (pushnew variable (dylan-module-created module)))
                     (push variable exports)))
-                 (t (compile-error "define-module: unknown clause ~a" clause)))))
+                 (t (compile-error "define-module: unknown clause ~a" (written clause))))))
            ;; Checked once every use clause has imported its names, a use
            ;; after the export or create included.
            (dolist (entry (reverse own))
@@ -284,7 +284,7 @@ DEFINE-ALL-MODULES."
       (compile-error "define-module: bad syntax"))
     (let ((name (cadr form)))
       (unless (module-name-p name)
-        (compile-error "define-module: bad module name ~a" name))
+        (compile-error "define-module: bad module name ~a" (written name)))
       (when (eq name 'dylan::dylan)
         (compile-error "define-module: the dylan module cannot be redefined"))
       (let ((old (gethash name *dylan-modules*)))

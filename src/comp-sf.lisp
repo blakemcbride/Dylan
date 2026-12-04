@@ -59,7 +59,7 @@
     (unless (or (variable-name? place)
                 (and (consp place) (symbolp (car place)) (variable-name? (car place))
                      (null (cdr (cl:last place)))))
-      (dylan%error "set!: bad place" place))
+      (dylan%error "set!: bad place ~a" (printed-form place)))
     (when (variable-name? place)
       (check-not-macro-variable place bound-vars))
     ;; The place's forms before the new value, in the order they are
@@ -112,7 +112,7 @@
                                     ,@temps !saved-value)
                         !saved-value)
                      module-vars)))
-         (t (dylan%error "set!: bad place" place)))))))))
+         (t (dylan%error "set!: bad place ~a" (printed-form place))))))))))
 
 ;;; COND
 
@@ -202,7 +202,7 @@ literals never are, but one string a macro puts in two match lists is."
                            ((and (listp match-list)
                                  (null (cdr (cl:last match-list))))
                             `(member !case-key ',match-list :test #'id?))
-                           (t (dylan%error "case: bad match list ~a" match-list)))))
+                           (t (dylan%error "case: bad match list ~a" (printed-form match-list))))))
                (if (null consequents)
                    (funcall continue `(,new-match ,compiled-sharp-f) mod-vars)
                    (compile-forms consequents mod-vars bound-vars compiler
@@ -266,7 +266,7 @@ literals never are, but one string a macro puts in two match lists is."
                                                        !select-target ,code)))
                                        matches)))))
                            (t (dylan%error "select: bad match list ~a"
-                                           match-list)))))
+                                           (printed-form match-list))))))
                (if (null consequents)
                    (funcall continue `(,new-match ,compiled-sharp-f) mod-vars)
                    (compile-forms consequents mod-vars bound-vars compiler

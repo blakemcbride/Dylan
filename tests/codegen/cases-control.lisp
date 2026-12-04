@@ -1247,7 +1247,7 @@ is-g
   "(define-macro m (x) (bind ((s \"a\")) `(case ,x ((,s) 1) ((,s) 2) (else: 3))))
 (print (m \"a\"))"
   ""
-  :compile-error "case: a appears in more than one match list")
+  :compile-error "case: \"a\" appears in more than one match list")
  (case-string-literals-twice
   "(print (case \"a\" ((\"a\") 1) ((\"a\") 2) (else: 3)))"
   "3
@@ -1493,4 +1493,14 @@ big
 (error (make <my-error>))"
   "start
 "
-  :error "the stack is exhausted"))
+  :error "the stack is exhausted")
+ ;; A syntax error shows the program's form as it wrote it: a string or a
+ ;; character with its quotes, in both (Bugs10 B16)
+ (syntax-error-shows-a-string-quoted
+  "(define \"x\" 1)"
+  ""
+  :compile-error "define: \"x\" is not a variable name")
+ (syntax-error-shows-a-place-as-written
+  "(set! (\"a\" #\\b) 2)"
+  ""
+  :compile-error "set!: bad place (\"a\" #\\b)"))

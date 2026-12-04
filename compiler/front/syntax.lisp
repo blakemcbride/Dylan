@@ -49,7 +49,7 @@ AT-LEAST, at least N) elements."
 
 (defun require-variable-name (x what)
   (unless (variable-name-p x)
-    (compile-error "~a: ~a is not a variable name" what x)))
+    (compile-error "~a: ~a is not a variable name" what (written x))))
 
 (defun name-keyword (symbol)
   "The keyword that names a parameter SYMBOL: foo: for foo.  The keyword
@@ -160,7 +160,7 @@ vector that holds itself, which a macro can make too."
 
 (defun parse-parameters (params what)
   (unless (proper-list-p params)
-    (compile-error "~a: bad parameter list ~a" what params))
+    (compile-error "~a: bad parameter list ~a" what (written params)))
   (let ((l params) (required '()) next rest keys)
     ;; Required parameters
     (loop while (and l (not (parameter-marker-p (car l))))
@@ -169,7 +169,7 @@ vector that holds itself, which a macro can make too."
                      ((and (consp p) (variable-name-p (car p))
                            (list-of-length-p p 2))
                       (push (cons (car p) (cadr p)) required))
-                     (t (compile-error "~a: bad parameter ~a" what p)))))
+                     (t (compile-error "~a: bad parameter ~a" what (written p))))))
     (flet ((marker-var (marker)
              (when (eq (car l) marker)
                (pop l)
@@ -187,7 +187,7 @@ vector that holds itself, which a macro can make too."
                 (loop while l
                       collect (parse-key-spec (pop l) what)))))
     (when l
-      (compile-error "~a: unexpected ~a in parameter list" what (car l)))
+      (compile-error "~a: unexpected ~a in parameter list" what (written (car l))))
     (let ((required (nreverse required)))
       (check-unique (append (mapcar #'car required)
                             (and next (list next))
@@ -209,12 +209,12 @@ vector that holds itself, which a macro can make too."
          ;; name, a setter name included (chapter 6).
          (unless (and (proper-list-p spec) (<= 2 (length spec) 3)
                       (variable-name-p (cadr spec)))
-           (compile-error "~a: bad #key parameter ~a" what spec))
+           (compile-error "~a: bad #key parameter ~a" what (written spec)))
          (list (car spec) (cadr spec)
                (if (cddr spec) (caddr spec) +false+)))
         ((and (consp spec) (simple-variable-name-p (car spec)))
          (unless (and (proper-list-p spec) (<= 1 (length spec) 2))
-           (compile-error "~a: bad #key parameter ~a" what spec))
+           (compile-error "~a: bad #key parameter ~a" what (written spec)))
          (list (name-keyword (car spec)) (car spec)
                (if (cdr spec) (cadr spec) +false+)))
-        (t (compile-error "~a: bad #key parameter ~a" what spec))))
+        (t (compile-error "~a: bad #key parameter ~a" what (written spec)))))

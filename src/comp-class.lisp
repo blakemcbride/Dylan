@@ -405,14 +405,14 @@ Its faults are worded as the compiler to C words them."
                  until (null rest)
                  do (cond ((not (and (consp rest) (keyword? (car rest))
                                      (consp (cdr rest))))
-                           (dylan%error "slot: bad keyword options ~a" rest))
+                           (dylan%error "slot: bad keyword options ~a" (printed-form rest)))
                           ((not (member (car rest)
                                         '(:getter :setter :type :init-value
                                           :init-function :init-keyword
                                           :required-init-keyword :allocation)))
-                           (dylan%error "slot: unknown option ~a" (car rest)))
+                           (dylan%error "slot: unknown option ~a" (printed-form (car rest))))
                           ((member (car rest) seen)
-                           (dylan%error "slot: option ~a given twice" (car rest)))
+                           (dylan%error "slot: option ~a given twice" (printed-form (car rest))))
                           (t (push (car rest) seen))))))
        (simple-name? (x) (and (symbolp x) (variable-name? x)))
        (build-slot (pairs default-getter)
@@ -422,7 +422,7 @@ Its faults are worded as the compiler to C words them."
                    pairs :getter
                    (lambda ()
                      (or default-getter
-                         (dylan%error "slot: no getter name in ~a" slot)))))
+                         (dylan%error "slot: no getter name in ~a" (printed-form slot))))))
                 ;; Chapter 6: the default setter is (setter slot-name)
                 ;; if the slot name is given; otherwise there is none.
                 (setter
@@ -454,9 +454,9 @@ Its faults are worded as the compiler to C words them."
                   (dylan%find-keyword pairs :allocation
                                       (lambda () (setf allocation-given? nil) 'instance))))
            (unless (simple-name? getter)
-             (dylan%error "slot: bad getter name ~a" getter))
+             (dylan%error "slot: bad getter name ~a" (printed-form getter)))
            (when (and setter (not (variable-name? setter)))
-             (dylan%error "slot setter: ~a is not a variable name" setter))
+             (dylan%error "slot setter: ~a is not a variable name" (printed-form setter)))
            (when (and has-initial-value? init-function)
              (dylan%error "slot ~a: both init-value: and init-function:" getter))
            (when (and init-keyword (not (keyword? init-keyword)))
@@ -483,7 +483,7 @@ Its faults are worded as the compiler to C words them."
              slot))))
     (cond ((and (symbolp slot) (not (null slot)))
            (unless (simple-name? slot)
-             (dylan%error "slot: bad getter name ~a" slot))
+             (dylan%error "slot: bad getter name ~a" (printed-form slot)))
            (let ((spec (make-slot slot slot `(setter ,slot) 'dylan%<object> nil nil nil nil nil
                                   'instance nil nil)))
              (setf (slot.type-given? spec) nil)
@@ -492,7 +492,7 @@ Its faults are worded as the compiler to C words them."
            (build-slot slot nil))
           ((and (consp slot) (simple-name? (car slot)))
            (build-slot (cdr slot) (car slot)))
-          (t (dylan%error "bad slot specification ~a" slot)))))
+          (t (dylan%error "bad slot specification ~a" (printed-form slot))))))
 
 (defun expand-slots (slots)
   (mapcar #'expand-slot slots))

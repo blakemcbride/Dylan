@@ -279,6 +279,14 @@ EOF
 printf 'ab\nc\nde\n12\nf\n' > order.want
 check "the standard output and error in order, compiled" sh -c "'$dylanc' order.dyl && ./order > order.c.out 2>&1 && cmp -s order.c.out order.want"
 check "the standard output and error in order, bin/dylan" sh -c "'$dylan' < order.dyl > order.l.raw 2>&1 && grep -v -e '^Dylan version' -e '^Entering Dylan' -e '^Leave by typing' -e '^;' -e '^? *\$' -e '^\$' order.l.raw > order.l.out && cmp -s order.l.out order.want"
+# Unhandled warnings from several threads are each reported on a line of
+# its own (Bugs10 C10)
+cat > warnings.dyl <<'EOF'
+(define w (method (k) (dotimes (i 200) (signal "thread ~a warning ~a" k i))))
+(define ts (map (method (k) (make-thread (method () (w k)))) '(0 1 2 3)))
+(do join-thread ts)
+EOF
+check "warnings from threads, a line each" sh -c "'$dylanc' warnings.dyl && ./warnings 2> warnings.err && test \$(wc -l < warnings.err) = 800 && ! grep -qv '^Dylan warning: thread [0-3] warning [0-9]*\$' warnings.err"
 # bin/dylan: the heap filling up is reported as "out of memory", and the
 # run ends, as in a compiled program, within the memory its cgroup allows
 # (where systemd-run can make one)

@@ -140,9 +140,11 @@ PRIMITIVE(unhandled) {
         dy_unwind_to(t->top_frame);
     }
     fflush(stdout);
+    flockfile(stderr);                  /* one report at a time (Bugs10 C10) */
     fputs("Dylan error: ", stderr);
     if (!dy_put_string(stderr, a1)) dy_debug_write(stderr, a1);
     fputc('\n', stderr);
+    funlockfile(stderr);
     exit(1);
 }
 

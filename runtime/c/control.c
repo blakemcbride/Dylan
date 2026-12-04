@@ -272,14 +272,20 @@ PRIMITIVE(set_error_hooks) {
 
 /* ----------------------------------------------- The runtime's errors */
 
+/* Each report the runtime writes to stderr holds stdio's lock on it from
+ * its first piece to its newline, so that a report from another thread
+ * does not come between them (Bugs10 C10).  Nothing written meanwhile
+ * runs Dylan code. */
 static _Noreturn void report(const char *kind, const char *message, D irritant) {
     fflush(stdout);
+    flockfile(stderr);
     fprintf(stderr, "Dylan %s: %s", kind, message);
     if (irritant) {
         fputs(": ", stderr);
         dy_debug_write(stderr, irritant);
     }
     fputc('\n', stderr);
+    funlockfile(stderr);
     exit(1);
 }
 
@@ -405,11 +411,13 @@ void dy_check_type(D value, D type) {
         DY_CALL(type_error_hook, value, type, 0, 0, 2);
     }
     fflush(stdout);
+    flockfile(stderr);
     fputs("Dylan error: ", stderr);
     dy_debug_write(stderr, value);
     fputs(" is not an instance of ", stderr);
     dy_debug_write(stderr, type);
     fputc('\n', stderr);
+    funlockfile(stderr);
     exit(1);
 }
 
@@ -473,30 +481,38 @@ PRIMITIVE(format_message) {
 PRIMITIVE(die) {
     need(self, argc, 1, 1);
     fflush(stdout);
+    flockfile(stderr);
     fputs("Dylan error: ", stderr);
     display(stderr, a0);
     fputc('\n', stderr);
+    funlockfile(stderr);
     exit(1);
 }
 PRIMITIVE(warn) {
     need(self, argc, 1, 1);
     fflush(stdout);
+    flockfile(stderr);
     fputs("Dylan warning: ", stderr);
     display(stderr, a0);
     fputc('\n', stderr);
+    funlockfile(stderr);
     return DY_FALSE;
 }
 void dy_redefining_variable(const char *name) {
     fflush(stdout);
+    flockfile(stderr);
     fputs("Dylan warning: redefining variable ", stderr);
     fputs(name, stderr);
     fputc('\n', stderr);
+    funlockfile(stderr);
 }
 PRIMITIVE(break_message) {
     need(self, argc, 1, 1);
     fflush(stdout);
+    flockfile(stderr);
     fputs("Dylan break: ", stderr);
     display(stderr, a0);
     fputc('\n', stderr);
+    funlockfile(stderr);
     return DY_FALSE;
 }

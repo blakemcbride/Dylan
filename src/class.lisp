@@ -233,16 +233,27 @@ in both -- the options' values id? -- or CLASS must define it."
                                        (car origins))))))))))
       (origin class))))
 
-;;; The collection library's say in the getter method a class gets for an
-;;; instance slot it inherits: a function of the class, the slot's getter
-;;; and the method made, which answers the method to add.
+;;; A class gets no accessor methods for a slot it inherits: those of the
+;;; class that defines the slot find its place in the instance's class
+;;; (WITH-SLOT-OFFSET), and a method the program defines on a class in
+;;; between applies to the classes below it (chapter 6, chapter 10; Bugs11
+;;; L1).  The collection library alone has a say: a function of the class
+;;; and the getter of an instance slot it inherits, which answers a getter
+;;; method for the class, or NIL.
 (defvar *instance-getter-filter*
-  (lambda (class getter method) (declare (ignore class getter)) method))
+  (lambda (class getter) (declare (ignore class getter)) nil))
+
+;;; The methods made for slots, as against a program's own on the same
+;;; specializers, which a class's slot going does not take away.
+(defvar *slot-accessor-methods* (make-hash-table :test 'eq :weakness :key))
+
+(defun slot-accessor-method (method)
+  (setf (gethash method *slot-accessor-methods*) t)
+  method)
 
 (defun combine-slots (class superclasses new-getter-fns)
-  "Merge the slots CLASS inherits from SUPERCLASSES (in order), and give
-CLASS its own accessor methods for each of them.  Answers a vector of the
-slot vector, the class-data size and the instance-data size."
+  "Merge the slots CLASS inherits from SUPERCLASSES (in order).  Answers a
+vector of the slot vector, the class-data size and the instance-data size."
   (let ((entries '())                   ; (slot . origin), newest first
         (class-data-index -1)
         (instance-data-index -1))
@@ -266,44 +277,26 @@ slot vector, the class-data size and the instance-data size."
                                 (cdr entry) origin))
                          (t (check-inherited-slots-agree
                              class slot origin (car entry) (cdr entry)))))))
-    ;; Then lay out the data.  CLASS always gets accessor methods of its
-    ;; own: a slot's offset in CLASS may differ from its offset in a
-    ;; superclass, and a superclass's method could otherwise be the most
-    ;; specific one that applies.  (The Scheme added them only when the
-    ;; offset differed from the first superclass's, so a getter from
-    ;; another inheritance path could win and read the wrong offset.)
-    ;; A getter CLASS redefines gets no inherited methods here: the slot
-    ;; CLASS defines supplies its own, and a virtual one's are the user's.
+    ;; Then lay out the data.  A slot's offset in CLASS may differ from its
+    ;; offset in a superclass; the accessor methods of the class that
+    ;; defines it look the offset up for an instance of another class.
+    ;; (The Scheme gave CLASS methods of its own when the offset differed
+    ;; from the first superclass's, and this code once gave it them always;
+    ;; they outranked a program's method on a class in between.)
     (labels ((figure-slot-data-location (slot methods?)
                (case (slot.allocation slot)
                  ((class constant) (slot.data-location slot))
                  ((instance)
                   (incf instance-data-index)
                   (when methods?
-                    (add-method (slot.getter slot)
-                                (funcall *instance-getter-filter*
-                                         class (slot.getter slot)
-                                         (make-instance-getter class instance-data-index
-                                                               (slot.debug-name slot)
-                                                               (slot.getter slot))))
-                    (when (slot.setter slot)
-                      (add-method (slot.setter slot)
-                                  (make-instance-setter class instance-data-index
-                                                        (slot.type slot)
-                                                        (slot.getter slot)))))
+                    (let ((method (funcall *instance-getter-filter*
+                                           class (slot.getter slot))))
+                      (when method
+                        (add-method (slot.getter slot)
+                                    (slot-accessor-method method)))))
                   instance-data-index)
                  ((each-subclass)
                   (incf class-data-index)
-                  (when methods?
-                    (add-method (slot.getter slot)
-                                (make-each-subclass-getter class class-data-index
-                                                           (slot.debug-name slot)
-                                                           (slot.getter slot)))
-                    (when (slot.setter slot)
-                      (add-method (slot.setter slot)
-                                  (make-each-subclass-setter class class-data-index
-                                                             (slot.type slot)
-                                                             (slot.getter slot)))))
                   class-data-index)
                  ((virtual) nil)))
              (inherit (slot)
@@ -760,77 +753,82 @@ answer the class precedence list."
     (copy-list precedence-list)))
 
 (defun add-slot-to-class! (class new-slot)
-  (case (slot.allocation new-slot)
-    ((instance)
-     ;; The live instances get the slot, and its accessors their methods,
-     ;; before its initial values are computed, as in a compiled program:
-     ;; an init-function that reads the slot finds it not initialized.
-     (let ((index (class.instance-data-size class)))
-       (map-over-population!
-        (class.instances class)
-        (lambda (instance)
-          (setf (instance.data instance)
-                (grow-vector (instance.data instance)
-                             *the-uninitialized-slot-value*))))
+  "Give CLASS the storage of NEW-SLOT and, if the slot is CLASS's own, not
+a copy of one it inherits, the slot's accessor methods."
+  (flet ((add-method (generic-function method)
+           (unless (slot.inherited? new-slot)
+             (add-method generic-function method))))
+    (case (slot.allocation new-slot)
+      ((instance)
+       ;; The live instances get the slot, and its accessors their methods,
+       ;; before its initial values are computed, as in a compiled program:
+       ;; an init-function that reads the slot finds it not initialized.
+       (let ((index (class.instance-data-size class)))
+         (map-over-population!
+          (class.instances class)
+          (lambda (instance)
+            (setf (instance.data instance)
+                  (grow-vector (instance.data instance)
+                               *the-uninitialized-slot-value*))))
+         (add-method (slot.getter new-slot)
+                     (make-instance-getter class index
+                                           (slot.debug-name new-slot)
+                                           (slot.getter new-slot)))
+         (when (slot.setter new-slot)
+           (add-method (slot.setter new-slot)
+                       (make-instance-setter class index
+                                             (slot.type new-slot)
+                                             (slot.getter new-slot))))
+         (incf (class.instance-data-size class))
+         ;; Every instance is given the slot (chapter 6), a copy one of them
+         ;; made meanwhile by an init function too: one made before the
+         ;; instance it copies had the value, so not yet initialized, is
+         ;; given a value of its own, as in a compiled program.
+         (loop for instances = (population-members (class.instances class))
+                 then (remove-if-not
+                       (lambda (instance)
+                         (eq (aref (instance.data instance) index)
+                             *the-uninitialized-slot-value*))
+                       (population-members (class.instances class)))
+               while instances
+               do (dolist (instance instances)
+                    (setf (aref (instance.data instance) index)
+                          (get-initial-slot-value new-slot)))
+               while (or (slot.init-function new-slot)
+                         (slot.has-initial-value? new-slot)))))
+      ((each-subclass)
        (add-method (slot.getter new-slot)
-                   (make-instance-getter class index
-                                         (slot.debug-name new-slot)
-                                         (slot.getter new-slot)))
+                   (make-each-subclass-getter class
+                                              (length (class.class-data class))
+                                              (slot.debug-name new-slot)
+                                              (slot.getter new-slot)))
        (when (slot.setter new-slot)
          (add-method (slot.setter new-slot)
-                     (make-instance-setter class index
-                                           (slot.type new-slot)
-                                           (slot.getter new-slot))))
-       (incf (class.instance-data-size class))
-       ;; Every instance is given the slot (chapter 6), a copy one of them
-       ;; made meanwhile by an init function too: one made before the
-       ;; instance it copies had the value, so not yet initialized, is
-       ;; given a value of its own, as in a compiled program.
-       (loop for instances = (population-members (class.instances class))
-               then (remove-if-not
-                     (lambda (instance)
-                       (eq (aref (instance.data instance) index)
-                           *the-uninitialized-slot-value*))
-                     (population-members (class.instances class)))
-             while instances
-             do (dolist (instance instances)
-                  (setf (aref (instance.data instance) index)
-                        (get-initial-slot-value new-slot)))
-             while (or (slot.init-function new-slot)
-                       (slot.has-initial-value? new-slot)))))
-    ((each-subclass)
-     (add-method (slot.getter new-slot)
-                 (make-each-subclass-getter class
-                                            (length (class.class-data class))
-                                            (slot.debug-name new-slot)
-                                            (slot.getter new-slot)))
-     (when (slot.setter new-slot)
-       (add-method (slot.setter new-slot)
-                   (make-each-subclass-setter class
-                                              (length (class.class-data class))
-                                              (slot.type new-slot)
-                                              (slot.getter new-slot))))
-     (setf (class.class-data class)
-           (grow-vector (class.class-data class)
-                        (get-initial-slot-value new-slot))))
-    ((class)
-     (let ((data-location (slot.data-location new-slot)))
-       (when (eq class (car data-location))
-         (let ((offset (cdr data-location)))
-           (setf (class.class-data class)
-                 (grow-vector (class.class-data class)
-                              (get-initial-slot-value new-slot)))
-           (add-method (slot.getter new-slot)
-                       (make-class-getter class offset
-                                          (slot.debug-name new-slot)))
-           (when (slot.setter new-slot)
-             (add-method (slot.setter new-slot)
-                         (make-class-setter class offset
-                                            (slot.type new-slot))))))))
-    ((constant)
-     (add-method (slot.getter new-slot)
-                 (make-constant-getter class (slot.data-location new-slot))))
-    ((virtual) t)))
+                     (make-each-subclass-setter class
+                                                (length (class.class-data class))
+                                                (slot.type new-slot)
+                                                (slot.getter new-slot))))
+       (setf (class.class-data class)
+             (grow-vector (class.class-data class)
+                          (get-initial-slot-value new-slot))))
+      ((class)
+       (let ((data-location (slot.data-location new-slot)))
+         (when (eq class (car data-location))
+           (let ((offset (cdr data-location)))
+             (setf (class.class-data class)
+                   (grow-vector (class.class-data class)
+                                (get-initial-slot-value new-slot)))
+             (add-method (slot.getter new-slot)
+                         (make-class-getter class offset
+                                            (slot.debug-name new-slot)))
+             (when (slot.setter new-slot)
+               (add-method (slot.setter new-slot)
+                           (make-class-setter class offset
+                                              (slot.type new-slot))))))))
+      ((constant)
+       (add-method (slot.getter new-slot)
+                   (make-constant-getter class (slot.data-location new-slot))))
+      ((virtual) t))))
 
 (defun add-slot-to-singleton! (singleton new-slot)
   (when (eq (slot.allocation new-slot) 'instance)
@@ -1078,7 +1076,9 @@ that holds it; or NIL."
     (flet ((remove-from (generic-function specializers)
              (let ((method (and generic-function
                                 (find-method generic-function specializers))))
-               (when method (delete-method! generic-function method)))))
+               ;; Not the program's own method on these specializers
+               (when (and method (gethash method *slot-accessor-methods*))
+                 (delete-method! generic-function method)))))
       (remove-from (slot.getter slot) (list specializer))
       (remove-from (slot.setter slot) (list specializer <object>)))))
 
@@ -1405,22 +1405,34 @@ program cannot change them, as a compiled program cannot change any.")
         value)))
 
 (defun make-class-getter (class offset name)
-  (dylan%function->method
-   (make-getter-param-list class)
-   (lambda (obj)
-     (declare (ignore obj))
-     (object-ref (class.class-data class) offset class name))))
+  (slot-accessor-method
+   (dylan%function->method
+    (make-getter-param-list class)
+    (lambda (obj)
+      (declare (ignore obj))
+      (object-ref (class.class-data class) offset class name)))))
 
-;;; An instance or each-subclass accessor method made for CLASS may be
-;;; reached, by NEXT-METHOD from a filtered slot's methods, with an instance
-;;; of a subclass whose layout differs; it then finds the slot's location in
-;;; that subclass.
+;;; An instance or each-subclass accessor method made for CLASS, which
+;;; defines the slot, is the one for the instances of its subclasses too,
+;;; whose layouts may differ; it then finds the slot's location in the
+;;; instance's class.
 
-(defmacro with-slot-offset ((var obj class offset getter) &body body)
-  `(let ((,var (if (eq (get-type ,obj) ,class)
-                   ,offset
-                   (storage-location (get-type ,obj) ,getter))))
-     ,@body))
+(defmacro with-slot-offset ((var obj class offset getter cache) &body body)
+  "CACHE, a vector of a class, its offset and the epoch they were found in,
+remembers the last other class asked for: a class's slots do not move
+within an epoch."
+  (let ((type (gensym "TYPE")))
+    `(let* ((,type (get-type ,obj))
+            (,var (cond ((eq ,type ,class) ,offset)
+                        ((and (eq ,type (svref ,cache 0))
+                              (eql (svref ,cache 2) *class-structure-epoch*))
+                         (svref ,cache 1))
+                        (t (let ((found (storage-location ,type ,getter)))
+                             (setf (svref ,cache 0) ,type
+                                   (svref ,cache 1) found
+                                   (svref ,cache 2) *class-structure-epoch*)
+                             found)))))
+       ,@body)))
 
 ;;; The instance slots define-slot gives a built-in class (chapter 6)
 ;;; that are those of objects that are not instances -- symbols,
@@ -1472,83 +1484,95 @@ has an initial value."
             (t *the-uninitialized-slot-value*)))))
 
 (defun make-each-subclass-getter (class offset name getter)
-  (dylan%function->method
-   (make-getter-param-list class)
-   (lambda (obj)
-     (with-slot-offset (offset obj class offset getter)
-       (let ((class (get-type obj)))
-         (object-ref (class.class-data class) offset class name))))))
+  (slot-accessor-method
+   (dylan%function->method
+    (make-getter-param-list class)
+    (let ((cache (vector nil nil -1)))
+      (lambda (obj)
+        (with-slot-offset (offset obj class offset getter cache)
+          (let ((class (get-type obj)))
+            (object-ref (class.class-data class) offset class name))))))))
 
 (defun make-instance-getter (class offset name getter)
-  (dylan%function->method
-   (make-getter-param-list class)
-   (lambda (obj)
-     (if (instance? obj)
-         (with-slot-offset (offset obj class offset getter)
-           (object-ref (instance.data obj) offset obj name))
-         (let ((value (cdr (native-slot-cell obj getter t))))
-           (if (eq value *the-uninitialized-slot-value*)
-               (dylan-call dylan/error
-                           (format nil "the slot ~a is not initialized"
-                                   (dylan-symbol->string name)))
-               value))))))
+  (slot-accessor-method
+   (dylan%function->method
+    (make-getter-param-list class)
+    (let ((cache (vector nil nil -1)))
+      (lambda (obj)
+        (if (instance? obj)
+            (with-slot-offset (offset obj class offset getter cache)
+              (object-ref (instance.data obj) offset obj name))
+            (let ((value (cdr (native-slot-cell obj getter t))))
+              (if (eq value *the-uninitialized-slot-value*)
+                  (dylan-call dylan/error
+                              (format nil "the slot ~a is not initialized"
+                                      (dylan-symbol->string name)))
+                  value))))))))
 
 (defun make-singleton-getter (class singleton offset name)
-  (dylan%function->method
-   (make-getter-param-list class)
-   (lambda (obj)
-     (declare (ignore obj))
-     (object-ref (singleton.extra-slot-values singleton) offset
-                 singleton name))))
+  (slot-accessor-method
+   (dylan%function->method
+    (make-getter-param-list class)
+    (lambda (obj)
+      (declare (ignore obj))
+      (object-ref (singleton.extra-slot-values singleton) offset
+                  singleton name)))))
 
 (defun make-class-setter (class offset type)
-  (dylan%function->method
-   (make-setter-param-list class)
-   (if (eq type <object>)
-       (lambda (obj value)
-         (declare (ignore obj))
-         (setf (aref (class.class-data class) offset) value))
-       (lambda (obj value)
-         (declare (ignore obj))
-         (dylan-call dylan/check-type value type)
-         (setf (aref (class.class-data class) offset) value)))))
+  (slot-accessor-method
+   (dylan%function->method
+    (make-setter-param-list class)
+    (if (eq type <object>)
+        (lambda (obj value)
+          (declare (ignore obj))
+          (setf (aref (class.class-data class) offset) value))
+        (lambda (obj value)
+          (declare (ignore obj))
+          (dylan-call dylan/check-type value type)
+          (setf (aref (class.class-data class) offset) value))))))
 
 (defun make-each-subclass-setter (class offset type getter)
-  (dylan%function->method
-   (make-setter-param-list class)
-   (lambda (obj value)
-     (unless (eq type <object>)
-       (dylan-call dylan/check-type value type))
-     (with-slot-offset (offset obj class offset getter)
-       (setf (aref (class.class-data (get-type obj)) offset) value)))))
+  (slot-accessor-method
+   (dylan%function->method
+    (make-setter-param-list class)
+    (let ((cache (vector nil nil -1)))
+      (lambda (obj value)
+        (unless (eq type <object>)
+          (dylan-call dylan/check-type value type))
+        (with-slot-offset (offset obj class offset getter cache)
+          (setf (aref (class.class-data (get-type obj)) offset) value)))))))
 
 (defun make-instance-setter (class offset type getter)
-  (dylan%function->method
-   (make-setter-param-list class)
-   (lambda (obj value)
-     (unless (eq type <object>)
-       (dylan-call dylan/check-type value type))
-     (if (instance? obj)
-         (with-slot-offset (offset obj class offset getter)
-           (setf (aref (instance.data obj) offset) value))
-         (setf (cdr (native-slot-cell obj getter nil)) value)))))
+  (slot-accessor-method
+   (dylan%function->method
+    (make-setter-param-list class)
+    (let ((cache (vector nil nil -1)))
+      (lambda (obj value)
+        (unless (eq type <object>)
+          (dylan-call dylan/check-type value type))
+        (if (instance? obj)
+            (with-slot-offset (offset obj class offset getter cache)
+              (setf (aref (instance.data obj) offset) value))
+            (setf (cdr (native-slot-cell obj getter nil)) value)))))))
 
 (defun make-singleton-setter (class singleton offset type)
-  (dylan%function->method
-   (make-setter-param-list class)
-   (if (eq type <object>)
-       (lambda (obj value)
-         (declare (ignore obj))
-         (setf (aref (singleton.extra-slot-values singleton) offset) value))
-       (lambda (obj value)
-         (declare (ignore obj))
-         (dylan-call dylan/check-type value type)
-         (setf (aref (singleton.extra-slot-values singleton) offset) value)))))
+  (slot-accessor-method
+   (dylan%function->method
+    (make-setter-param-list class)
+    (if (eq type <object>)
+        (lambda (obj value)
+          (declare (ignore obj))
+          (setf (aref (singleton.extra-slot-values singleton) offset) value))
+        (lambda (obj value)
+          (declare (ignore obj))
+          (dylan-call dylan/check-type value type)
+          (setf (aref (singleton.extra-slot-values singleton) offset) value))))))
 
 (defun make-constant-getter (class constant)
-  (dylan%function->method
-   (make-getter-param-list class)
-   (lambda (obj) (declare (ignore obj)) constant)))
+  (slot-accessor-method
+   (dylan%function->method
+    (make-getter-param-list class)
+    (lambda (obj) (declare (ignore obj)) constant))))
 
 (defun dylan%make-singleton (object)
   (if (instance? object)

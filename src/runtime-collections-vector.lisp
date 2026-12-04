@@ -451,13 +451,12 @@ storage from the library?"
   (and (instance? object) (storage-less-class-p (instance.class object))))
 
 (setf *instance-getter-filter*
-      (lambda (class getter method)
-        (if (and (or (eq getter dylan/get-array-value)
-                     (eq getter dylan/get-array-dimensions))
-                 (storage-less-class-p class))
-            (dylan%function->method
-             (make-getter-param-list class)
-             (lambda (array)
-               (declare (ignore array))
-               (dylan-call dylan/error "no applicable method for initial-state")))
-            method)))
+      (lambda (class getter)
+        (and (or (eq getter dylan/get-array-value)
+                 (eq getter dylan/get-array-dimensions))
+             (storage-less-class-p class)
+             (dylan%function->method
+              (make-getter-param-list class)
+              (lambda (array)
+                (declare (ignore array))
+                (dylan-call dylan/error "no applicable method for initial-state"))))))

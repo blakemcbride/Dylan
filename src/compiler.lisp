@@ -510,6 +510,7 @@ same way when it is loaded."
   "Compile the INPUT file of Dylan expressions into the OUTPUT file, in the
 module its header names (design note 33), or DYLAN-USER."
   (with-open-file (in input)
+    (skip-byte-order-mark in)
     (let ((eof (list 'eof))
           (exprs '())
           (*current-module* *current-module*))

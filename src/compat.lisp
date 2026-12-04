@@ -1255,6 +1255,17 @@ literal its own object, as reading it here does.")
           ((char= ch #\#) (read-dylan-sharp stream))
           (t (read-dylan-token stream)))))
 
+;;; A UTF-8 byte-order mark, U+FEFF, which Windows editors write, is
+;;; skipped at the start of a source file, before its header, as most
+;;; readers of UTF-8 source skip it; the compiler to C skips it too
+;;; (READ-FILE-TEXT).  Anywhere else it is a constituent (Bugs10 B18).
+(defconstant +byte-order-mark+ (code-char #xFEFF))
+
+(defun skip-byte-order-mark (stream)
+  "Read past a byte-order mark at the start of STREAM, a source file's."
+  (when (eql (peek-char nil stream nil nil) +byte-order-mark+)
+    (read-char stream)))
+
 (defun dylan-read (&optional (stream *standard-input*) (eof-error-p t) eof-value)
   "Read one Dylan expression."
   (let ((ch (skip-dylan-whitespace stream)))

@@ -206,6 +206,9 @@ UTF-8 read as U+FFFD, as the interpreter reads it."
                                 :format-arguments (list (native-name pathname)))))
   (with-open-file (in (native-pathname pathname)
                       :external-format '(:utf-8 :replacement #\ufffd))
+    ;; A byte-order mark at the start is skipped, as the interpreter
+    ;; skips it (Bugs10 B18)
+    (dylan::skip-byte-order-mark in)
     (let* ((text (make-string (file-length in)))
            (end (read-sequence text in)))
       (subseq text 0 end))))

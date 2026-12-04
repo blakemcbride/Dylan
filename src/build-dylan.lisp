@@ -66,6 +66,10 @@ other arguments are refused with a usage message."
                     (first arguments)))
          (in (and file (open-source-file file))))
     (cond ((null arguments)
+           ;; A file or a pipe, which no one at a terminal waits to type
+           ;; into, may begin with a byte-order mark
+           (unless (eql 1 (sb-unix:unix-isatty 0))
+             (dylan::skip-byte-order-mark *standard-input*))
            (let ((*standard-input* (dylan::make-pushback-stream *standard-input*)))
              (run-loop (not (eql 1 (sb-unix:unix-isatty 0))))))
           (in
@@ -89,7 +93,9 @@ file this process can read."
          (found (ignore-errors (probe-file path))))
     (and found
          (pathname-name found)
-         (handler-case (open path :external-format '(:utf-8 :replacement #\ufffd))
+         (handler-case (let ((in (open path :external-format '(:utf-8 :replacement #\ufffd))))
+                         (dylan::skip-byte-order-mark in)
+                         in)
            (file-error () nil)))))
 
 (defun run-loop (batch)

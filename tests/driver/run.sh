@@ -289,6 +289,12 @@ EOF
 printf 'ab\nc\nde\n12\nf\n' > order.want
 check "the standard output and error in order, compiled" sh -c "'$dylanc' order.dyl && ./order > order.c.out 2>&1 && cmp -s order.c.out order.want"
 check "the standard output and error in order, bin/dylan" sh -c "'$dylan' < order.dyl > order.l.raw 2>&1 && grep -v -e '^Dylan version' -e '^Entering Dylan' -e '^Leave by typing' -e '^;' -e '^? *\$' -e '^\$' order.l.raw > order.l.out && cmp -s order.l.out order.want"
+# A UTF-8 byte-order mark at the start of a file is skipped, before its
+# header (Bugs10 B18)
+printf '\357\273\277module: m\n\n(define-module m (use dylan))\n(format #t "bom ok~%%")\n' > bom.dyl
+check "a byte-order mark, compiled" sh -c "'$dylanc' bom.dyl && test \"\$(./bom)\" = 'bom ok'"
+check "a byte-order mark, bin/dylan file" sh -c "'$dylan' bom.dyl 2>&1 | grep -q '^bom ok' && ! '$dylan' bom.dyl 2>&1 | grep -q 'Dylan error'"
+check "a byte-order mark, bin/dylan < file" sh -c "'$dylan' < bom.dyl 2>&1 | grep -q '^bom ok' && ! '$dylan' < bom.dyl 2>&1 | grep -q 'Dylan error'"
 # Unhandled warnings from several threads are each reported on a line of
 # its own (Bugs10 C10)
 cat > warnings.dyl <<'EOF'

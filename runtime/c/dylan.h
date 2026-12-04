@@ -47,6 +47,11 @@
 #ifndef _XOPEN_SOURCE
 #define _XOPEN_SOURCE 700
 #endif
+/* On macOS _XOPEN_SOURCE hides what is not POSIX, which the runtime uses
+ * too: sysconf's _SC_PHYS_PAGES, pthread_get_stackaddr_np. */
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+#define _DARWIN_C_SOURCE 1
+#endif
 
 #ifdef DY_MPS
 #include "mps.h"

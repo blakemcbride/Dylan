@@ -223,6 +223,12 @@ if [ -e /dev/full ]; then
     "$dylanc" -E macmods.dyl macdef.dyl macuse.dyl > /dev/full 2> full.err; status=$?
     check "-E to a full device" sh -c "test $status = 1 && test \"\$(wc -l < full.err)\" = 1 && grep -q '^dylanc: cannot write the standard output: ' full.err"
 fi
+# A NUL character in a variable's name is in the error that names the
+# variable, as in bin/dylan (Bugs11 C10)
+printf '(print (size (handler-case (pri\000nt 2) ((<error> condition: c) (format #f "~%sa" c)))))\n' '' > nulname.dyl
+"$dylanc" -o nulname nulname.dyl >/dev/null 2>&1
+check "a NUL in a variable's name" output_is '43' ./nulname
+check "bin/dylan: a NUL in a variable's name" sh -c "'$dylan' nulname.dyl 2>/dev/null | grep -q '^43\$'"
 # No file of the user's is replaced or deleted but the executable
 cp main.dyl src
 "$dylanc" src >/dev/null 2>&1; status=$?

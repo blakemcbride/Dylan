@@ -67,9 +67,13 @@ compilation)."
 
 (defun c-utf8-literal (string)
   "A C string literal holding STRING, as UTF-8: for the runtime's
-messages, which it reads as UTF-8, and for file names."
-  (c-string-literal (coerce (sb-ext:string-to-octets string :external-format :utf-8)
-                            'list)))
+messages, which it reads as UTF-8, and for file names.  A NUL character,
+which a name may hold, is written as the two bytes 300 200, which the
+runtime reads as one (dy_make_string_from_utf8): a zero byte would end the
+C string (Bugs11 C10)."
+  (c-string-literal (loop for byte across (sb-ext:string-to-octets string :external-format :utf-8)
+                          if (zerop byte) collect #xC0 and collect #x80
+                          else collect byte)))
 
 (defun c-string-literal (codes)
   "A C string literal holding the bytes CODES (integers below 256)."

@@ -1175,13 +1175,18 @@ the slot is the class's (STORED-LATER-P)."
     (gen-slot-initialization sd (ir-define-class-p node)))
   (emit-respecification-check node))
 
-(defun gen-slot-accessors (sd &optional checks)
+(defun gen-slot-accessors (sd &optional checks phase)
   "Code making the getter and setter of the program's slot SD generic
 functions, with its methods (chapter 6).  CHECKS, if given, emits the
 checks of the slot's options between the two, as L makes them (Bugs10
 C8): a slot refused leaves its getter and setter generic functions, with
-no method of its."
-  (gen-setter-precheck (sdef-getter sd) (sdef-setter sd))
+no method of its.  PHASE :DEFINE emits the generic functions and the
+checks alone, :ATTACH the methods alone: a define-class does the first for
+every slot before the second for any, so that a class refused for a later
+slot leaves no method of an earlier one, on a class that was not made
+(Bugs11 C9)."
+  (unless (eq phase :attach)
+    (gen-setter-precheck (sdef-getter sd) (sdef-setter sd)))
   (let ((parts
           (loop for var in (list (sdef-getter sd) (sdef-setter sd))
                 for g = (and var (gethash var *gfuns*))
@@ -1200,10 +1205,13 @@ no method of its."
                                                  (gmethod-made m)))
                                            methods))))))
     ;; The generic functions first
-    (loop for (nil g nil foreign) in parts
-          unless foreign
-            do (dolist (line (generic-definition-c g)) (emit "~a" line)))
-    (when checks (funcall checks))
+    (unless (eq phase :attach)
+      (loop for (nil g nil foreign) in parts
+            unless foreign
+              do (dolist (line (generic-definition-c g)) (emit "~a" line)))
+      (when checks (funcall checks)))
+    (when (eq phase :define)
+      (return-from gen-slot-accessors))
     (loop for (var g methods foreign) in parts
           do (flet ((attach ()
                       (dolist (m methods)
@@ -1251,10 +1259,14 @@ no method of its."
       (unless (stored-later-p sd)
         (gen-slot-checks sd node))))
   (unless (library-location-p (ir-node-location node))
-    (dolist (sd (gethash node *sdef-of-node*))
-      (unless (stored-later-p sd)
-        (gen-slot-accessors sd (and (ir-define-class-p node)
-                                    (lambda () (gen-slot-checks sd node))))))
+    (if (ir-define-class-p node)
+        (dolist (phase '(:define :attach))
+          (dolist (sd (gethash node *sdef-of-node*))
+            (unless (stored-later-p sd)
+              (gen-slot-accessors sd (lambda () (gen-slot-checks sd node)) phase))))
+        (dolist (sd (gethash node *sdef-of-node*))
+          (unless (stored-later-p sd)
+            (gen-slot-accessors sd))))
     ;; The setter of a slot this define-slot replaces with one that has no
     ;; setter method in its generic function is detached
     ;; (DETACHES-SETTER-P).

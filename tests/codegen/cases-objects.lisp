@@ -4994,4 +4994,16 @@ def #f again: (1 2)
 4: (0 1 0 1 1 0)
 5: (1 1 1 1)
 ")
+ ;; A define-class refused for a later slot leaves no accessor method of
+ ;; an earlier one (Bugs11 C9)
+ (refused-class-leaves-no-accessor-method
+  "(define gg 5)
+(format #t \"~s~%\" (handler-case (begin (define-class <j> (<object>) (ok init-value: 1) (gg init-value: 1)) 'defined)
+                    ((<error> condition: c) (format #f \"ERR: ~a\" c))))
+(format #t \"~s~%\" (map method-specializers (generic-function-methods ok)))
+(format #t \"~s~%\" (handler-case <j> ((<error> condition: c) (format #f \"ERR: ~a\" c))))"
+  "\"ERR: gg is defined both as a variable and as a generic function\"
+()
+\"ERR: the variable <j>@dylan-user has no value\"
+")
 )

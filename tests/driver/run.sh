@@ -713,6 +713,17 @@ EOF2
 "$dylanc" -o nativeslot nativeslot.dyl >/dev/null 2>&1
 (DYLAN_MPS_HEAP_LIMIT=50000000 timeout 60 ./nativeslot) > nativeslot.out 2>&1
 check "out of memory while the table of built-in objects' slots grows" sh -c "printf '\"out of memory\"\n5\n' | cmp -s - nativeslot.out"
+# With Boehm's collector, while the table of symbols itself grows: a
+# symbol is found afterwards, not waited for (Bugs11 C3)
+cat > symtable.dyl <<'EOF2'
+(print (handler-case
+         (begin (dotimes (i 100000000) (as <symbol> (format #f "s~d" i))) 'filled)
+         ((<error> condition: c) (format #f "~a" c))))
+(print (as <symbol> "s5"))
+EOF2
+"$dylanc" --gc boehm -o symtable symtable.dyl >/dev/null 2>&1
+(GC_MAXIMUM_HEAP_SIZE=40000000 timeout 60 ./symtable) > symtable.out 2>&1
+check "--gc boehm out of memory while the table of symbols grows" sh -c "printf '\"out of memory\"\ns5\n' | cmp -s - symtable.out"
 "$dylan" < deeper.dyl > deeper.out 2> deeper.err; status=$?
 check "bin/dylan: the stack exhausted in a handler: status 1" test "$status" = 1
 check "bin/dylan: the stack exhausted in a handler: reported" sh -c 'grep -q "^before" deeper.out && ! grep -q after deeper.out && grep -q "^Dylan error: the stack is exhausted" deeper.err'

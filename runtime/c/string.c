@@ -158,14 +158,28 @@ static void table_insert(SymbolTable *t, DySymbol *symbol) {
     t->count++;
 }
 
-static void table_grow(SymbolTable *t) {
+/* The capacity T needs to take one more symbol: 0 if it has the room */
+static size_t table_wants(const SymbolTable *t) {
+    if ((t->count + 1) * 2 <= t->capacity) return 0;
+    return t->capacity ? t->capacity * 2 : 256;
+}
+
+/* Empty entries for a table of CAPACITY.  A root: the table holds every
+ * symbol.  Exact, so that the collector may move them, and updates the
+ * table when it does.  With Boehm's collector a large one may be refused
+ * as the error "out of memory" (dy_boehm_cannot_allocate). */
+static DySymbol **table_entries(size_t capacity) {
+    DySymbol **entries = dy_alloc_exact_root(capacity * sizeof(DySymbol *));
+    memset(entries, 0, capacity * sizeof(DySymbol *));
+    return entries;
+}
+
+/* T's symbols in ENTRIES, empty and of CAPACITY, which become T's */
+static void table_grow(SymbolTable *t, DySymbol **entries, size_t capacity) {
     DySymbol **old = t->entries;
     size_t old_capacity = t->capacity;
-    t->capacity = old_capacity ? old_capacity * 2 : 256;
-    /* A root: the table holds every symbol.  Exact, so that the
-     * collector may move them, and updates the table when it does. */
-    t->entries = dy_alloc_exact_root(t->capacity * sizeof(DySymbol *));
-    memset(t->entries, 0, t->capacity * sizeof(DySymbol *));
+    t->entries = entries;
+    t->capacity = capacity;
     t->count = 0;
     for (size_t i = 0; i < old_capacity; i++)
         if (old[i]) table_insert(t, old[i]);
@@ -183,8 +197,11 @@ static DySymbol *table_find(SymbolTable *t, const Name *n, uint64_t hash) {
     return NULL;
 }
 
+/* For the program's own symbols, when it starts: no handler is there to
+ * catch an error with T locked. */
 static void table_add(SymbolTable *t, DySymbol *symbol) {
-    if ((t->count + 1) * 2 > t->capacity) table_grow(t);
+    size_t capacity = table_wants(t);
+    if (capacity) table_grow(t, table_entries(capacity), capacity);
     table_insert(t, symbol);
 }
 
@@ -227,10 +244,11 @@ static bool respelled(const DySymbol *s, bool as) {
 }
 
 /* AS: for as, which makes a symbol not yet read with its own spelling.
- * The name and the symbol are made with the table unlocked: making them
- * may signal "out of memory", which a handler may catch, and the table
- * must not stay locked then.  Another thread may have made the symbol
- * meanwhile, which is then the one. */
+ * The name, the symbol and a larger table are made with the table
+ * unlocked: making them may signal "out of memory", which a handler may
+ * catch, and the table must not stay locked then.  Another thread may
+ * have made the symbol meanwhile, which is then the one, or have made the
+ * table larger. */
 static D intern(SymbolTable *t, const Name *n, bool as) {
     uint64_t hash = name_hash(n);
     pthread_mutex_lock(&t->lock);
@@ -243,20 +261,37 @@ static D intern(SymbolTable *t, const Name *n, bool as) {
     D string = copy_name(n);
     DySymbol *made = found ? NULL : dy_alloc(t->wrapper, sizeof(DySymbol));
     Name copy = name_of(string);
-    pthread_mutex_lock(&t->lock);
-    s = table_find(t, &copy, hash);
+    DySymbol **larger = NULL;
+    size_t capacity = 0;
+    for (;;) {
+        pthread_mutex_lock(&t->lock);
+        s = table_find(t, &copy, hash);
+        size_t wanted = s ? 0 : table_wants(t);
+        if (wanted <= capacity) break;
+        pthread_mutex_unlock(&t->lock);
+        if (larger) dy_free_root(larger);
+        larger = NULL;
+        capacity = 0;
+        larger = table_entries(wanted);
+        capacity = wanted;
+    }
     if (!s) {
         /* (Not found before either: symbols are never dropped.) */
         made->name = string;
         made->hash = hash;
         made->form = 0;
-        table_add(t, made);             /* its root, if it grows, or the end */
+        if (table_wants(t)) {
+            table_grow(t, larger, capacity);
+            larger = NULL;
+        }
+        table_insert(t, made);          /* its root, or the end */
         s = made;
     } else if (respelled(s, as)) {
         s->name = string;
         s->form = 0;
     }
     pthread_mutex_unlock(&t->lock);
+    if (larger) dy_free_root(larger);
     return DY_OBJ(s);
 }
 

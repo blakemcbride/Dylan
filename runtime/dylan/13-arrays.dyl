@@ -14,6 +14,11 @@ module: dylan
 (define-method make ((class (singleton <array>)) #key dimensions (fill #f))
   (%make-array dimensions fill))
 
+;;; The class-for-copy of an array not of one dimension makes an array as
+;;; <array> does: never one whose slots are unset (Bugs10 B8)
+(define-method make ((class (singleton <%general-array>)) #key dimensions (fill #f))
+  (%make-array dimensions fill))
+
 ;;; As make makes an array; the library makes its own so, not by a
 ;;; program's make method (Bugs08 B6)
 (define %make-array

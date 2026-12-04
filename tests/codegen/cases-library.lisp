@@ -6270,6 +6270,58 @@ end
 (quasiquote (1 unquote (a . 5)))
 (a b quasiquote c)
 ")
+ ;; make of a 2-D array's class-for-copy makes an array as make of <array>
+ ;; does: never one whose slots are unset (Bugs10 B8).
+ (array-class-for-copy-makes-arrays
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define a (make <array> dimensions: '(2 2)))
+(define k (class-for-copy a))
+(p 0 (method () k))
+(p 01 (method () (object-class a)))
+(p 02 (method () (instance? a k)))
+(p 1 (method () (format #f \"~a\" (make k))))
+(p 2 (method () (size (make k))))
+(p 3 (method () (dimensions (make k))))
+(p 4 (method () (make k dimensions: '(1 2))))
+(p 5 (method () (shallow-copy a)))
+(p 6 (method () (map (method (x) 1) a)))
+(p 7 (method () (class-for-copy (make <array> dimensions: '(3)))))
+(p 8 (method () (make <array> dimensions: '(1 2))))
+(define g (make k dimensions: '(3) fill: 'z))
+(p 9 (method () g))
+(p 10 (method () (list (size g) (dimensions g) (aref g 2) (element g '(1)) (instance? g k) (instance? g <vector>))))
+(p 11 (method () (begin (set! (aref g 0) 'a) g)))
+(p 12 (method () (shallow-copy g)))
+(p 13 (method () (make k dimensions: '())))
+(p 14 (method () (make k dimensions: '(2 0 3))))
+(p 15 (method () (make k dimensions: 5)))
+(p 16 (method () (map (method (x) (list x)) g)))
+(p 17 (method () (= g (vector 'a 'z 'z))))
+(p 18 (method () (aref g 1 1)))
+(p 19 (method () (make k dimensions: '(2 2) size: 3)))"
+  "0: {the class <%general-array>}
+1: {the class <%general-array>}
+2: #t
+1: \"ERR: make: <array> requires dimensions:\"
+2: \"ERR: make: <array> requires dimensions:\"
+3: \"ERR: make: <array> requires dimensions:\"
+4: {<array> #f #f}
+5: {<array> #f #f #f #f}
+6: {<array> 1 1 1 1}
+7: {the class <simple-object-vector>}
+8: {<array> #f #f}
+9: #(z z z)
+10: \"ERR: element: there is no element at the index (1)\"
+11: #(a z z)
+12: #(a z z)
+13: {<array> #f}
+14: {<array>}
+15: \"ERR: make: the dimensions of an <array> are not non-negative integers: 5\"
+16: #((a) (z) (z))
+17: #t
+18: \"ERR: aref: the wrong number of indices for #(a z z)\"
+19: {<array> #f #f #f #f}
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

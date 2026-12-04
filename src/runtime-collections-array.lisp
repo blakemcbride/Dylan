@@ -152,12 +152,10 @@ simple object vector."
                 "set-array-dimensions! -- internal error on simple-object-vector"
                 vector value))))
 
-(add-method
- dylan/make
- (dylan%dylan-callable->method
-  (make-param-list `((array ,(dylan%make-singleton <array>)))
-                   nil nil '(:dimensions :fill))
-  (lambda (multiple-values next-method class &rest rest)
+(defun make-dylan-array (multiple-values next-method class &rest rest)
+    "Make on <array>, and on <%general-array>, the class-for-copy of an
+array not of one dimension, which makes an array as <array> does, as in a
+compiled program (Bugs10 B8)."
     (declare (ignore multiple-values))
    (block make-array-method
     (labels ((make-multi-dimensional-array (dimensions fill)
@@ -221,7 +219,24 @@ simple object vector."
                           (make-array 0)
                           (make-multi-dimensional-array dim-list fill-value)))
           (dylan-call dylan/set-array-dimensions! instance dim-list)
-          instance))))))))
+          instance))))))
+
+;;; Each method a function of its own: a method is the function it is
+;;; made of
+(add-method
+ dylan/make
+ (dylan%dylan-callable->method
+  (make-param-list `((array ,(dylan%make-singleton <array>)))
+                   nil nil '(:dimensions :fill))
+  (lambda (&rest arguments) (apply #'make-dylan-array arguments))))
+
+(add-method
+ dylan/make
+ (dylan%dylan-callable->method
+  (make-param-list `((array ,(dylan%make-singleton <%general-array>)))
+                   nil nil '(:dimensions :fill))
+  (lambda (multiple-values next-method class &rest rest)
+    (apply #'make-dylan-array multiple-values next-method class rest))))
 
 ;;;;
 ;;;; Operations on Arrays (page 113)

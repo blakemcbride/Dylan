@@ -122,6 +122,10 @@ above 255."
   "The string RESULT, made from ORIGINAL, as a string of ORIGINAL's class."
   (if (unicode-string? original) (as-unicode-string result) result))
 
+(defun copy-string-like (string)
+  "A new string of STRING's class with its characters."
+  (string-like string (copy-seq string)))
+
 (define-as-conversion <string>
   (lambda (class collection)
     (check-as-bounded collection)
@@ -267,6 +271,15 @@ the keyword arguments REST."
 ;;; characters (runtime-fast-paths.lisp).
 (defvar *fast-character-case* nil)
 
+(defun convert-characters (f from to)
+  "F, a Dylan function, of each character of FROM, a string of the
+library's own, stored into TO, which is as long, as the library stores
+them: not by map, map-into or the iteration protocol, whose methods a
+program may add, as the compiled library's %convert-characters! (Bugs10
+L6).  TO."
+  (dotimes (index (length from) to)
+    (library-element-setter to index (dylan-call f (char from index)))))
+
 (dolist (class (list <byte-string> <unicode-string>))
   (add-method
    dylan/as-lowercase
@@ -275,7 +288,7 @@ the keyword arguments REST."
     (lambda (string)
       (if *fast-character-case*
           (string-like string (map 'string #'char-downcase string))
-          (dylan-call dylan/map dylan/as-lowercase string))))))
+          (convert-characters dylan/as-lowercase string (copy-string-like string)))))))
 
 (defparameter dylan/as-lowercase!
   (dylan%generic-fn 'as-lowercase! one-string nil))
@@ -290,7 +303,7 @@ the keyword arguments REST."
           (do ((index 0 (+ index 1)))
               ((>= index (length string)) string)
             (setf (char string index) (char-downcase (char string index))))
-          (dylan-call dylan/map-into string dylan/as-lowercase string))))))
+          (convert-characters dylan/as-lowercase string string))))))
 
 ;;; The generic function DYLAN/AS-UPPERCASE is defined in
 ;;; runtime-methods.lisp.
@@ -312,7 +325,7 @@ the keyword arguments REST."
                                 (check-byte-character string upper)
                                 upper))
                             string))
-          (dylan-call dylan/map dylan/as-uppercase string))))))
+          (convert-characters dylan/as-uppercase string (copy-string-like string)))))))
 
 (defparameter dylan/as-uppercase!
   (dylan%generic-fn 'as-uppercase! one-string nil))
@@ -329,7 +342,7 @@ the keyword arguments REST."
             (let ((upper (char-upcase (char string index))))
               (check-byte-character string upper)
               (setf (char string index) upper)))
-          (dylan-call dylan/map-into string dylan/as-uppercase string))))))
+          (convert-characters dylan/as-uppercase string string))))))
 
 ;;; PREVIOUS-STATE for strings is the array method: string states are
 ;;; index vectors.  (The Scheme had a method here specialized on integer

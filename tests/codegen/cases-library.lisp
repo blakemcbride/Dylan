@@ -6066,6 +6066,50 @@ a3: \"ERR: a string holds only characters: 1\"
 21: myseq-add
 22: myseq-remove
 ")
+ ;; With a program's methods on characters' case, the library still converts
+ ;; its own strings a character at a time, not by a program's map or map-into
+ ;; (Bugs10 L6).
+ (string-case-converts-its-own-characters
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method as-lowercase ((c <character>)) (if (= c #\\Q) 1 #\\x))
+(define-method as-uppercase ((c <character>)) (if (= c #\\q) #\\Ā #\\Y))
+(define-method map ((f <function>) (s <byte-string>) #rest r) \"mine\")
+(define-method map-into ((s <byte-string>) (f <function>) c #rest r) \"mine2\")
+(define-method map ((f <function>) (s <unicode-string>) #rest r) \"mine\")
+(define-method map-into ((s <unicode-string>) (f <function>) c #rest r) \"mine2\")
+(p 1 (method () (as-lowercase \"ABC\")))
+(p 2 (method () (as-uppercase \"abc\")))
+(p 3 (method () (as-lowercase! (copy-sequence \"ABC\"))))
+(p 4 (method () (as-uppercase! (copy-sequence \"abc\"))))
+(define u (as <unicode-string> \"abĀ\"))
+(p 5 (method () (as-lowercase u)))
+(p 6 (method () (list (as-uppercase u) (object-class (as-uppercase u)) (object-class (as-lowercase u)))))
+(p 7 (method () (as-uppercase! u)))
+(p 8 (method () (as-lowercase \"AQB\")))
+(p 9 (method () (as-uppercase \"aqb\")))
+(p 10 (method () (as-uppercase u)))
+(define b (copy-sequence \"aqb\"))
+(p 11 (method () (as-uppercase! b)))
+(p 12 (method () b))
+(p 13 (method () (as-lowercase \"\")))
+(p 14 (method () (as-lowercase (as <unicode-string> \"QĀ\"))))
+(p 15 (method () (as-lowercase! (as <unicode-string> \"QĀ\"))))"
+  "1: \"xxx\"
+2: \"YYY\"
+3: \"xxx\"
+4: \"YYY\"
+5: \"xxx\"
+6: (\"YYY\" {the class <unicode-string>} {the class <unicode-string>})
+7: \"YYY\"
+8: \"ERR: a <byte-string> holds only 8-bit characters: 1\"
+9: \"ERR: a <byte-string> holds only 8-bit characters: #\\\\Ā\"
+10: \"YYY\"
+11: \"ERR: a <byte-string> holds only 8-bit characters: #\\\\Ā\"
+12: \"Yqb\"
+13: \"\"
+14: \"ERR: a string holds only characters: 1\"
+15: \"ERR: a string holds only characters: 1\"
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

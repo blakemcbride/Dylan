@@ -59,6 +59,16 @@ static D float_like2(D x, D y, double value) {
     return dy_make_double_float(value);
 }
 
+/* Is the float of an operation on X and Y a <single-float>?  Then atan2
+ * makes an argument that is not one a single first, as the other mixed
+ * operations do (Bugs01 C10): rounded once to a single, not taken as a
+ * double and the result rounded (Bugs11 C8). */
+static bool single_result(D x, D y) {
+    return !dy_kind_p(x, DY_KIND_EXTENDED_FLOAT) && !dy_kind_p(y, DY_KIND_EXTENDED_FLOAT)
+        && !dy_kind_p(x, DY_KIND_DOUBLE_FLOAT) && !dy_kind_p(y, DY_KIND_DOUBLE_FLOAT)
+        && (dy_kind_p(x, DY_KIND_SINGLE_FLOAT) || dy_kind_p(y, DY_KIND_SINGLE_FLOAT));
+}
+
 static D two_values(D first, D second) {
     DyThread *t = dy_thread;
     t->mv[0] = first;
@@ -647,11 +657,17 @@ PRIMITIVE(math) {
     case 15: {
         if (argc != 3 || !dy_number_p(a2)) dy_error("atan2: not a number", a2);
         double y = dy_float_value(a2);
+        if (single_result(a1, a2)) {
+            x = (float)x;
+            y = (float)y;
+        }
         return float_like2(a1, a2, atan2(x, y));
     }
     case 16: {                                 /* expt with a float */
         if (argc != 3 || !dy_number_p(a2)) dy_error("expt: not a number", a2);
         double y = dy_float_value(a2);
+        /* (not rounded to singles first: the interactive implementation
+         * raises in doubles what it is given) */
         if (x < 0 && y != floor(y)) dy_error("expt: the result would be complex", a1);
         if (x == 0 && y < 0) dy_division_by_zero();
         return float_like2(a1, a2, dy_finite(pow(x, y)));

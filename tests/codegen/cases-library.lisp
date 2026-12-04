@@ -6939,4 +6939,12 @@ program class add: (2 1)
   "made
 "
   :error "boom ((((((((((")
+ ;; atan2 of a rational and a single float rounds the rational to a
+ ;; single first (Bugs11 C8)
+ (atan2-of-a-rational-and-a-single-float
+  "(print (list (atan2 1/3 0.33333334s0) (atan2 0.1s0 1/7) (atan2 1/3 0.1s0) (atan2 22/7 3.3s4)))
+(print (list (atan2 1/3 0.33333334) (atan2 3 0.1s0) (expt 0.1s0 1/3) (expt 1/3 0.1s0)))"
+  "(0.7853982s0 0.61072594s0 1.2793396s0 0.000095238094s0)
+(0.7853981533974485 1.5374753s0 0.4641589s0 0.8959585s0)
+")
 )

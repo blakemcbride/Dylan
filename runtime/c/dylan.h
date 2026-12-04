@@ -1090,7 +1090,7 @@ enum { DY_FRAME_EXIT, DY_FRAME_CLEANUP, DY_FRAME_HANDLER };
 typedef struct DyFrame {
     struct DyFrame *prev;
     int kind;
-    uint64_t serial;               /* unique in the thread                */
+    uint64_t serial;               /* unique in the program               */
     intptr_t depth;                /* how many frames are below it        */
     jmp_buf jump;                  /* DY_FRAME_EXIT                       */
     D a, b, c, d;                  /* CLEANUP: a the cleanup; HANDLER:

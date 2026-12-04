@@ -315,4 +315,46 @@ join2: (thread-error second 2)
 join3: (thread-error plain 3)
 "
   :compiler-only t)
+ ;; An exit procedure or a next-handler of a thread that has ended is
+ ;; refused in a later thread, which usually has the dead thread's stack
+ ;; and so frames at the same addresses and depths (Bugs11 C1).
+ (dead-threads-exit-procedure
+  "(define saved #f)
+(define-method body ()
+  (bind-exit (k)
+    (if saved
+        (begin (saved 'answered-through-a-dead-threads-exit) 'not-reached)
+        (begin (set! saved k) 'first-done))))
+(define-method try (f)
+  (handler-case (join-thread (make-thread f))
+    ((<thread-error> condition: e) (format #f \"~a\" (thread-error-condition e)))))
+(print (try body))
+(dotimes (i 20000) (thread-yield))
+(print (try body))
+(define-method third-body ()
+  (handler-bind (<warning> (method (c next) (next))) (saved 'x) 'not-reached))
+(dotimes (i 20000) (thread-yield))
+(print (try third-body))
+(define next-saved #f)
+(define calls 0)
+(define-method handled ()
+  (handler-case
+    (handler-bind (<simple-error>
+                   (method (c next)
+                     (set! calls (+ calls 1))
+                     (cond ((not next-saved) (set! next-saved next) (next))
+                           ((= calls 2) (next-saved))
+                           (else: (next)))))
+      (error \"error number ~d\" calls))
+    ((<error> condition: c) (format #f \"handled: ~a\" c))))
+(print (try handled))
+(dotimes (i 20000) (thread-yield))
+(print (try handled))"
+  "first-done
+\"an exit procedure was called after its bind-exit returned\"
+\"an exit procedure was called after its bind-exit returned\"
+\"handled: error number 0\"
+\"handled: a next-handler was called outside its handler\"
+"
+  :compiler-only t)
 )

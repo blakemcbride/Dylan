@@ -32,10 +32,19 @@ static D error_hook, type_error_hook, default_handler;
  * push sets and a pop leaves: the entries up to the top frame's depth are
  * the chain's.  An exit procedure or a next-handler checks that its frame
  * is still there in constant time, however long the chain. */
+/* A frame's serial number is unique in the program, not only in its
+ * thread: a thread made after another has ended usually gets its stack,
+ * and so frames at the addresses and depths of the dead thread's.  A
+ * thread takes the numbers a block at a time. */
+#define SERIAL_BLOCK ((uint64_t)1 << 20)
+static uint64_t frame_serials;
+
 void dy_push_frame(DyFrame *f, int kind) {
     DyThread *t = dy_thread;
     f->kind = kind;
     f->prev = t->frames;
+    if ((t->frame_serial & (SERIAL_BLOCK - 1)) == 0)
+        t->frame_serial = __atomic_fetch_add(&frame_serials, SERIAL_BLOCK, __ATOMIC_RELAXED);
     f->serial = ++t->frame_serial;
     f->depth = f->prev ? f->prev->depth + 1 : 0;
     if (f->depth >= t->frame_at_size) {

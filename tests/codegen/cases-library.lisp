@@ -1178,6 +1178,29 @@ Zip:
 {range 0 by 1 size 0}
 {range 1.0 by 0.5 size 4}
 ")
+ ;; And only the first's elements next to each of the second's, if the
+ ;; second has few elements far apart: it ends at once however many of
+ ;; the first lie between the second's ends (Bugs11 B1).
+ (float-range-intersection-with-few-far-apart
+  "(print (intersection (range from: 0 size: 100000000000000) (range from: 0.0 by: 1.0e12 size: 2) test: =))
+(print (intersection (range from: 0) (range from: 0.0 by: 1.0e14 size: 2) test: =))
+(print (intersection (range from: 0 size: 100000000000000) (range from: 0.0 by: 1.0e12 size: 2)))
+(print (intersection (range from: 0 size: 100000000000000) (range from: 5.0e12 by: -1.0e12 size: 4) test: =))
+(print (intersection (range from: 100000000000000 by: -1) (range from: 0.0 by: 2.5e11 size: 9) test: =))
+(print (intersection (range from: 0 size: 100000000000000) (range from: 0.5 by: 1.0e12 size: 3) test: =))
+(print (intersection (range from: 0.0 by: 0.5 size: 100000000000) (range from: 1 by: 1000000 size: 5) test: =))
+(print (intersection (range from: 0.0 by: 0.5 size: 100000000000) (range from: 1.0 by: 1000000.0 size: 5)))
+(print (intersection (range from: 0 size: 1000) (range from: 3.0 by: 100.0 size: 4) test: =))"
+  "{range 0 by 1000000000000 size 2}
+{range 0 by 100000000000000 size 2}
+{range 0 by 1 size 0}
+{range 2000000000000 by 1000000000000 size 4}
+{range 2000000000000 by -250000000000 size 9}
+{range 0 by 1 size 0}
+{range 1.0 by 1000000.0 size 5}
+{range 1.0 by 1000000.0 size 5}
+{range 3 by 100 size 4}
+")
  ;; Chapter 12 and design note 18: member? on a range tests with id?
  ;; unless given a test, and terminates on an unbounded range with id? or
  ;; =; intersection of ranges is a range, run the way the first runs, of

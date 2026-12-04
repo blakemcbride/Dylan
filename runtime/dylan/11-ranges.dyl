@@ -466,7 +466,9 @@ module: dylan
 ;;; run the way the first runs.  Ranges of floats are intersected as
 ;;; sequences: the elements of the first that are in the second, which
 ;;; must be at indexes in steps; if the second is bounded, only the
-;;; elements of the first near it are tried (Bugs10 B2).
+;;; elements of the first near it are tried (Bugs10 B2): those between its
+;;; ends or, if it has far fewer elements than that, those next to each of
+;;; its elements (Bugs11 B1).
 (define-method intersection ((x <range>) (y <range>) #key (test id?))
   (if (or (id? test id?) (id? test =)) (%range-intersection x y test) (next-method)))
 
@@ -486,7 +488,11 @@ module: dylan
                (%empty-range))))
         ((%list-every? (method (n) (%instance? n <rational>)) (list (%from x) (%by x) (%from y) (%by y)))
          (%grid-intersection x y))
-        ((%size y) (%float-intersection (%range-window x y) x y test))
+        ((%size y)
+         (bind ((w (%range-window x y)))
+           (if (binary< (%size y) (%divide 0 (%size w) 4))
+               (%sparse-intersection w x y test)
+               (%float-intersection w x y test))))
         ((%size x) (%float-intersection x x y test))
         (else: (error "intersection: unbounded ranges of floats: ~s ~s" x y)))))
 
@@ -523,7 +529,16 @@ module: dylan
 (define %bounded-window
   (method (x y)
     (bind ((lo hi (%range-interval y))
-           (n (%size x))
+           (a count (%bounded-indexes x lo hi)))
+      (if (zero? count)
+          (%empty-range)
+          (%sub-range x a 1 count)))))
+
+;;; The first index and the count of the elements of the bounded range X
+;;; from LO to HI, with one more at each end
+(define %bounded-indexes
+  (method (x lo hi)
+    (bind ((n (%size x))
            (up? (positive? (%by x)))
            (l (%first-index x n (if up?
                                     (method (e) (not (binary< e lo)))
@@ -535,8 +550,8 @@ module: dylan
            (a (if (binary< 0 l) (binary- l 1) 0))
            (b (if (binary< (binary+ r 1) n) (binary+ r 1) (binary- n 1))))
       (if (binary< b a)
-          (%empty-range)
-          (%sub-range x a 1 (binary+ (binary- b a) 1))))))
+          (values 0 0)
+          (values a (binary+ (binary- b a) 1))))))
 
 ;;; The first index below N of the range X whose element PRED holds of,
 ;;; PRED holding of every element after one it holds of; N if none
@@ -602,6 +617,38 @@ module: dylan
                  (error "intersection: the elements of ~s in ~s are not in steps" x y)))
           (set! last i)
           (set! count (binary+ count 1))))
+      (cond ((not first) (%empty-range))
+            ((not d) (%sub-range w first 1 1))
+            (else: (%sub-range w first d count))))))
+
+;;; As %float-intersection, of a part W that has many more elements than
+;;; the bounded range Y: only W's elements next to each of Y's are tried,
+;;; found by halving W's indexes, and Y is walked the way that meets them
+;;; in W's order.
+(define %sparse-intersection
+  (method (w x y test)
+    (bind ((m (%size y))
+           (same? (id? (positive? (%by x)) (positive? (%by y))))
+           (done -1)
+           (first #f)
+           (last #f)
+           (d #f)
+           (count 0))
+      (for ((j 0 (binary+ j 1)))
+           ((not (binary< j m)))
+        (bind ((e (%range-element y (if same? j (binary- (binary- m 1) j))))
+               (a c (%bounded-indexes w e e))
+               (end (binary+ a c)))
+          (for ((i (if (binary< done a) a (binary+ done 1)) (binary+ i 1)))
+               ((not (binary< i end)))
+            (when (%library-member? (%range-element w i) y test)
+              (cond ((not first) (set! first i))
+                    ((not d) (set! d (binary- i last)))
+                    ((not (= (binary- i last) d))
+                     (error "intersection: the elements of ~s in ~s are not in steps" x y)))
+              (set! last i)
+              (set! count (binary+ count 1)))
+            (set! done i))))
       (cond ((not first) (%empty-range))
             ((not d) (%sub-range w first 1 1))
             (else: (%sub-range w first d count))))))

@@ -761,6 +761,33 @@ first, the step and the count are kept, so that many need no memory."
           ((null d) (sub-range part first 1 1))
           (t (sub-range part first d count)))))
 
+(defun sparse-intersection (part range-1 range-2 test)
+  "As float-intersection, of a PART that has many more elements than the
+bounded RANGE-2: only PART's elements next to each of RANGE-2's are tried,
+found by halving PART's indexes, and RANGE-2 is walked the way that meets
+them in PART's order (Bugs11 B1)."
+  (let* ((m (collection-size range-2))
+         (same? (eq (plusp (range-number (dylan-call dylan/get-range-step range-1)))
+                    (plusp (range-number (dylan-call dylan/get-range-step range-2)))))
+         (done -1) (first nil) (last nil) (d nil) (count 0))
+    (dotimes (j m)
+      (let ((e (range-ref range-2 (if same? j (- m 1 j)))))
+        (multiple-value-bind (a c) (bounded-indexes part e e)
+          (loop for i from (max a (1+ done)) below (+ a c)
+                do (when (true? (library-member? (range-ref part i) range-2 :test test))
+                     (cond ((null first) (setf first i))
+                           ((null d) (setf d (- i last)))
+                           ((/= (- i last) d)
+                            (dylan-call dylan/error
+                                        "intersection: the elements of ~s in ~s are not in steps"
+                                        range-1 range-2)))
+                     (setf last i)
+                     (incf count))
+                   (setf done i)))))
+    (cond ((null first) (empty-range))
+          ((null d) (sub-range part first 1 1))
+          (t (sub-range part first d count)))))
+
 (defun range-window (range-1 range-2)
   "The elements of RANGE-1 that may be in the bounded RANGE-2: those
 between RANGE-2's lowest and highest, with one more at each end if found
@@ -775,21 +802,29 @@ where trying each element would not (Bugs10 B2)."
 
 (defun bounded-window (range-1 range-2)
   (multiple-value-bind (lo hi) (range-interval range-2)
-    (let* ((n (collection-size range-1))
-           (up? (plusp (range-number (dylan-call dylan/get-range-step range-1))))
-           (lo (range-number lo))
-           (hi (range-number hi))
-           (l (first-index range-1 n (if up?
-                                         (lambda (e) (not (< e lo)))
-                                         (lambda (e) (not (< hi e))))))
-           (r (1- (first-index range-1 n (if up?
-                                             (lambda (e) (< hi e))
-                                             (lambda (e) (< e lo))))))
-           (a (max 0 (1- l)))
-           (b (min (1+ r) (1- n))))
-      (if (< b a)
+    (multiple-value-bind (a count) (bounded-indexes range-1 lo hi)
+      (if (zerop count)
           (empty-range)
-          (sub-range range-1 a 1 (+ (- b a) 1))))))
+          (sub-range range-1 a 1 count)))))
+
+(defun bounded-indexes (range-1 lo hi)
+  "The first index and the count of the elements of the bounded RANGE-1
+from LO to HI, with one more at each end."
+  (let* ((n (collection-size range-1))
+         (up? (plusp (range-number (dylan-call dylan/get-range-step range-1))))
+         (lo (range-number lo))
+         (hi (range-number hi))
+         (l (first-index range-1 n (if up?
+                                       (lambda (e) (not (< e lo)))
+                                       (lambda (e) (not (< hi e))))))
+         (r (1- (first-index range-1 n (if up?
+                                           (lambda (e) (< hi e))
+                                           (lambda (e) (< e lo))))))
+         (a (max 0 (1- l)))
+         (b (min (1+ r) (1- n))))
+    (if (< b a)
+        (values 0 0)
+        (values a (+ (- b a) 1)))))
 
 (defun first-index (range n pred)
   "The first index below N of RANGE whose element, as a Lisp number, PRED
@@ -896,10 +931,14 @@ another class (1.0 for 1)."
              (ranges-intersection range-1 range-2))
             ;; Floats: the elements of the first in the second, which
             ;; must be at indexes in steps; if the second is bounded,
-            ;; only the first's elements near it.
+            ;; only the first's elements near it: those between its
+            ;; ends or, if it has far fewer elements than that, those
+            ;; next to each of its elements.
             ((collection-size range-2)
-             (float-intersection (range-window range-1 range-2) range-1 range-2
-                                 (or test dylan/id?)))
+             (let ((part (range-window range-1 range-2)))
+               (if (< (collection-size range-2) (floor (collection-size part) 4))
+                   (sparse-intersection part range-1 range-2 (or test dylan/id?))
+                   (float-intersection part range-1 range-2 (or test dylan/id?)))))
             ((collection-size range-1)
              (float-intersection range-1 range-1 range-2 (or test dylan/id?)))
             (t (dylan-call dylan/error

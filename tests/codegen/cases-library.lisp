@@ -5932,6 +5932,35 @@ a\"b
 a3: \"ERR: a string holds only characters: 1\"
 \"a4: \"ERR: a string holds only characters: 1\"
 ")
+ ;; map-into by keys reads the library's own list of keys by its pairs, not
+ ;; by a program's methods on <pair> (Bugs10 L3).
+ (map-into-by-keys-reads-its-own-keys
+  "(define t (make <table>))
+(set! (element t 0) 'x)
+(set! (element t 1) 'y)
+(define t2 (make <table>))
+(set! (element t2 1) 'b)
+(set! (element t2 2) 'c)
+(format #t \"~s~%\" (map-into (make <table>) list t t2))
+(format #t \"~s~%\" (map-into (make <table>) list (vector 'p 'q 'r) t2))
+(format #t \"~s~%\" (map-into (vector 0 0 0) list t2 (vector 'p 'q 'r)))
+(define calls 0)
+(define-method initial-state ((c <pair>)) (set! calls (+ calls 1)) #f)
+(format #t \"~s~%\" (map-into (vector 0 0) identity t))
+(format #t \"~s~%\" (map-into (make <table>) identity t))
+(format #t \"~s~%\" calls)
+(define-method current-element ((c <pair>) s) (if (integer? (head s)) (* 10 (head s)) (head s)))
+(format #t \"~s~%\" (map-into (vector 0 0) identity t))
+(format #t \"~s~%\" (map-into (make <table>) identity t))"
+  "{table 1 => (y b)}
+{table 1 => (q b) 2 => (r c)}
+#(0 (b q) (c r))
+#(x y)
+{table 0 => x 1 => y}
+0
+#(x y)
+{table 0 => x 1 => y}
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

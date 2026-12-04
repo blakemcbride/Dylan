@@ -260,31 +260,17 @@ many keys share a hash code; growing would not help them."
                    nil 'rest nil)
   (lambda (table proc coll-1 &rest rest)
     ;; Sources that all have no end give it keys without end, as map's would
-    (check-some-bounded "map-into" (cons coll-1 rest))
-    (loop with key-sequence = (library-key-sequence coll-1)
-          with rest-coll = rest
-          do (if rest-coll
-                 (progn
-                   (setf key-sequence
-                         (library-intersection key-sequence
-                                               (library-key-sequence (car rest-coll))
-                                               :test dylan/=))
-                   (pop rest-coll))
-                 (let ((all-collections (cons coll-1 rest)))
-                   (return
-                     (do ((state (initial-state key-sequence)
-                                 (next-state key-sequence
-                                             state)))
-                         ((not state) table)
-                       (let ((current-key (current-element
-                                                      key-sequence state)))
-                         (library-element-setter
-                          table current-key
-                          (dylan-call dylan/apply proc
-                                      (mapcar (lambda (coll)
-                                                (library-element
-                                                            coll current-key))
-                                              all-collections))))))))))))
+    (let ((collections (cons coll-1 rest)))
+      (check-some-bounded "map-into" collections)
+      ;; The sources' common keys as the library reads its own list of
+      ;; them, not by a program's methods on <pair>, as the compiled
+      ;; library does (Bugs10 L3)
+      (dolist (key (library-elements (aligned-keys collections)) table)
+        (library-element-setter
+         table key
+         (dylan-call dylan/apply proc
+                     (mapcar (lambda (coll) (library-element coll key))
+                             collections))))))))
 
 ;;;
 ;;; Mutable Collections

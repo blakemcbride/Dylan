@@ -347,18 +347,15 @@ collections, in a new instance of CLASS (by default LI's class-for-copy)."
                                     (next-state c st))
                                   sources states))
                  finally (return mut-coll))
-           (let ((keys (aligned-keys (cons mut-coll sources))))
-             (iterate-until
-              (lambda (key)
-                (library-element-setter mut-coll key
-                            (dylan-call dylan/apply proc
-                                        (mapcar (lambda (c)
-                                                  (library-element
-                                                              c key))
-                                                sources)))
-                nil)
-              keys)
-             mut-coll))))))
+           ;; The keys as the library reads its own list of them, not by a
+           ;; program's methods on <pair> (Bugs10 L3)
+           (dolist (key (library-elements (aligned-keys (cons mut-coll sources)))
+                        mut-coll)
+             (library-element-setter mut-coll key
+                                     (dylan-call dylan/apply proc
+                                                 (mapcar (lambda (c)
+                                                           (library-element c key))
+                                                         sources)))))))))
 
 (defparameter dylan/any?
   (dylan%generic-fn

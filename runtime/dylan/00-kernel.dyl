@@ -171,6 +171,12 @@ module: dylan
 (define-generic-function make (class #rest init-arguments))
 
 (define-method make ((class <class>) #rest init-arguments)
+  ;; The manual's abstract classes of conditions, and <stream>, have
+  ;; methods of their own that refuse them; so does this one, for a
+  ;; program's method on one that calls next-method (Bugs10 B19).
+  (when (or (id? class <condition>) (id? class <serious-condition>) (id? class <error>)
+            (id? class <warning>) (id? class <restart>) (id? class <stream>))
+    (%abstract class))
   (apply %make class init-arguments))
 
 ;;; <singleton> is instantiable (chapter 11): (make <singleton> object: x)

@@ -40,15 +40,12 @@
   (dylan-stream-argument (dylan%find-keyword keys :stream
                                              (lambda () dylan%false))))
 
-(add-method
- dylan/make
- (dylan%function->method
-  (make-param-list `((class ,(dylan%make-singleton <string-stream>))) nil nil :any)
-  (lambda (class &rest rest)
-    (declare (ignore class))
-    ;; As make of a class with no init-keywords: none is accepted.
-    (validate-keywords rest '() #'keyword-error)
-    (%make-dylan-stream :string))))
+(setf (gethash <string-stream> *library-makers*)
+      (lambda (class &rest rest)
+        (declare (ignore class))
+        ;; As make of a class with no init-keywords: none is accepted.
+        (validate-keywords rest '() #'keyword-error)
+        (%make-dylan-stream :string)))
 
 (defparameter dylan/stream-contents
   (dylan%function->method

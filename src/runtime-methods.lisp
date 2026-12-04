@@ -344,9 +344,18 @@ same."
                 (list* *class-structure-epoch* (class.slots class) keywords))
           keywords))))
 
+(defvar *library-makers* (make-hash-table :test 'eq)
+  "For each library class whose instances the method of make on <class>
+makes in a way of its own, the function that makes one, called as make
+is.  The compiled library's make has no methods for them, so that a
+program's method on one of them adds a method in both (Bugs10 B19).")
+
 (defun dylan%make-<object> (class &rest rest)
   (unless (class? class)
     (dylan-call dylan/error "not a class: ~s" class))
+  (let ((maker (gethash class *library-makers*)))
+    (when maker
+      (return-from dylan%make-<object> (apply maker class rest))))
   (dylan%keyword-validate nil rest t)
   (when (class.abstract? class)
     (dylan-call dylan/error "cannot make an instance of this class: ~s" class))
@@ -404,6 +413,17 @@ than the default accepts."
   (dylan%generic-fn 'make
                     (make-param-list `((class ,<class>)) nil nil :any)
                     #'dylan%make-<object>))
+
+;;; The compiled library's make has methods of its own for these abstract
+;;; classes (Bugs10 B19).
+(dolist (class (list <condition> <serious-condition> <error> <warning> <restart> <stream>))
+  (add-method
+   dylan/make
+   (dylan%function->method
+    (make-param-list `((class ,(dylan%make-singleton class))) nil nil :any)
+    (lambda (class &rest rest)
+      (declare (ignore rest))
+      (dylan-call dylan/error "cannot make an instance of this class: ~s" class)))))
 
 (defparameter dylan/initialize
   (dylan%generic-fn 'initialize
@@ -479,6 +499,29 @@ of the instance is an error."
 applies to an instance of a program's subclass of <number>."
   (lambda (x) (if (instance? x) (no-number-method name) (funcall function x))))
 
+;;; The library's methods of abs, the trigonometric and hyperbolic
+;;; functions, exp, log, expt, sqrt and those that take a number apart are
+;;; on <real>, as the compiled library's are, so that a program's method on
+;;; <number> is less specific in both; complex numbers, which only this
+;;; implementation has, have methods of their own (Bugs10 B19).
+
+(defun real-generic-fn (name nrequired function)
+  "The generic function NAME of NREQUIRED numbers, 1 or 2, whose method
+on <real>s, and on any of them complex, is FUNCTION."
+  (let ((generic-function
+          (dylan%generic-fn name (if (= nrequired 1) one-real two-reals) function)))
+    (dolist (classes (if (= nrequired 1)
+                         (list (list <complex>))
+                         (list (list <complex> <number>) (list <real> <complex>)))
+                     generic-function)
+      (add-method generic-function
+                  (dylan%function->method
+                   (make-param-list (loop for class in classes
+                                          for i from 1
+                                          collect (list (intern (format nil "NUMBER-~d" i)) class))
+                                    nil nil nil)
+                   function)))))
+
 (defun host-numbers-2 (name function)
   "FUNCTION of two numbers, for the generic function NAME: no method
 applies to an instance of a program's subclass of <number>."
@@ -487,14 +530,22 @@ applies to an instance of a program's subclass of <number>."
 
 (defparameter dylan/integral?
   ;; True of any number with an integer value, as Scheme's INTEGER?
-  ;; (2.0 included).
-  (dylan%generic-fn 'integral? one-number
-                    (host-numbers-1 'integral?
-                    (lambda (number)
-                      (bool (or (integerp number)
-                                (and (floatp number)
-                                     (ignore-errors
-                                      (= number (ffloor number))))))))))
+  ;; (2.0 included).  On <rational> and <float>, as in the compiled
+  ;; library, and on <complex> (Bugs10 B19).
+  (let ((integral (host-numbers-1 'integral?
+                                  (lambda (number)
+                                    (bool (or (integerp number)
+                                              (and (floatp number)
+                                                   (ignore-errors
+                                                    (= number (ffloor number))))))))))
+    (let ((generic-function
+            (dylan%generic-fn 'integral? (make-param-list `((number ,<rational>)) nil nil nil)
+                              integral)))
+      (dolist (class (list <float> <complex>) generic-function)
+        (add-method generic-function
+                    (dylan%function->method
+                     (make-param-list `((number ,class)) nil nil nil)
+                     integral))))))
 
 ;;; Chapter 14: abs, the trigonometric and hyperbolic functions, exp, log,
 ;;; expt and sqrt are as defined in Common Lisp -- so the square root of an
@@ -557,34 +608,34 @@ for a real argument at which BAD is true."
 irrational functions; an exact real stays exact."
   (abs (if (complexp number) (->inexact-argument number) number)))
 
-(defparameter dylan/abs (dylan%generic-fn 'abs one-number (host-numbers-1 'abs #'complex-magnitude)))
-(defparameter dylan/sin (dylan%generic-fn 'sin one-number (host-numbers-1 'sin (inexact-function #'sin))))
-(defparameter dylan/cos (dylan%generic-fn 'cos one-number (host-numbers-1 'cos (inexact-function #'cos))))
-(defparameter dylan/tan (dylan%generic-fn 'tan one-number (host-numbers-1 'tan (inexact-function #'tan))))
+(defparameter dylan/abs (real-generic-fn 'abs 1 (host-numbers-1 'abs #'complex-magnitude)))
+(defparameter dylan/sin (real-generic-fn 'sin 1 (host-numbers-1 'sin (inexact-function #'sin))))
+(defparameter dylan/cos (real-generic-fn 'cos 1 (host-numbers-1 'cos (inexact-function #'cos))))
+(defparameter dylan/tan (real-generic-fn 'tan 1 (host-numbers-1 'tan (inexact-function #'tan))))
 (defparameter dylan/asin
-  (dylan%generic-fn 'asin one-number
+  (real-generic-fn 'asin 1
                     (host-numbers-1 'asin
                                     (real-domain-function #'asin (lambda (x) (> (abs x) 1))
                                                           "asin: the result would be complex: ~s"))))
 (defparameter dylan/acos
-  (dylan%generic-fn 'acos one-number
+  (real-generic-fn 'acos 1
                     (host-numbers-1 'acos
                                     (real-domain-function #'acos (lambda (x) (> (abs x) 1))
                                                           "acos: the result would be complex: ~s"))))
 (defparameter dylan/atan
-  (dylan%generic-fn 'atan one-number (host-numbers-1 'atan (inexact-function #'atan))))
+  (real-generic-fn 'atan 1 (host-numbers-1 'atan (inexact-function #'atan))))
 (defparameter dylan/atan2
-  (dylan%generic-fn 'atan2 two-numbers (host-numbers-2 'atan2 (inexact-function #'atan))))
-(defparameter dylan/exp (dylan%generic-fn 'exp one-number (host-numbers-1 'exp (inexact-function #'exp))))
+  (real-generic-fn 'atan2 2 (host-numbers-2 'atan2 (inexact-function #'atan))))
+(defparameter dylan/exp (real-generic-fn 'exp 1 (host-numbers-1 'exp (inexact-function #'exp))))
 (defparameter dylan/log
-  (dylan%generic-fn 'log one-number
+  (real-generic-fn 'log 1
                     (host-numbers-1 'log
                                     (real-domain-function #'log (lambda (x) (<= x 0))
                                                           "log: the argument must be positive: ~s"))))
 (defparameter dylan/expt
   ;; Exact for an exact base, real or complex, and integer power, as in
   ;; Common Lisp (chapter 14).
-  (dylan%generic-fn 'expt two-numbers
+  (real-generic-fn 'expt 2
                     (host-numbers-2 'expt
                     (lambda (base power)
                       (cond ((and (integerp power)
@@ -609,7 +660,7 @@ irrational functions; an exact real stays exact."
                             (t (apply #'expt
                                       (->inexact-arguments (list base power)))))))))
 (defparameter dylan/sqrt
-  (dylan%generic-fn 'sqrt one-number
+  (real-generic-fn 'sqrt 1
                     (host-numbers-1 'sqrt
                                     (real-domain-function #'sqrt #'minusp
                                                           "sqrt: the result would be complex: ~s"))))
@@ -1066,6 +1117,15 @@ were one more element."
                 copy))
              (t (dylan-call dylan/error "shallow-copy: cannot copy: ~s" obj)))))))
 
+;;; A stream is not copied, by methods on the compiled library's two
+;;; classes of streams (Bugs10 B19).
+(dolist (class (list <%fd-stream> <string-stream>))
+  (add-method
+   dylan/shallow-copy
+   (dylan%function->method
+    (make-param-list `((stream ,class)) nil nil nil)
+    (lambda (stream) (dylan-call dylan/error "shallow-copy: cannot copy: ~s" stream)))))
+
 (defun copy-shared-slots (from to)
   "Give TO the values of FROM's initialized instance slots that TO's
 class has too: TO."
@@ -1083,32 +1143,41 @@ class has too: TO."
 
 ;;; As in R4RS: an inexact argument's numerator and denominator are those
 ;;; of its exact value, made inexact.
+;;; On <rational> and <float>, as in the compiled library (Bugs10 B19).
+(defun rational-and-float-generic-fn (name function)
+  (let ((generic-function
+          (dylan%generic-fn name (make-param-list `((real ,<rational>)) nil nil nil) function)))
+    (add-method generic-function
+                (dylan%function->method (make-param-list `((real ,<float>)) nil nil nil)
+                                        function))
+    generic-function))
+
 (defparameter dylan/denominator
-  (dylan%generic-fn 'denominator one-real
-                    (lambda (real)
-                      (if (floatp real)
-                          (float (denominator (rational real)) real)
-                          (denominator real)))))
+  (rational-and-float-generic-fn 'denominator
+                                 (lambda (real)
+                                   (if (floatp real)
+                                       (float (denominator (rational real)) real)
+                                       (denominator real)))))
 (defparameter dylan/numerator
-  (dylan%generic-fn 'numerator one-real
-                    (lambda (real)
-                      (if (floatp real)
-                          (float (numerator (rational real)) real)
-                          (numerator real)))))
+  (rational-and-float-generic-fn 'numerator
+                                 (lambda (real)
+                                   (if (floatp real)
+                                       (float (numerator (rational real)) real)
+                                       (numerator real)))))
 
 (defparameter dylan/angle
-  (dylan%generic-fn 'angle one-number (host-numbers-1 'angle (inexact-function #'phase))))
+  (real-generic-fn 'angle 1 (host-numbers-1 'angle (inexact-function #'phase))))
 (defparameter dylan/magnitude
-  (dylan%generic-fn 'magnitude one-number (host-numbers-1 'magnitude #'complex-magnitude)))
+  (real-generic-fn 'magnitude 1 (host-numbers-1 'magnitude #'complex-magnitude)))
 ;;; There are no complex numbers: the imaginary part of a real is the
 ;;; integer 0, whatever the real's format, as the compiled library has it.
 (defparameter dylan/imag-part
-  (dylan%generic-fn 'imag-part one-number
+  (real-generic-fn 'imag-part 1
                     (host-numbers-1 'imag-part (lambda (x) (declare (ignore x)) 0))))
 (defparameter dylan/real-part
-  (dylan%generic-fn 'real-part one-number (host-numbers-1 'real-part #'realpart)))
+  (real-generic-fn 'real-part 1 (host-numbers-1 'real-part #'realpart)))
 (defparameter dylan/rationalize
-  (dylan%generic-fn 'rationalize one-number (host-numbers-1 'rationalize #'rationalize)))
+  (real-generic-fn 'rationalize 1 (host-numbers-1 'rationalize #'rationalize)))
 
 (defparameter dylan/init-function
   (dylan%generic-fn 'init-function any-slot

@@ -285,77 +285,62 @@ L6).  TO."
   (dotimes (index (length from) to)
     (library-element-setter to index (dylan-call f (char from index)))))
 
-(dolist (class (list <byte-string> <unicode-string>))
-  (add-method
-   dylan/as-lowercase
-   (dylan%function->method
-    (make-param-list `((byte-string ,class)) nil nil nil)
-    (lambda (string)
-      (if *fast-character-case*
-          (string-like string (map 'string #'char-downcase string))
-          (convert-characters dylan/as-lowercase string (copy-string-like string)))))))
+(defun library-as-lowercase (string)
+  "A copy of STRING, a string of the library's own, in lower case."
+  (if *fast-character-case*
+      (string-like string (map 'string #'char-downcase string))
+      (convert-characters dylan/as-lowercase string (copy-string-like string))))
 
 (defparameter dylan/as-lowercase!
   (dylan%generic-fn 'as-lowercase! one-string nil))
 
-(dolist (class (list <byte-string> <unicode-string>))
-  (add-method
-   dylan/as-lowercase!
-   (dylan%function->method
-    (make-param-list `((byte-string ,class)) nil nil nil)
-    (lambda (string)
-      (if *fast-character-case*
-          (do ((index 0 (+ index 1)))
-              ((>= index (length string)) string)
-            (setf (char string index) (char-downcase (char string index))))
-          (convert-characters dylan/as-lowercase string string))))))
+(defun library-as-lowercase! (string)
+  "STRING, a string of the library's own, put in lower case."
+  (if *fast-character-case*
+      (do ((index 0 (+ index 1)))
+          ((>= index (length string)) string)
+        (setf (char string index) (char-downcase (char string index))))
+      (convert-characters dylan/as-lowercase string string)))
 
 ;;; The generic function DYLAN/AS-UPPERCASE is defined in
 ;;; runtime-methods.lisp.
 
-(dolist (class (list <byte-string> <unicode-string>))
-  (add-method
-   dylan/as-uppercase
-   (dylan%function->method
-    (make-param-list `((byte-string ,class)) nil nil nil)
-    (lambda (string)
-      ;; A <byte-string> holds only 8-bit characters, and the upper case of
-      ;; y with diaeresis (code 255) is not one: an error, as in a compiled
-      ;; program.
-      (if *fast-character-case*
-          (string-like string
-                       (map 'string
-                            (lambda (c)
-                              (let ((upper (char-upcase c)))
-                                (check-byte-character string upper)
-                                upper))
-                            string))
-          (convert-characters dylan/as-uppercase string (copy-string-like string)))))))
+(defun library-as-uppercase (string)
+  "A copy of STRING, a string of the library's own, in upper case."
+  ;; A <byte-string> holds only 8-bit characters, and the upper case of
+  ;; y with diaeresis (code 255) is not one: an error, as in a compiled
+  ;; program.
+  (if *fast-character-case*
+      (string-like string
+                   (map 'string
+                        (lambda (c)
+                          (let ((upper (char-upcase c)))
+                            (check-byte-character string upper)
+                            upper))
+                        string))
+      (convert-characters dylan/as-uppercase string (copy-string-like string))))
 
 (defparameter dylan/as-uppercase!
   (dylan%generic-fn 'as-uppercase! one-string nil))
 
-(dolist (class (list <byte-string> <unicode-string>))
-  (add-method
-   dylan/as-uppercase!
-   (dylan%function->method
-    (make-param-list `((byte-string ,class)) nil nil nil)
-    (lambda (string)
-      (if *fast-character-case*
-          (do ((index 0 (+ index 1)))
-              ((>= index (length string)) string)
-            (let ((upper (char-upcase (char string index))))
-              (check-byte-character string upper)
-              (setf (char string index) upper)))
-          (convert-characters dylan/as-uppercase string string))))))
+(defun library-as-uppercase! (string)
+  "STRING, a string of the library's own, put in upper case."
+  (if *fast-character-case*
+      (do ((index 0 (+ index 1)))
+          ((>= index (length string)) string)
+        (let ((upper (char-upcase (char string index))))
+          (check-byte-character string upper)
+          (setf (char string index) upper)))
+      (convert-characters dylan/as-uppercase string string)))
 
-;;; A program's string is converted by map and map-into, as in a compiled
-;;; program (Bugs10 B4); the library's own by the methods above.
-(dolist (entry (list (cons dylan/as-lowercase dylan/map)
-                     (cons dylan/as-uppercase dylan/map)
-                     (cons dylan/as-lowercase! dylan/map-into)
-                     (cons dylan/as-uppercase! dylan/map-into)))
-  (destructuring-bind (generic . mapper) entry
+;;; One method each, on <string>, as in the compiled library (Bugs10 B19):
+;;; a string of the library's own is converted by the functions above, a
+;;; program's by map and map-into, as in a compiled program (Bugs10 B4).
+(dolist (entry (list (list dylan/as-lowercase dylan/map #'library-as-lowercase)
+                     (list dylan/as-uppercase dylan/map #'library-as-uppercase)
+                     (list dylan/as-lowercase! dylan/map-into #'library-as-lowercase!)
+                     (list dylan/as-uppercase! dylan/map-into #'library-as-uppercase!)))
+  (destructuring-bind (generic mapper library) entry
     (add-method
      generic
      (dylan%function->method
@@ -364,8 +349,14 @@ L6).  TO."
                          dylan/as-lowercase
                          dylan/as-uppercase)))
         (if (eq mapper dylan/map)
-            (lambda (string) (dylan-call dylan/map convert string))
-            (lambda (string) (dylan-call dylan/map-into string convert string))))))))
+            (lambda (string)
+              (if (stringp string)
+                  (funcall library string)
+                  (dylan-call dylan/map convert string)))
+            (lambda (string)
+              (if (stringp string)
+                  (funcall library string)
+                  (dylan-call dylan/map-into string convert string)))))))))
 
 ;;; PREVIOUS-STATE for strings is the array method: string states are
 ;;; index vectors.  (The Scheme had a method here specialized on integer

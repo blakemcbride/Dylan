@@ -105,14 +105,12 @@
 ;;;
 ;;; <pair> is not instantiable (chapter 12 lists <list> among the
 ;;; instantiable collection classes, not <pair>): pairs are made by cons.
+;;; The method on <class> refuses it (Bugs10 B19).
 ;;;
-(add-method
- dylan/make
- (dylan%function->method
-  (make-param-list `((pair ,(dylan%make-singleton <pair>))) nil nil :any)
-  (lambda (class &rest rest)
-    (declare (ignore rest))
-    (dylan-call dylan/error "cannot make an instance of this class: ~s" class))))
+(setf (gethash <pair> *library-makers*)
+      (lambda (class &rest rest)
+        (declare (ignore rest))
+        (dylan-call dylan/error "cannot make an instance of this class: ~s" class)))
 
 ;;;
 ;;; EMPTY-LIST SPECIALIZED MAKE

@@ -100,15 +100,14 @@
 (dolist (class (list <thread> <recursive-lock> <condition-variable> <atomic-integer>))
   (setf (class.sealed? class) t))
 
+;;; Refused by the method of make on <class>, as the compiled library has
+;;; no methods of its own for them (Bugs10 B19)
 (dolist (class (list <thread> <lock> <recursive-lock> <condition-variable>
                      <atomic-integer>))
-  (add-method
-   dylan/make
-   (dylan%function->method
-    (make-param-list `((class ,(dylan%make-singleton class))) nil nil :any)
-    (lambda (class &rest rest)
-      (declare (ignore class rest))
-      (no-threads "make")))))
+  (setf (gethash class *library-makers*)
+        (lambda (class &rest rest)
+          (declare (ignore class rest))
+          (no-threads "make"))))
 
 (defparameter dylan/thread-error-thread
   (dylan%generic-fn 'thread-error-thread

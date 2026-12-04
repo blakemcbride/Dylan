@@ -78,31 +78,29 @@
 
 ;;; Chapter 11: classes can be made with MAKE as well as DEFINE-CLASS.
 ;;; superclasses: is a class or a sequence of them (default <object>);
-;;; slots are added afterwards with ADD-SLOT.
-(add-method
- dylan/make
- (dylan%function->method
-  (make-param-list `((class ,(dylan%make-singleton <class>)))
-                   nil nil '(:superclasses :debug-name))
-  (lambda (class &rest rest)
-    (validate-keywords rest '(:superclasses :debug-name)
-                       (lambda (&rest args) (dylan-apply dylan/error args)))
-    (let ((superclasses (dylan%find-keyword rest :superclasses
-                                            (lambda () <object>)))
-          (name (dylan%find-keyword rest :debug-name
-                                    (lambda () '|anonymous class|))))
-      (declare (ignore class))
-      ;; As make of a <generic-function> says: a name that is no symbol
-      ;; could not be printed
-      (cond ((false? name) (setf name '|anonymous class|))
-            ((not (symbolp name))
-             (dylan-call dylan/error "make: debug-name: must be a symbol: ~s" name)))
-      (dylan%make-a-class name
-                          (if (class? superclasses)
-                              (list superclasses)
-                              (iterate->list #'identity superclasses))
-                          '()
-                          "make")))))
+;;; slots are added afterwards with ADD-SLOT.  Made by the method on
+;;; <class>, as the compiled library has no method for <class> (Bugs10
+;;; B19).
+(setf (gethash <class> *library-makers*)
+      (lambda (class &rest rest)
+        (validate-keywords rest '(:superclasses :debug-name)
+                           (lambda (&rest args) (dylan-apply dylan/error args)))
+        (let ((superclasses (dylan%find-keyword rest :superclasses
+                                                (lambda () <object>)))
+              (name (dylan%find-keyword rest :debug-name
+                                        (lambda () '|anonymous class|))))
+          (declare (ignore class))
+          ;; As make of a <generic-function> says: a name that is no symbol
+          ;; could not be printed
+          (cond ((false? name) (setf name '|anonymous class|))
+                ((not (symbolp name))
+                 (dylan-call dylan/error "make: debug-name: must be a symbol: ~s" name)))
+          (dylan%make-a-class name
+                              (if (class? superclasses)
+                                  (list superclasses)
+                                  (iterate->list #'identity superclasses))
+                              '()
+                              "make"))))
 
 (add-method
  dylan/make
@@ -187,21 +185,21 @@
 ;;; arguments made double-floats as for the others in runtime-methods.lisp.
 
 (defparameter dylan/acosh
-  (dylan%generic-fn 'acosh one-number
+  (real-generic-fn 'acosh 1
                     (real-domain-function #'acosh (lambda (x) (< x 1))
                                           "acosh: the result would be complex: ~s")))
 (defparameter dylan/asinh
-  (dylan%generic-fn 'asinh one-number (inexact-function #'asinh)))
+  (real-generic-fn 'asinh 1 (inexact-function #'asinh)))
 (defparameter dylan/atanh
-  (dylan%generic-fn 'atanh one-number
+  (real-generic-fn 'atanh 1
                     (real-domain-function #'atanh (lambda (x) (>= (abs x) 1))
                                           "atanh: the argument is out of range: ~s")))
 (defparameter dylan/cosh
-  (dylan%generic-fn 'cosh one-number (inexact-function #'cosh)))
+  (real-generic-fn 'cosh 1 (inexact-function #'cosh)))
 (defparameter dylan/sinh
-  (dylan%generic-fn 'sinh one-number (inexact-function #'sinh)))
+  (real-generic-fn 'sinh 1 (inexact-function #'sinh)))
 (defparameter dylan/tanh
-  (dylan%generic-fn 'tanh one-number (inexact-function #'tanh)))
+  (real-generic-fn 'tanh 1 (inexact-function #'tanh)))
 
 (defparameter dylan/add-slot
   (dylan%generic-fn 'add-slot
@@ -235,10 +233,8 @@
                       generic-function)))
 
 (defparameter dylan/function-arguments
-  (dylan%generic-fn 'function-arguments one-object
-                    (lambda (object)
-                      (dylan-call dylan/error "function-arguments: not a function: ~s"
-                                  object))))
+  ;; One method, on <object>, as in the compiled library (Bugs10 B19)
+  (dylan%generic-fn 'function-arguments one-object nil))
 
 (defun keyword-sequence (keys)
   "Chapter 10: function-arguments' third value -- #f without #key, else the
@@ -249,30 +245,28 @@ own functions such as make take any keyword arguments, is #rest without
         ((consp keys) keys)
         (t '())))
 
-(progn
-  (add-method
-   dylan/function-arguments
-   (dylan%dylan-callable->method
-    (make-param-list `((method ,<method>)) nil nil nil)
-    (lambda (multiple-values next-method method)
-      (unless (functionp method)          ; a program's subclass's instance
-        (dylan-call dylan/error "function-arguments: not a function: ~s" method))
-      (dylan-full-call dylan/values multiple-values next-method
-                       (method.nrequired method)
-                       (bool (or (method.rest? method) (eq (method.keys method) :any)))
-                       (keyword-sequence (method.keys method))))))
-  (add-method
-   dylan/function-arguments
-   (dylan%dylan-callable->method
-    (make-param-list `((generic-function ,<generic-function>)) nil nil nil)
-    (lambda (multiple-values next-method generic-function)
-      (unless (functionp generic-function)
-        (dylan-call dylan/error "function-arguments: not a function: ~s" generic-function))
-      (dylan-full-call dylan/values multiple-values next-method
-                       (generic-function.nrequired generic-function)
-                       (bool (or (generic-function.rest? generic-function)
-                                 (eq (generic-function.keys generic-function) :any)))
-                       (keyword-sequence (generic-function.keys generic-function)))))))
+(add-method
+ dylan/function-arguments
+ (dylan%dylan-callable->method
+  one-object
+  (lambda (multiple-values next-method function)
+    (let ((class (get-type function)))
+      (flet ((not-a-function ()
+               (dylan-call dylan/error "function-arguments: not a function: ~s" function)))
+        ;; A program's subclass's instance is not one
+        (unless (functionp function) (not-a-function))
+        (cond ((subclass? class <generic-function>)
+               (dylan-full-call dylan/values multiple-values next-method
+                                (generic-function.nrequired function)
+                                (bool (or (generic-function.rest? function)
+                                          (eq (generic-function.keys function) :any)))
+                                (keyword-sequence (generic-function.keys function))))
+              ((subclass? class <method>)
+               (dylan-full-call dylan/values multiple-values next-method
+                                (method.nrequired function)
+                                (bool (or (method.rest? function) (eq (method.keys function) :any)))
+                                (keyword-sequence (method.keys function))))
+              (t (not-a-function))))))))
 
 (defparameter dylan/make-polar
   (dylan%generic-fn 'make-polar two-reals

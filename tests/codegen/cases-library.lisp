@@ -6547,6 +6547,93 @@ end
 18: {range 1/2 by 1/1000000000000 size 0}
 19: {range 0.5 by 1.0e-12 size 0}
 ")
+ ;; The library's methods of the numeric functions, the case conversions,
+ ;; make, shallow-copy, function-arguments and remove-duplicates! are on
+ ;; the same classes in both, so a program's methods on <number>, <float>,
+ ;; <string>, <stream> and the rest dispatch alike, an <extended-float>
+ ;; included; a program's make method on an abstract class cannot make one
+ ;; by next-method (Bugs10 B19).
+ (library-methods-on-the-same-classes
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method abs ((x <number>)) 'mine-abs)
+(p 1 (method () (abs -1)))
+(define-method integral? ((x <number>)) 'mine-integral)
+(p 3 (method () (integral? 2)))
+(define-method as-lowercase ((s <string>)) 'mine-lower)
+(p 4 (method () (as-lowercase \"AB\")))
+(define-method numerator ((x <real>)) 'mine-num)
+(p 5 (method () (numerator 1/2)))
+(define-method shallow-copy ((s <stream>)) 'mine-copy)
+(p 6 (method () (shallow-copy (make <string-stream>))))
+(p 7 (method () (shallow-copy *standard-output*)))
+(define x (as <extended-float> -2.5))
+(p 101 (method () (list (abs x) (+ x 1) (* x x) (/ x 2) (- x) (sqrt (abs x)) (floor x) (round/ x 2))))
+(p 102 (method () (list (= x -2.5) (< x 0) (integral? x) (numerator x) (denominator x) (zero? x) (negative? x))))
+(p 103 (method () (list (sin x) (atan2 x 1) (expt x 2) (exp x) (truncate/ 7 x) (modulo x 2) (rationalize x))))
+(p 104 (method () (sqrt x)))
+(p 105 (method () (log x)))
+(p 106 (method () (list (object-class (abs x)) (object-class (+ 1 x)) (object-class (floor/ x 2)))))
+(define-method abs ((y <float>)) (list 'mine-float (next-method)))
+(p 107 (method () (abs x)))
+(define-method binary+ ((a <float>) (b <integer>)) (list 'mine-plus (next-method)))
+(p 108 (method () (+ x 1)))
+(p 109 (method () (+ 1.5 1)))
+(define-method numerator ((y <float>)) (list 'mine-num (next-method)))
+(p 110 (method () (numerator x)))
+(define-method make ((c (singleton <pair>)) #rest r) (list 'mine-pair (next-method)))
+(p 111 (method () (make <pair>)))
+(define-method make ((c (singleton <error>)) #rest r) (list 'mine-error (next-method)))
+(p 112 (method () (make <error>)))
+(define-method make ((c (singleton <string-stream>)) #rest r) (list 'mine-ss (next-method)))
+(p 113 (method () (make <string-stream>)))
+(define-method make ((c (singleton <stream>)) #rest r) (list 'mine-stream (next-method)))
+(p 114 (method () (make <stream>)))
+(p 115 (method () (bind ((a b c (function-arguments binary+))) (list a b c))))
+(p 116 (method () (bind ((a b c (function-arguments (method (a #rest b #key c) a)))) (list a b c))))
+(p 117 (method () (function-arguments 'x)))
+(define-method function-arguments ((f <method>)) 'mine-fa)
+(p 118 (method () (function-arguments (method (a) a))))
+(p 119 (method () (bind ((a b c (function-arguments abs))) (list a b c))))
+(p 120 (method () (remove-duplicates! (range from: 1 by: 0 size: 3))))
+(define-method remove-duplicates! ((s <sequence>) #key test) 'mine-rd)
+(p 121 (method () (remove-duplicates! (range from: 1 by: 0 size: 3))))
+(p 122 (method () (list (as-lowercase \"AbC\") (as-uppercase! (copy-sequence \"xY\")) (as-uppercase (as <unicode-string> \"ab\")))))
+(p 124 (method () (shallow-copy (make <string-stream>))))
+(define-method shallow-copy ((s <string-stream>)) 'mine-ss-copy)
+(p 125 (method () (shallow-copy (make <string-stream>))))
+(p 126 (method () (as-uppercase (as <byte-string> (list (as <character> 255))))))"
+  "1: 1
+3: #t
+4: mine-lower
+5: 1
+6: \"ERR: shallow-copy: cannot copy: {stream}\"
+7: \"ERR: shallow-copy: cannot copy: {stream}\"
+101: (2.5l0 -1.5l0 6.25l0 -1.25l0 2.5l0 1.5811388300841898l0 -3 -1)
+102: (#t #t #f -5.0l0 2.0l0 #f #t)
+103: (-0.5984721441039565l0 -1.1902899496825317l0 6.25l0 0.0820849986238988l0 -2 1.5l0 -5/2)
+104: \"ERR: sqrt: the result would be complex: -2.5l0\"
+105: \"ERR: log: the argument must be positive: -2.5l0\"
+106: ({the class <extended-float>} {the class <extended-float>} {the class <integer>})
+107: (mine-float 2.5l0)
+108: (mine-plus -1.5l0)
+109: (mine-plus 2.5)
+110: (mine-num mine-num)
+111: \"ERR: cannot make an instance of this class: {the class <pair>}\"
+112: \"ERR: cannot make an instance of this class: {the class <error>}\"
+113: (mine-ss {stream})
+114: \"ERR: cannot make an instance of this class: {the class <stream>}\"
+115: (2 #f #f)
+116: (1 #t (c:))
+117: \"ERR: function-arguments: not a function: x\"
+118: mine-fa
+119: (1 #f #f)
+120: (1)
+121: mine-rd
+122: (mine-lower \"XY\" \"AB\")
+124: (mine-ss {stream})
+125: (mine-ss {stream})
+126: \"ERR: a <byte-string> holds only 8-bit characters: #\\\\Ÿ\"
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

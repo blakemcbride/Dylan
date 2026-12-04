@@ -132,6 +132,19 @@ two
   ""
   :compile-error "one never stops")
 
+ ;; The count of expansions is the top-level form's: a define-macro inside
+ ;; it does not start it again (Bugs10 L12)
+ (macro-count-not-reset-by-define-macro
+  "(define-macro one () 1)
+(define-macro many (n) `(begin ,@(map (method (i) '(one)) (range from: 0 up-to: n))))
+(begin
+  (define x (many 60000))
+  (define-macro dummy () 1)
+  (define y (many 60000))
+  (format #t \"~s~%\" (+ x y)))"
+  ""
+  :compile-error "one never stops")
+
  ;; Uses of macros nested in arguments are not a macro that never
  ;; stops, however deep they go (Bugs08 C20).  One whose expansion grows
  ;; forever is: tests/driver/run.sh, since it nests deeper than this

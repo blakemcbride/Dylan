@@ -96,8 +96,11 @@ of pre-existing module variables.  CONTINUE is a function that receives:
   c: the output code."
   ;; DEFVAR, not DEFPARAMETER: a variable some file already loaded has
   ;; defined keeps its value.
-  (setf *expansions* 0)
-  (let ((*top-level-forms* (list e))
+  ;; A count of its own: bound, not set, so that a macro body or a
+  ;; define-for-macros compiled in the middle of a top-level form does not
+  ;; reset that form's count (Bugs10 L12)
+  (let ((*expansions* 0)
+        (*top-level-forms* (list e))
         (*at-top-level* nil))
   (flet ((define-module-variable (name)
            `(defvar ,(name->module-variable name) ',the-unassigned-value))

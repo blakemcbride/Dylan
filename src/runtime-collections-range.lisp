@@ -701,6 +701,15 @@ there are: the library's own, which reverse! uses, not a program's reverse
   (let ((start (dylan-call dylan/get-range-start range))
         (end (dylan-call dylan/get-range-end range))
         (step (dylan-call dylan/get-range-step range)))
+    ;; A bounded range of floats whose last element is past the largest
+    ;; float keeps an infinity as its end (SUB-RANGE): finding the element
+    ;; is the floating-point overflow that it is in a compiled program
+    ;; (Bugs11 B2).
+    (let ((last (range-number end)))
+      (when (and (floatp last) (sb-ext:float-infinity-p last))
+        (error 'floating-point-overflow :operation '+
+                                        :operands (list (range-number start)
+                                                        (range-number step)))))
     ;; (an <extended-float> step is not a Lisp number)
     (if (plusp (range-number step)) (values start end) (values end start))))
 

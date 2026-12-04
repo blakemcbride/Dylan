@@ -7000,4 +7000,18 @@ program class add: (2 1)
 13: {range 0 by 1 size 0}
 14: #f
 ")
+ ;; A bounded range of floats whose last element is past the largest
+ ;; float: intersecting with it is a floating-point overflow (Bugs11 B2)
+ (float-range-whose-last-element-overflows
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define big (range from: 1.0e308 by: 1.0e308 size: 5))
+(p 1 (method () (size big)))
+(p 2 (method () (intersection (range from: 0 size: 4) big test: =)))
+(p 3 (method () (intersection (range from: 0.0 by: 1.0e308 size: 2) big)))
+(p 4 (method () (intersection (range from: 0) big test: =)))"
+  "1: 5
+2: \"ERR: arithmetic error: floating-point-overflow\"
+3: \"ERR: arithmetic error: floating-point-overflow\"
+4: \"ERR: arithmetic error: floating-point-overflow\"
+")
 )

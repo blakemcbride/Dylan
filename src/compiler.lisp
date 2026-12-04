@@ -770,8 +770,10 @@ it; the last result form delivers MULTIPLE-VALUES?."
   (let ((name (car forms))
         (value (cadr forms)))
     (require-variable-name name "define")
-    (check-not-imported name "DEFINE")
+    ;; A macro first, as the other definitions and the compiler to C
+    ;; check (Bugs10 B17)
     (check-not-macro name "DEFINE")
+    (check-not-imported name "DEFINE")
     (funcall really-compile value
              (add-module-variable (variable->name name) nil module-vars)
              bound-vars nil

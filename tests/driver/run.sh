@@ -779,6 +779,12 @@ check "an output that is a directory" sh -c "'$dylanc' -o outdir badutf.dyl > ou
 check "an output directory that cannot be written" sh -c "test -w rodir || { '$dylanc' -o rodir/p badutf.dyl > rodir.out 2>&1; test \$? = 2 && grep -q '^dylanc: cannot write rodir/p: the directory rodir cannot be written' rodir.out; }"
 check "an output directory that is a file" sh -c "'$dylanc' -o badutf.dyl/p badutf.dyl > notdir.out 2>&1; test \$? = 2 && grep -q '^dylanc: cannot write badutf.dyl/p: badutf.dyl is not a directory' notdir.out"
 chmod 755 rodir
+# define of a macro imported from another module: the macro is named, as
+# the interactive implementation names it (Bugs10 B17)
+printf 'module: dylan-user\n\n(define-module ma (use dylan) (export m))\n(define-module mb (use dylan) (use ma))\n' > mmods.dyl
+printf 'module: ma\n\n(define-macro m (x) `(list ,x))\n' > mma.dyl
+printf 'module: mb\n\n(define m 3)\n' > mmb.dyl
+check "define of an imported macro" sh -c "'$dylanc' -o mm mmods.dyl mma.dyl mmb.dyl 2>&1 | grep -q 'error: define of m: m is a macro'"
 # One testing build at a time: a second, different one is refused
 check "--gc-stress with --sanitize refused" sh -c "'$dylanc' --gc-stress --sanitize address -o two badutf.dyl > two.out 2>&1; test \$? = 2 && grep -q 'cannot be combined' two.out && test ! -e two"
 check "two --sanitize kinds refused" sh -c "'$dylanc' --sanitize address --sanitize thread -o two badutf.dyl > two.out 2>&1; test \$? = 2 && grep -q 'cannot be combined' two.out"

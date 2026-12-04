@@ -301,15 +301,15 @@ own functions such as make take any keyword arguments, is #rest without
 (defparameter dylan/sorted-applicable-methods
   (dylan%generic-fn 'sorted-applicable-methods
                     (make-param-list `((generic-function ,<object>)) nil t nil)
-                    ;; With too few sample arguments no method applies.
+                    ;; With too few sample arguments no method applies,
+                    ;; nor with too many, but one with #rest or #key.
                     (lambda (generic-function &rest args)
                       (check-generic-function generic-function)
-                      (if (< (length args)
-                             (generic-function.nrequired generic-function))
-                          '()
-                          (sorted-applicable-methods
-                           (generic-function.methods generic-function)
-                           args)))))
+                      (sorted-applicable-methods
+                       (remove-if-not (lambda (method)
+                                        (method-takes-count? method (length args)))
+                                      (generic-function.methods generic-function))
+                       args))))
 
 (defparameter dylan/remove-method
   (dylan%generic-fn

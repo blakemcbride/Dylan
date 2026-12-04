@@ -1204,6 +1204,13 @@ class has too: TO."
         (dylan-mv-call dylan/values multiple-values (slot.init-value slot) t)
         (dylan-mv-call dylan/values multiple-values dylan%false dylan%false)))))
 
+(defun method-takes-count? (method count)
+  "May METHOD be called with COUNT arguments, as far as their number goes?"
+  (and (>= count (method.nrequired method))
+       (or (= count (method.nrequired method))
+           (method.rest? method)
+           (method.keys method))))
+
 (defparameter dylan/applicable-method?
   (dylan%generic-fn
    'applicable-method?
@@ -1212,9 +1219,10 @@ class has too: TO."
      (unless (functionp fn)
        (dylan-call dylan/error "not a function: ~s" fn))
      ;; METHOD-APPLICABLE? answers a list of specificities; Dylan wants #t.
-     ;; Too few sample arguments make a method inapplicable, not an error.
+     ;; Too few sample arguments make a method inapplicable, not an error;
+     ;; and so do too many for a method with neither #rest nor #key.
      (flet ((applicable? (method)
-              (and (>= (length args) (method.nrequired method))
+              (and (method-takes-count? method (length args))
                    (method-applicable? method args))))
        (bool (if (dylan%generic-function? fn)
                  (any? #'applicable? (generic-function.methods fn))

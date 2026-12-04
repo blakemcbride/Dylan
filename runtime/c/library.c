@@ -1314,6 +1314,19 @@ intptr_t dy_method_required(D f, D *first) {
     return 0;
 }
 
+/* May the method F be given more arguments than it requires: has it
+ * #rest or #key?  (A method that records nothing is taken to.) */
+bool dy_method_takes_more(D f) {
+    DyFunction *m = DY_PTR(f);
+    if (m->info != 0 && m->info != DY_FALSE) {
+        D *info = ((DyVector *)DY_PTR(m->info))->data;
+        return info[1] != DY_FALSE || info[2] != DY_FALSE;
+    }
+    for (size_t i = 0; i < sizeof primitive_arguments / sizeof primitive_arguments[0]; i++)
+        if (m == primitive_arguments[i].f) return primitive_arguments[i].rest;
+    return true;
+}
+
 PRIMITIVE(function_arguments) {
     need(self, argc, 1, 1);
     D info = DY_FALSE;

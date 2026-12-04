@@ -1392,6 +1392,7 @@ void dy_check_specializer(D spec);
 /* For the method F: how many arguments it requires; *FIRST is set to the
  * first one's specializer, for a method that records none. */
 intptr_t dy_method_required(D f, D *first);
+bool dy_method_takes_more(D f);
 
 _Noreturn void dy_no_applicable_method(D generic);
 

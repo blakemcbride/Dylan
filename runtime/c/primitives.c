@@ -296,14 +296,15 @@ static bool applicable(D method, const D *args, intptr_t n) {
     }
     if (!dy_kind_p(method, DY_KIND_FUNCTION)) dy_error("not a function", method);
     D specs = ((DyFunction *)DY_PTR(method))->specializers;
-    if (specs == DY_FALSE) {
-        /* Too few arguments make it inapplicable */
-        D first;
-        intptr_t required = dy_method_required(method, &first);
-        return n >= required && (required == 0 || dy_specializer_matches(args[0], first));
-    }
+    /* Too few arguments make it inapplicable, and so do too many for a
+     * method with neither #rest nor #key (Bugs11 B4) */
+    D first;
+    intptr_t required = specs == DY_FALSE ? dy_method_required(method, &first)
+                                          : DY_INT_VALUE(((DyVector *)DY_PTR(specs))->size);
+    if (n < required || (n > required && !dy_method_takes_more(method))) return false;
+    if (specs == DY_FALSE)
+        return required == 0 || dy_specializer_matches(args[0], first);
     DyVector *v = DY_PTR(specs);
-    if (DY_INT_VALUE(v->size) > n) return false;
     for (intptr_t i = 0; i < DY_INT_VALUE(v->size); i++)
         if (!dy_specializer_matches(args[i], v->data[i])) return false;
     return true;

@@ -94,7 +94,12 @@
 ;;; (chapter 12).
 
 (defun wide-character-p (x)
-  (and (characterp x) (> (char-code x) 255)))
+  "Whether X is a character above code 255, as the compiled library's
+%wide-character? answers it: an error for an instance of a program's
+subclass of <character>, which is not a character (Bugs10 L14)."
+  (cond ((characterp x) (> (char-code x) 255))
+        ((subclass? (get-type x) <character>)
+         (dylan-call dylan/error "not a character: ~s" x))))
 
 (defun string-class-for (class elements)
   "The class to make for CLASS holding the list ELEMENTS: <unicode-string>

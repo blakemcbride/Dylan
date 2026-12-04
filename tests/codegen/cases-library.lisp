@@ -6363,6 +6363,45 @@ end
 13: Hello
 14: (9)
 ")
+ ;; A program's subclass of <character> is not a character to make <string>
+ ;; and as <string>, which say so as C does (Bugs10 L14).
+ (program-character-is-not-a-character
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-class <mychar> (<character>))
+(define c (make <mychar>))
+(p 1 (method () (make <string> size: 2 fill: c)))
+(p 2 (method () (make <byte-string> size: 2 fill: c)))
+(p 3 (method () (make <unicode-string> size: 2 fill: c)))
+(p 4 (method () (make <string> size: 2 fill: 5)))
+(p 5 (method () (make <unicode-string> size: 2 fill: 5)))
+(p 6 (method () (make <byte-string> size: 2 fill: (as <character> 300))))
+(p 7 (method () (set! (element (make <string> size: 2) 0) c)))
+(p 8 (method () (set! (element (make <string> size: 2) 0) 5)))
+(p 9 (method () (set! (element (make <unicode-string> size: 2) 0) c)))
+(p 10 (method () (fill! (make <string> size: 2) c)))
+(p 11 (method () (as-uppercase c)))
+(p 12 (method () (as <string> (list #\\a c))))
+(p 13 (method () (map-as <string> identity (vector c))))
+(p 14 (method () (concatenate \"ab\" (list c))))
+(p 15 (method () (format #f \"~a\" (vector c))))
+(p 16 (method () (as <string> (list #\\a 5))))"
+  "1: \"ERR: not a character: {instance of <mychar>}\"
+2: \"ERR: make: a <byte-string> holds only 8-bit characters: {instance of <mychar>}\"
+3: \"ERR: make: fill: must be a character: {instance of <mychar>}\"
+4: \"ERR: make: a <byte-string> holds only 8-bit characters: 5\"
+5: \"ERR: make: fill: must be a character: 5\"
+6: \"ERR: make: a <byte-string> holds only 8-bit characters: #\\\\Ĭ\"
+7: \"ERR: a <byte-string> holds only 8-bit characters: {instance of <mychar>}\"
+8: \"ERR: a <byte-string> holds only 8-bit characters: 5\"
+9: \"ERR: a string holds only characters: {instance of <mychar>}\"
+10: \"ERR: a <byte-string> holds only 8-bit characters: {instance of <mychar>}\"
+11: \"ERR: not a character: {instance of <mychar>}\"
+12: \"ERR: not a character: {instance of <mychar>}\"
+13: \"ERR: not a character: {instance of <mychar>}\"
+14: \"ERR: a <byte-string> holds only 8-bit characters: {instance of <mychar>}\"
+15: \"#({instance of <mychar>})\"
+16: \"ERR: a <byte-string> holds only 8-bit characters: 5\"
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

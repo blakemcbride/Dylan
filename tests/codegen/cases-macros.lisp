@@ -765,4 +765,20 @@ m
 203
 (19)
 (25)
-"))
+")
+ ;; The macros in a method are expanded in the order written: those of
+ ;; its keyword defaults before those of its body (Bugs11 L6)
+ (macros-in-keyword-defaults-first
+  "(define-for-macros (define counter 0))
+(define-macro next () (set! counter (+ counter 1)) counter)
+(define-method m (#key (k (next)) (j (next))) (list k j (next)))
+(print (m))
+(print ((method (#key (k (next))) (list k (next)))))
+(print (bind-methods ((f (#key (k (next))) (list k (next)))) (list (f) (next))))
+(print (m k: 'given))"
+  "(1 2 3)
+(4 5)
+((6 7) 8)
+(given 2 3)
+")
+)

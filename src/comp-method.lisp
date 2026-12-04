@@ -243,45 +243,54 @@
                                (declare (ignorable ,next))
                                ,@validation-code)))
                          mod-vars)))
-                 (compile-forms
-                  forms mod-vars
-                  (append (list next) req-names (if rest (list rest) '())
-                          (if (consp keys) (mapcar #'cadr keys) '())
-                          bound-vars)
-                  compiler '!multi-values
-                  (lambda (body-forms mod-vars)
-                    (cond
-                      ((not keys) (generate mod-vars body-forms))
-                      ((eq keys t)
-                       ;; Chapter 6: #key with no keywords accepts none,
-                       ;; unless #rest is given, which accepts any; the
-                       ;; arguments must still be keyword/value pairs.
-                       (generate mod-vars
-                                 `((dylan%keyword-validate !raw-next ,key-name
-                                                           ,(if rest t ''()))
-                                   ,@body-forms)))
-                      (t
-                       (compile-let*-forms
-                        (mapcar #'cadr keys) (mapcar #'caddr keys) mod-vars
-                        (append (list next) req-names
-                                (if rest (list rest) '()) bound-vars)
-                        compiler nil
-                        (lambda (defaults mod-vars)
-                          (generate
-                           mod-vars
-                           `((dylan%keyword-validate
-                              !raw-next ,key-name
-                              ,(if rest t `',(mapcar #'car keys)))
-                             (let* (,@(mapcar
-                                       (lambda (var key default)
-                                         `(,var
-                                           (dylan%find-keyword
-                                            ,key-name ',key
-                                            (lambda () ,default))))
-                                       (mapcar #'cadr keys)
-                                       (mapcar #'car keys)
-                                       defaults))
-                               ,@body-forms)))))))))))))))))))
+                 ;; The defaults of the keyword parameters are compiled
+                 ;; before the body, so that the macros in a method are
+                 ;; expanded in the order they are written, as the
+                 ;; compiler to C expands them (Bugs11 L6).
+                 (flet ((with-defaults (continue)
+                          (if (consp keys)
+                              (compile-let*-forms
+                               (mapcar #'cadr keys) (mapcar #'caddr keys) mod-vars
+                               (append (list next) req-names
+                                       (if rest (list rest) '()) bound-vars)
+                               compiler nil continue)
+                              (funcall continue '() mod-vars))))
+                   (with-defaults
+                     (lambda (defaults mod-vars)
+                       (compile-forms
+                        forms mod-vars
+                        (append (list next) req-names (if rest (list rest) '())
+                                (if (consp keys) (mapcar #'cadr keys) '())
+                                bound-vars)
+                        compiler '!multi-values
+                        (lambda (body-forms mod-vars)
+                          (cond
+                            ((not keys) (generate mod-vars body-forms))
+                            ((eq keys t)
+                             ;; Chapter 6: #key with no keywords accepts
+                             ;; none, unless #rest is given, which accepts
+                             ;; any; the arguments must still be
+                             ;; keyword/value pairs.
+                             (generate mod-vars
+                                       `((dylan%keyword-validate !raw-next ,key-name
+                                                                 ,(if rest t ''()))
+                                         ,@body-forms)))
+                            (t
+                             (generate
+                              mod-vars
+                              `((dylan%keyword-validate
+                                 !raw-next ,key-name
+                                 ,(if rest t `',(mapcar #'car keys)))
+                                (let* (,@(mapcar
+                                          (lambda (var key default)
+                                            `(,var
+                                              (dylan%find-keyword
+                                               ,key-name ',key
+                                               (lambda () ,default))))
+                                          (mapcar #'cadr keys)
+                                          (mapcar #'car keys)
+                                          defaults))
+                                  ,@body-forms))))))))))))))))))))
 
 (defun compile-let*-forms (names forms module-vars bound-vars
                            compiler multiple-values? continue)

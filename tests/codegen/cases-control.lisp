@@ -1487,7 +1487,7 @@ big
  ;; print-object is reported as the stack exhausted, in both (Bugs10 B10)
  (report-exhausted-in-print-object
   "(define-class <my-error> (<error>))
-(define-method down (n) (+ 1 (down n)))
+(define-method down (n) (if (< n -1) 0 (+ 1 (down (+ n 1)))))
 (define-method print-object ((c <my-error>) s escape?) (format s \"my error: \") (down 0))
 (format #t \"start~%\")
 (error (make <my-error>))"

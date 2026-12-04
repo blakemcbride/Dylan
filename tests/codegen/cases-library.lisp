@@ -6435,6 +6435,25 @@ end
 13: \"ERR: element: there is no element at the index 5\"
 14: \"ERR: element: there is no element at the index 7.0\"
 ")
+ ;; dimensions of a program's subclass of <stretchy-vector> is its size, by
+ ;; the generic size, in both (Bugs10 B7).
+ (dimensions-of-program-stretchy-vector
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-class <my-sv> (<stretchy-vector>))
+(define s (make <my-sv>))
+(add! s 1) (add! s 2)
+(p 0 (method () (list (dimensions s) (size s))))
+(define-method size ((c <my-sv>)) 99)
+(p 1 (method () (dimensions s)))
+(p 4 (method () (dimensions (as <stretchy-vector> '(1 2 3)))))
+(define-class <my-a> (<array>))
+(define-method size ((c <my-a>)) 5)
+(p 5 (method () (dimensions (make <my-a>))))"
+  "0: ((2) 2)
+1: (99)
+4: (3)
+5: (5)
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

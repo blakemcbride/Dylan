@@ -331,9 +331,12 @@ in a compiled program."
    ;; A copy: the array's own list is what it checks subscripts against.
    (lambda (array)
      (dylan-call dylan/check-type array <array>)
-     ;; Of a program's subclass with no storage of the library's, its
-     ;; size, as in a compiled program
-     (if (storage-less-array-p array)
+     ;; Of a program's subclass with no storage of the library's, or of
+     ;; <stretchy-vector>, whose size the library reads by size (Bugs10
+     ;; B7), its size, as in a compiled program
+     (if (or (storage-less-array-p array)
+             (and (not (library-instance-p array))
+                  (subclass? (get-type array) <stretchy-vector>)))
          (list (library-size array))
          (copy-list (dylan-call dylan/get-array-dimensions array))))))
 

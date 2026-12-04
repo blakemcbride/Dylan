@@ -288,7 +288,14 @@ PRIMITIVE(set_error_hooks) {
 static _Noreturn void report(const char *kind, const char *message, D irritant) {
     fflush(stdout);
     flockfile(stderr);
-    fprintf(stderr, "Dylan %s: %s", kind, message);
+    fprintf(stderr, "Dylan %s: ", kind);
+    /* A NUL character of a name is the two bytes C0 80 (dy_symbol_utf8) */
+    for (const char *c = message; *c; c++) {
+        if ((unsigned char)c[0] == 0xC0 && (unsigned char)c[1] == 0x80) {
+            fputc(0, stderr);
+            c++;
+        } else fputc(*c, stderr);
+    }
     if (irritant) {
         fputs(": ", stderr);
         dy_debug_write(stderr, irritant);

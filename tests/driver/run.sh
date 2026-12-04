@@ -229,6 +229,12 @@ printf '(print (size (handler-case (pri\000nt 2) ((<error> condition: c) (format
 "$dylanc" -o nulname nulname.dyl >/dev/null 2>&1
 check "a NUL in a variable's name" output_is '43' ./nulname
 check "bin/dylan: a NUL in a variable's name" sh -c "'$dylan' nulname.dyl 2>/dev/null | grep -q '^43\$'"
+# and in a name the runtime takes from a symbol as the program runs
+printf '(define-generic-function f\000g (x))\n(define-method f\000g ((x <integer>)) x)\n(print (size (handler-case (f\000g "s") ((<error> condition: c) (format #f "~%sa" c)))))\n(f\000g 1.5)\n' '' > nulgeneric.dyl
+"$dylanc" -o nulgeneric nulgeneric.dyl >/dev/null 2>&1
+check "a NUL in a generic function's name" output_is '28' sh -c './nulgeneric 2>/dev/null'
+check "that name in the report of an error" sh -c "./nulgeneric 2>&1 >/dev/null | od -c | grep -q 'f  *.0  *g'"
+check "bin/dylan: a NUL in a generic function's name" sh -c "'$dylan' nulgeneric.dyl 2>/dev/null | grep -q '^28\$'"
 # No file of the user's is replaced or deleted but the executable
 cp main.dyl src
 "$dylanc" src >/dev/null 2>&1; status=$?

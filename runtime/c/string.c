@@ -334,15 +334,24 @@ D dy_symbol_name(D symbol) {
     return copy_name(&n);
 }
 
-/* The name of SYMBOL as UTF-8, in memory of the collector's */
+/* The name of SYMBOL as UTF-8, in memory of the collector's.  A NUL
+ * character of the name is the two bytes C0 80, as the compiler writes
+ * it, so that the C string is not cut there: dy_make_string_from_utf8
+ * reads them as the one character. */
 const char *dy_symbol_utf8(D symbol) {
     char *buffer = NULL;
     size_t size = 0;
     FILE *out = open_memstream(&buffer, &size);
     dy_put_string(out, ((DySymbol *)DY_PTR(symbol))->name);
     fclose(out);
-    char *text = dy_alloc_bytes(size + 1);
-    memcpy(text, buffer, size + 1);
+    size_t nuls = 0;
+    for (size_t i = 0; i < size; i++) if (buffer[i] == 0) nuls++;
+    char *text = dy_alloc_bytes(size + nuls + 1), *to = text;
+    for (size_t i = 0; i < size; i++) {
+        if (buffer[i] == 0) { *to++ = (char)0xC0; *to++ = (char)0x80; }
+        else *to++ = buffer[i];
+    }
+    *to = 0;
     free(buffer);
     return text;
 }

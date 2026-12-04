@@ -4841,4 +4841,44 @@ def #f again: (1 2)
 8: (3 4)
 9: #(instance)
 ")
-)
+
+ ;; A define-class whose slot's type, class init-value or respecification
+ ;; is refused defines the getters of that slot and the slots before it,
+ ;; with no methods of the refused slot's, in both (Bugs10 C8).
+ (refused-slot-defines-getters-up-to-it
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method id (x) x)
+(p 0 (method () (define-class <c2> (<object>) (s2 type: <integer> init-value: \"x\" allocation: class)) 'ok))
+(p 1 (method () s2))
+(p 2 (method () <c2>))
+(p 3 (method () (define-class <c3> (<object>) (a3 init-value: 1) (s3 type: <integer> init-value: \"x\" allocation: each-subclass) (b3 init-value: 2)) 'ok))
+(p 4 (method () (list a3 s3 b3)))
+(p 5 (method () (define-class <c4> (<object>) (a4 init-value: 1) (s4 type: <integer> init-value: (id \"x\") allocation: each-subclass) (b4 init-value: 2)) 'ok))
+(p 6 (method () (list a4 s4 b4)))
+(p 7 (method () (define-class <c5> (<object>) (a5 init-value: 1) (s5 type: (id 3)) (b5 init-value: 2)) 'ok))
+(p 8 (method () (list a5 s5 b5)))
+(p 9 (method () (define-class <c6> (<object>) (a6 init-value: 1) (s6 type: <integer> init-value: \"x\" allocation: constant) (b6 init-value: 2)) 'ok))
+(p 10 (method () (list a6 s6 b6)))
+(p 11 (method () (list <c3> <c4> <c5> <c6>)))
+(define-class <pp> (<object>) (q type: <integer> init-value: 1))
+(p 1 (method () (define-class <c7> (<pp>) (a7 init-value: 1) (q type: <string> init-value: \"s\") (b7 init-value: 2)) 'ok))
+(p 2 (method () (list a7 b7)))
+(p 3 (method () (define-class <c8> (<pp>) (a8 init-value: (id 1)) (q type: <string> init-value: \"s\") (b8 init-value: 2)) 'ok))
+(p 4 (method () (list a8 b8)))"
+  "0: \"ERR: \\\"x\\\" is not an instance of {the class <integer>}\"
+1: {the generic function s2}
+2: \"ERR: the variable <c2>@dylan-user has no value\"
+3: \"ERR: \\\"x\\\" is not an instance of {the class <integer>}\"
+4: \"ERR: the variable b3@dylan-user has no value\"
+5: \"ERR: \\\"x\\\" is not an instance of {the class <integer>}\"
+6: \"ERR: the variable b4@dylan-user has no value\"
+7: \"ERR: the type of the slot s5 is not a class or singleton: 3\"
+8: \"ERR: the variable b5@dylan-user has no value\"
+9: \"ERR: \\\"x\\\" is not an instance of {the class <integer>}\"
+10: \"ERR: the variable b6@dylan-user has no value\"
+11: \"ERR: the variable <c3>@dylan-user has no value\"
+1: \"ERR: slot q: the new slot type <string> is not a subtype of the inherited type <integer>\"
+2: \"ERR: the variable b7@dylan-user has no value\"
+3: \"ERR: slot q: the new slot type <string> is not a subtype of the inherited type <integer>\"
+4: \"ERR: the variable b8@dylan-user has no value\"
+"))

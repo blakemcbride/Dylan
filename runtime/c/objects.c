@@ -290,10 +290,6 @@ void dy_check_slot_respecified(D d, const D *supers, intptr_t n) {
     check_respecified(d, olds, n);
 }
 
-void dy_check_class_slots(const D *supers, intptr_t n, const D *own, intptr_t m) {
-    for (intptr_t i = 0; i < m; i++) dy_check_slot_respecified(own[i], supers, n);
-}
-
 /* ------------------------------------------------------- Next methods */
 
 /* The changes to which methods are attached (dylan.h): DY_METHODS_NOW is

@@ -6402,6 +6402,39 @@ end
 15: \"#({instance of <mychar>})\"
 16: \"ERR: a <byte-string> holds only 8-bit characters: 5\"
 ")
+ ;; element's error for a float index names the key the program passed, in
+ ;; both (Bugs10 B12).
+ (element-error-names-the-key-given
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(p 1 (method () (element (list 6) 1.0)))
+(p 2 (method () (element \"6\" 2.0s0)))
+(p 3 (method () (element (vector) -0.0)))
+(p 4 (method () (element (range from: 6 size: 1) 1.0l0)))
+(p 5 (method () (element (as <stretchy-vector> '(1)) 3.0)))
+(p 6 (method () (element (as <deque> '(1)) 3.0)))
+(p 7 (method () (element (as <unicode-string> \"ab\") 5.0)))
+(p 8 (method () (element (list 6) 0.0)))
+(p 9 (method () (element (list 6) 1.0 default: 'd)))
+(p 10 (method () (element (list 6) 0.5)))
+(p 11 (method () (element (vector 1 2) 1.0d0)))
+(p 12 (method () (element (list 6) -1.0)))
+(p 13 (method () (element (list 6) 5)))
+(p 14 (method () (element (make <array> dimensions: '(2)) 7.0)))"
+  "1: \"ERR: element: there is no element at the index 1.0\"
+2: \"ERR: element: there is no element at the index 2.0s0\"
+3: \"ERR: element: there is no element at the index -0.0\"
+4: \"ERR: element: there is no element at the index 1.0l0\"
+5: \"ERR: element: there is no element at the index 3.0\"
+6: \"ERR: element: there is no element at the index 3.0\"
+7: \"ERR: element: there is no element at the index 5.0\"
+8: 6
+9: d
+10: \"ERR: element: there is no element at the index 0.5\"
+11: 2
+12: \"ERR: element: there is no element at the index -1.0\"
+13: \"ERR: element: there is no element at the index 5\"
+14: \"ERR: element: there is no element at the index 7.0\"
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

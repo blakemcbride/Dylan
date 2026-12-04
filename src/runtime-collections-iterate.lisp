@@ -956,7 +956,18 @@ INTEGER-FUNCTION's, a method's function; any other is INDEX-KEY's index."
            (dylan%keyword-validate next-method rest '(:default))
            (let ((index (index-key key)))
              (if index
-                 (apply #'library-element collection index rest)
+                 (if (or (member :default rest)
+                         (not (library-instance-p collection)))
+                     (apply #'library-element collection index rest)
+                     ;; An index not there is reported as the key given,
+                     ;; as the compiled library reports it (Bugs10 B12)
+                     (let* ((absent (list nil))
+                            (value (library-element collection index :default absent)))
+                       (if (eq value absent)
+                           (dylan-call dylan/error
+                                       "element: there is no element at the index ~s"
+                                       key)
+                           value)))
                  (dylan%find-keyword
                   rest :default
                   (lambda ()

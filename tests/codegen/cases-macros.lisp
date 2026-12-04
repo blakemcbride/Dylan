@@ -738,4 +738,31 @@ builtin-when
 (f 6)
 m
 ")
-)
+
+ ;; A program's macros are expanded in the order they are written inside
+ ;; the built-in syntax: a set!'s place before its value; a for's inits,
+ ;; steps, end test and results, then body; a dotimes's count, result and
+ ;; body; a handler-case's protected form, then each clause's type, test,
+ ;; description and body; a handler-bind's parts.  In both (Bugs10 B15)
+ (macros-expanded-in-the-order-written
+  "(define-for-macros (define counter 0))
+(define-macro next () (set! counter (+ counter 1)) counter)
+(format #t \"~s~%\" (bind ((v (vector 0 0 0))) (set! (element v (next)) (next)) v))
+(format #t \"~s~%\" (for ((i (next) 0)) (#t (list i (next)))))
+(format #t \"~s~%\" (handler-case (list (next)) ((<error>) (next))))
+(format #t \"~s~%\" (dotimes (i (next) (list i (next))) (next)))
+(format #t \"~s~%\" (for ((i (next) (+ i (next))) (j (next) (+ j (next)))) ((> i 100) (list i j (next))) (next)))
+(format #t \"~s~%\" (bind-exit (done) (for ((i (next) (+ i (next)))) () (if (> i 200) (done i) (next)))))
+(format #t \"~s~%\" (handler-case (list (next))
+                    ((<error> test: (method (c) (list (next)))) (next))
+                    ((<warning> description: \"x\") (next))))
+(format #t \"~s~%\" (handler-bind (<error> (method (c n) (list (next))) test: (method (c) (list (next)))) (list (next))))"
+  "#(0 2 0)
+(3 4)
+(5)
+(7 8)
+(106 115 14)
+203
+(19)
+(25)
+"))

@@ -258,8 +258,8 @@ x@dylan-user
  (bind-methods
   ((dotimes_2 (i_3)
     (if (<@dylan i_3 count_1)
-        (begin (bind ((i_4 i_3)) (print@dylan i_4)) (dotimes_2 (+@dylan i_3 1)))
-        (bind ((i_5 i_3)) i_5))))
+        (begin (bind ((i_5 i_3)) (print@dylan i_5)) (dotimes_2 (+@dylan i_3 1)))
+        (bind ((i_4 i_3)) i_4))))
   (dotimes_2 0)))")
  ;; The factorial of chapter 8.
  (for
@@ -297,11 +297,11 @@ x@dylan-user
  ((#rest results_7
    (bind-exit (handle_1)
     (%primitive handler-bind <warning>@dylan
-     (method (condition_2 next-handler_3) (handle_1 %handled@dylan (method nil 2))) #f #f
+     (method (condition_5 next-handler_6) (handle_1 %handled@dylan (method nil 2))) #f #f
      (method nil
       (%primitive handler-bind <error>@dylan
-       (method (condition_4 next-handler_5)
-        (handle_1 %handled@dylan (method nil (bind ((c_6 condition_4)) (g@dylan-user c_6)))))
+       (method (condition_2 next-handler_3)
+        (handle_1 %handled@dylan (method nil (bind ((c_4 condition_2)) (g@dylan-user c_4)))))
        #f #f (method nil (f@dylan-user))))))))
  (if (id?@dylan (car@dylan results_7) %handled@dylan)
      ((car@dylan (cdr@dylan results_7)))

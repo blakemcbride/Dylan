@@ -146,6 +146,32 @@ and the variable."
   (make-primitive (second form)
                   (mapcar (lambda (f) (convert f env)) (cddr form))))
 
+;;; (%in-order (path ...) form): FORM converted as it is, but the subforms
+;;; at the PATHs first, in that order, so that the macro uses in them are
+;;; expanded in that order: the built-in syntax's rewrites (macros.lisp)
+;;; expand a program's macros in the order L does, which is the order they
+;;; are written (Bugs10 B15).  A path is a list of positions, from 0, into
+;;; FORM's lists, none inside a method or a binding FORM makes: each subform
+;;; is converted in FORM's own environment.  Only the lists along the paths
+;;; are copied, and the IR is the same as FORM's.
+(define-special-form %in-order (form env)
+  (labels ((put (tree path node)
+             (if (null path)
+                 (cons '%converted node)
+                 (let ((copy (copy-list tree)))
+                   (setf (nth (car path) copy) (put (nth (car path) tree) (cdr path) node))
+                   copy)))
+           (at (tree path)
+             (if (null path) tree (at (nth (car path) tree) (cdr path)))))
+    (let ((tree (third form)))
+      (dolist (path (second form))
+        (setf tree (put tree path (convert (at tree path) env))))
+      (convert tree env))))
+
+(define-special-form %converted (form env)
+  ;; A subform %in-order converted already
+  (cdr form))
+
 (define-special-form dylan::unquote (form env)
   (compile-error "unquote (,) outside a backquote"))
 

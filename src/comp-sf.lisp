@@ -62,9 +62,18 @@
       (dylan%error "set!: bad place" place))
     (when (variable-name? place)
       (check-not-macro-variable place bound-vars))
+    ;; The place's forms before the new value, in the order they are
+    ;; written, as the compiler to C expands their macros (Bugs10 B15)
     (funcall
-     compiler value mod-vars bound-vars nil
-     (lambda (value-code module-vars)
+     (if (variable-name? place)
+         (lambda (continue) (funcall continue '() mod-vars))
+         (lambda (continue)
+           (compile-forms `((setter ,(car place)) ,@(cdr place))
+                          mod-vars bound-vars compiler nil continue)))
+     (lambda (subform-codes mod-vars)
+      (funcall
+       compiler value mod-vars bound-vars nil
+       (lambda (value-code module-vars)
        (cond
          ((variable-name? place)
           (let ((name (variable->name place)))
@@ -91,23 +100,19 @@
                     !saved-value))
              (add-variable name bound-vars module-vars))))
          ((and (listp place) (null (cdr (cl:last place))))
-          (compile-forms
-           `((setter ,(car place)) ,@(cdr place))
-           module-vars bound-vars compiler nil
-           (lambda (subform-codes mod-vars)
-             ;; Chapter 7: the form means ((setter name) arg ... value), so
-             ;; the place's arguments are evaluated before the new value,
-             ;; left to right (chapter 3).
-             (let ((temps (loop for i from 1 to (length (cdr subform-codes))
-                                collect (new-name "!set/" (princ-to-string i) "/"))))
-               (funcall continue
-                        `(let* (,@(mapcar #'list temps (cdr subform-codes))
-                                (!saved-value ,value-code))
-                           (dylan%call ,multiple-values? ,(car subform-codes)
-                                       ,@temps !saved-value)
-                           !saved-value)
-                        mod-vars)))))
-         (t (dylan%error "set!: bad place" place)))))))
+          ;; Chapter 7: the form means ((setter name) arg ... value), so
+          ;; the place's arguments are evaluated before the new value,
+          ;; left to right (chapter 3).
+          (let ((temps (loop for i from 1 to (length (cdr subform-codes))
+                             collect (new-name "!set/" (princ-to-string i) "/"))))
+            (funcall continue
+                     `(let* (,@(mapcar #'list temps (cdr subform-codes))
+                             (!saved-value ,value-code))
+                        (dylan%call ,multiple-values? ,(car subform-codes)
+                                    ,@temps !saved-value)
+                        !saved-value)
+                     module-vars)))
+         (t (dylan%error "set!: bad place" place)))))))))
 
 ;;; COND
 
@@ -320,19 +325,21 @@ literals never are, but one string a macro puts in two match lists is."
     (let ((vars (mapcar (lambda (x) (variable->lexical (car x))) bindings))
           (inits (mapcar #'cadr bindings))
           (steps (mapcar #'caddr bindings)))
+      ;; The inits, the steps, the end test and results, and the body, as
+      ;; the compiler to C expands their macros (Bugs10 B15)
       (let ((inner-bound (append vars bound-vars)))
         (compile-forms
-         body module-vars inner-bound compiler nil
-         (lambda (body-code module-vars)
+         inits module-vars bound-vars compiler nil
+         (lambda (init-code module-vars)
            (compile-forms
-            inits module-vars bound-vars compiler nil
-            (lambda (init-code module-vars)
-              (compile-forms
-               steps module-vars inner-bound compiler nil
-               (lambda (step-code module-vars)
-                 (compile-end-test
-                  end-test module-vars inner-bound compiler multiple-values?
-                  (lambda (end-code module-vars)
+            steps module-vars inner-bound compiler nil
+            (lambda (step-code module-vars)
+              (compile-end-test
+               end-test module-vars inner-bound compiler multiple-values?
+               (lambda (end-code module-vars)
+                 (compile-forms
+                  body module-vars inner-bound compiler nil
+                  (lambda (body-code module-vars)
                     ;; Scheme's DO, which makes fresh bindings for each
                     ;; iteration (CL's DO assigns to one set of bindings,
                     ;; which closures would share).  The steps are

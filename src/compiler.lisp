@@ -1021,19 +1021,21 @@ the compiler to C reports one: \"define-for-macros: boom\"."
     (let ((var (car v/c/r))
           (count-form (cadr v/c/r))
           (result (if (consp (cddr v/c/r)) (caddr v/c/r) dylan%false)))
+      ;; The count, the result and the body, in the order they are
+      ;; written, as the compiler to C expands their macros (Bugs10 B15)
       (let ((name (variable->lexical var)))
-        (compile-forms
-         forms module-vars (cons name bound-vars) really-compile nil
-         (lambda (body-forms module-vars)
+        (funcall
+         really-compile count-form module-vars bound-vars nil
+         (lambda (count-code module-vars)
+           ;; As in Common Lisp, the result form sees the variable,
+           ;; bound to the number of iterations.
            (funcall
-            really-compile count-form module-vars bound-vars nil
-            (lambda (count-code module-vars)
-              ;; As in Common Lisp, the result form sees the variable,
-              ;; bound to the number of iterations.
-              (funcall
-               really-compile result module-vars (cons name bound-vars)
-               multiple-values?
-               (lambda (result-code module-vars)
+            really-compile result module-vars (cons name bound-vars)
+            multiple-values?
+            (lambda (result-code module-vars)
+              (compile-forms
+               forms module-vars (cons name bound-vars) really-compile nil
+               (lambda (body-forms module-vars)
                  (funcall continue
                           `(dylan%dotimes ,count-code
                                           (lambda (,name)

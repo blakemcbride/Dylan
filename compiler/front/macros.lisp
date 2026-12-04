@@ -192,14 +192,17 @@ clause's body (or :NONE)."
       (let ((n (temp "count"))
             (i (temp "i"))
             (loop (temp "dotimes")))
+        ;; The result's macros expanded before the body's, in the order
+        ;; they are written, as in L (Bugs10 B15)
         `(dylan::bind ((,n ,count))
            (dylan::bind-methods
                ((,loop (,i)
-                  (if (,(g "<") ,i ,n)
-                      (dylan::begin
-                        (dylan::bind ((,var ,i)) ,@(cddr form))
-                        (,loop (,(g "+") ,i 1)))
-                      (dylan::bind ((,var ,i)) ,result))))
+                  (%in-order ((3))
+                    (if (,(g "<") ,i ,n)
+                        (dylan::begin
+                          (dylan::bind ((,var ,i)) ,@(cddr form))
+                          (,loop (,(g "+") ,i 1)))
+                        (dylan::bind ((,var ,i)) ,result)))))
              (,loop 0)))))))
 
 ;;; (for ((var init step) ...) (end-test result ...) body ...)  Each pass
@@ -218,16 +221,23 @@ clause's body (or :NONE)."
     (unless (proper-list-p end)
       (compile-error "for: bad end test ~a" end))
     (check-unique (mapcar #'first clauses) "for")
+    ;; The macros of the inits, the steps, the end test and results, and
+    ;; the body expanded in that order, as in L (Bugs10 B15)
     (let* ((loop (temp "for"))
-           (again `(,loop ,@(mapcar #'third clauses))))
-      `(dylan::bind-methods
-           ((,loop ,(mapcar #'first clauses)
-              ,(if (null end)
-                   `(dylan::begin ,@(cdddr form) ,again)
-                   `(if ,(car end)
-                        ,(body-form (cdr end))
-                        (dylan::begin ,@(cdddr form) ,again)))))
-         (,loop ,@(mapcar #'second clauses))))))
+           (again `(,loop ,@(mapcar #'third clauses)))
+           (body (cdddr form))
+           (steps (loop for k from 1 to (length clauses)
+                        collect (list (1+ (length body)) k))))
+      `(%in-order ,(loop for k from 1 to (length clauses) collect (list 2 k))
+         (dylan::bind-methods
+             ((,loop ,(mapcar #'first clauses)
+                ,(if (null end)
+                     `(%in-order ,steps (dylan::begin ,@body ,again))
+                     `(%in-order (,@(mapcar (lambda (p) (cons 3 p)) steps) (1) (2))
+                        (if ,(car end)
+                            ,(body-form (cdr end))
+                            (dylan::begin ,@body ,again))))))
+           (,loop ,@(mapcar #'second clauses)))))))
 
 ;;; (for-each ((var collection) ...) (end-test result ...) body ...)
 ;;; The collections are walked together with the iteration protocol
@@ -379,22 +389,28 @@ clause's body (or :NONE)."
                        (condition (temp "condition"))
                        (next (temp "next-handler")))
                   (when var (require-variable-name var "handler-case condition:"))
+                  ;; As handler-bind makes it, but with the macros of
+                  ;; the protected form (inside INNER) expanded first, and
+                  ;; then those of each clause's type, test, description
+                  ;; and body, in the order they are written, as in L
+                  ;; (Bugs10 B15)
                   (setf inner
-                        `(handler-bind (,(car spec)
-                                        (method (,condition ,next)
-                                          (,handle
-                                           ,(g "%handled")
-                                           (method ()
-                                             ,(if var
-                                                  `(dylan::bind ((,var ,condition))
-                                                     ,@(cdr clause))
-                                                  (body-form (cdr clause))))))
-                                        ,@(and (assoc :test alist)
-                                               (list :test (cdr (assoc :test alist))))
-                                        ,@(and (assoc :description alist)
-                                               (list :description
-                                                     (cdr (assoc :description alist)))))
-                           ,inner)))))
+                        `(%in-order ((6) (2) (4) (5) (3))
+                           (%primitive :handler-bind
+                                       ,(car spec)
+                                       (method (,condition ,next)
+                                         (,handle
+                                          ,(g "%handled")
+                                          (method ()
+                                            ,(if var
+                                                 `(dylan::bind ((,var ,condition))
+                                                    ,@(cdr clause))
+                                                 (body-form (cdr clause))))))
+                                       ,(if (assoc :test alist) (cdr (assoc :test alist)) +false+)
+                                       ,(if (assoc :description alist)
+                                            (cdr (assoc :description alist))
+                                            +false+)
+                                       (method () ,inner)))))))
             ;; The protected form's values, or the marker and the body
             `(dylan::bind ((dylan::!rest ,results (dylan::bind-exit (,handle) ,inner)))
                (if (,(g "id?") (,(g "car") ,results) ,(g "%handled"))

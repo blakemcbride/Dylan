@@ -47,27 +47,13 @@
 
 (in-package #:dylan)
 
-(defun compile-one-binding (module-vars bound-vars really-compile)
-  (lambda (type compiled-func compiled-form keywords continue)
-    (let ((test (dylan%find-keyword
-                 keywords :test
-                 (lambda () '(method (condition) condition t))))
-          (desc (dylan%find-keyword
-                 keywords :description
-                 ;; Chapter 13: #f when the handler supplies none.
-                 (lambda () dylan%false))))
-      (compile-forms
-       (list type test desc)
-       module-vars bound-vars really-compile nil
-       (lambda (comp-handler-spec module-vars)
-         (funcall continue
-                  `(dylan%handler-bind
-                    ,(car comp-handler-spec)    ; Type
-                    ,compiled-func              ; Function
-                    ,(cadr comp-handler-spec)   ; Test
-                    ,(caddr comp-handler-spec)  ; Description
-                    (lambda () ,compiled-form))
-                  module-vars))))))
+(defun handler-test-and-description (keywords)
+  "The test and description forms of a handler's KEYWORDS, or their
+defaults."
+  (values (dylan%find-keyword keywords :test
+                              (lambda () '(method (condition) condition t)))
+          ;; Chapter 13: #f when the handler supplies none.
+          (dylan%find-keyword keywords :description (lambda () dylan%false))))
 
 (defun compile-handler-bind-form (e module-vars bound-vars really-compile
                                   multiple-values? continue)
@@ -77,18 +63,17 @@
     (must-have-syntax handler-spec 2 "handler-bind handler")
     (let ((keywords (cddr handler-spec)))
       (check-keyword-options keywords '(:test :description) "handler-bind")
-      (let ((type (car handler-spec))
-            (func (cadr handler-spec)))
+      (multiple-value-bind (test desc) (handler-test-and-description keywords)
+        ;; In the order they are written, as the compiler to C expands
+        ;; their macros (Bugs10 B15); the body is a reduction
         (compile-forms
-         (list func form)               ; Form is a reduction
+         (list (car handler-spec) (cadr handler-spec) test desc form)
          module-vars bound-vars really-compile multiple-values?
-         (lambda (compiled-func-and-forms module-vars)
-           (funcall (compile-one-binding module-vars bound-vars really-compile)
-                    type
-                    (car compiled-func-and-forms)
-                    (cadr compiled-func-and-forms)
-                    keywords
-                    continue)))))))
+         (lambda (codes module-vars)
+           (destructuring-bind (type func test desc form) codes
+             (funcall continue
+                      `(dylan%handler-bind ,type ,func ,test ,desc (lambda () ,form))
+                      module-vars))))))))
 
 (defun compile-handler-case-form (e module-vars bound-vars really-compile
                                   multiple-values? continue)
@@ -127,31 +112,36 @@
                                                         (lambda () nil)))
                          (condition (and condition
                                          (variable->lexical condition))))
-                    (funcall
-                     really-compile
-                     (if forms `(begin ,@forms) dylan%false) module-vars
-                     (if condition (cons condition bound-vars) bound-vars)
-                     multiple-values?
-                     (lambda (compiled-function-body module-vars)
-                       (funcall
-                        (compile-one-binding module-vars bound-vars
-                                             really-compile)
-                        type
-                        `(lambda (!handler-case/multiple-values
-                                  !next-method
-                                  ,(or condition '!condition)
-                                  !next-handler)
-                           (declare (ignorable !handler-case/multiple-values
-                                               !next-method
-                                               ,(or condition '!condition)
-                                               !next-handler))
-                           (funcall !handler-case/exit
-                                    (lambda () ,compiled-function-body)))
-                        code
-                        keywords
-                        (lambda (compiled-code module-vars)
-                          (walk (cdr protections) compiled-code
-                                module-vars)))))))))
+                    ;; The clause's type, test and description, then its
+                    ;; body, as the compiler to C expands their macros
+                    ;; (Bugs10 B15)
+                    (multiple-value-bind (test desc) (handler-test-and-description keywords)
+                      (compile-forms
+                       (list type test desc) module-vars bound-vars really-compile nil
+                       (lambda (spec module-vars)
+                         (funcall
+                          really-compile
+                          (if forms `(begin ,@forms) dylan%false) module-vars
+                          (if condition (cons condition bound-vars) bound-vars)
+                          multiple-values?
+                          (lambda (compiled-function-body module-vars)
+                            (walk (cdr protections)
+                                  `(dylan%handler-bind
+                                    ,(first spec)
+                                    (lambda (!handler-case/multiple-values
+                                             !next-method
+                                             ,(or condition '!condition)
+                                             !next-handler)
+                                      (declare (ignorable !handler-case/multiple-values
+                                                          !next-method
+                                                          ,(or condition '!condition)
+                                                          !next-handler))
+                                      (funcall !handler-case/exit
+                                               (lambda () ,compiled-function-body)))
+                                    ,(second spec)
+                                    ,(third spec)
+                                    (lambda () ,code))
+                                  module-vars))))))))))
          (walk protections
                `(let ((!handler-case/value ,compiled-form))
                   (funcall !handler-case/exit

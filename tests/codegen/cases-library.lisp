@@ -6133,6 +6133,38 @@ a3: \"ERR: a string holds only characters: 1\"
 0
 {table 0 => z 0 => z 1 => z 1 => z}
 ")
+ ;; A program's = passed as test: is the program's own, even inlined into the
+ ;; library's code, so its binary= methods decide (Bugs10 C6).
+ (test-equal-is-the-programs
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method binary= ((a <integer>) (b <integer>)) #f)
+(define v (vector 1 2))
+(define-method f (w) (member? 2 w test: =))
+(p 1 (method () (member? 2 (vector 1 2) test: =)))
+(p 2 (method () (member? 2 v test: =)))
+(p 3 (method () (remove (vector 1 2) 2 test: =)))
+(p 4 (method () (add-new (vector 1 2) 2 test: =)))
+(p 5 (method () (remove-duplicates (vector 1 1) test: =)))
+(p 6 (method () (f (vector 1 2))))
+(p 7 (method () (find-key (vector 1 2) (curry = 2))))
+(p 8 (method () (sort (vector 3 1 2) test: <)))
+(p 9 (method () (member? 2 (list 1 2) test: =)))
+(p 10 (method () (any? (method (x) (= x 2)) (vector 1 2))))
+(p 11 (method () (dotimes (i 3 i) i)))
+(p 12 (method () (= (vector 1 2) (vector 1 2))))"
+  "1: #f
+2: #f
+3: #(1 2)
+4: #(2 1 2)
+5: #(1 1)
+6: #f
+7: #f
+8: #(1 2 3)
+9: #f
+10: #f
+11: 3
+12: #f
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

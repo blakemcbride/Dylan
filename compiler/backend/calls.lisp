@@ -197,7 +197,16 @@ or one a library macro's expansion makes, as dotimes counts with < and +?"
     (:yes t)
     (:no nil)
     (t (or (library-ref-atom-p (ir-call-function e))
-           (library-own-site-p (ir-call-site e))))))
+           ;; In the library's code, a call of a variable it names: not of
+           ;; a function its caller passed, such as member?'s test:, which
+           ;; is the caller's own once inlining makes it known (Bugs10 C6)
+           (and (library-own-site-p (ir-call-site e))
+                (global-ref-atom-p (ir-call-function e)))))))
+
+(defun global-ref-atom-p (atom)
+  "Is ATOM bound to a reference to a module variable?"
+  (and (ivar-p atom) (not (ivar-assigned-p atom))
+       (ir-global-ref-p (gethash atom *let-values*))))
 
 (defun call-callee (e)
   "What E calls, if known: (values :generic gfun swap? own original),

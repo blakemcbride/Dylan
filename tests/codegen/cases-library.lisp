@@ -6503,6 +6503,50 @@ end
 5: \"ERR: v is defined both as a variable and as a generic function\"
 6: \"ERR: the variable (setter v)@dylan-user has no value\"
 ")
+ ;; The elements, members and intersections of ranges of rationals are
+ ;; exact, however far beyond 63 bits the work goes, when the answer fits
+ ;; (Bugs10 C5).
+ (range-rational-work-beyond-63-bits
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(p 1 (method () (element (range from: -1000000000000000000 by: 4611686018427387903/5 size: 3) 2)))
+(p 2 (method () (element (range from: -0.25 by: 4611686018427387903/5 size: 3) 2)))
+(p 3 (method () (element (range from: 0.5s0 by: 1/3 size: 4) 3)))
+(p 4 (method () (element (range from: 0.5 by: 3000000000000000000 size: 4) 3)))
+(p 5 (method () (element (range from: 4611686018427387903 by: -1/2 size: 3) 2)))
+(p 6 (method () (member? 3000000000000000000 (range from: 1/2 size: 3))))
+(p 7 (method () (member? 4611686018427387903 (range from: -4611686018427387904 by: 1/2))))
+(p 8 (method () (member? 4611686018427387903 (range from: -4611686018427387904 by: 1/2 size: 5))))
+(p 9 (method () (member? 3/2 (range from: 1/2 by: 1/3 size: 5))))
+(p 10 (method () (intersection (range from: 1 by: 1/2 size: 3) (range from: -3000000000000000000/11 by: 3 size: 5))))
+(p 11 (method () (intersection (range by: 28/43 through: -42447491275990/43 from: -987150959910) (range from: -3187213481943714430 by: 1/7 size: 4))))
+(p 12 (method () (intersection (range through: 500000000000000000 from: -4611686018427387904/999999937 up-to: -3 by: 300000000000000000) (range from: -4 by: 150000000000000000 size: 5))))
+(p 13 (method () (intersection (range from: -982832973080 size: 0 by: -100000000000000000/7) (range from: -200006879830811560/7 by: -1/1000000 size: 0))))
+(p 14 (method () (intersection (range from: 1/2 by: 1/3 size: 30) (range from: 1/6 by: 1/2 size: 30))))
+(p 15 (method () (intersection (range from: 1/2 by: -1/3) (range from: 3 by: -1/2))))
+(p 16 (method () (intersection (range from: 1/2 by: 1/3) (range from: 3 by: -1/2))))
+(p 17 (method () (intersection (range from: 3 by: 2 size: 10) (range from: 9 by: -3 size: 10))))
+(p 18 (method () (range from: 1/2 by: 1/1000000000000 up-to: 1000000000000000000/3 through: -5)))
+(p 19 (method () (range from: 0.5 by: 1e-12 up-to: 1e18 through: -5.0)))"
+  "1: 4223372036854775806/5
+2: 1.8446744073709553e18
+3: 1.5s0
+4: 9.0e18
+5: 4611686018427387902
+6: #f
+7: #t
+8: #f
+9: #t
+10: {range 0 by 1 size 0}
+11: {range 0 by 1 size 0}
+12: {range 0 by 1 size 0}
+13: {range 0 by 1 size 0}
+14: {range 7/6 by 1 size 10}
+15: {range 1/2 by -1}
+16: {range 1/2 by 1 size 3}
+17: {range 3 by 6 size 2}
+18: {range 1/2 by 1/1000000000000 size 0}
+19: {range 0.5 by 1.0e-12 size 0}
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

@@ -262,29 +262,171 @@ static D rational_difference(D a, D b, D f) {
     return float_like(f, diff < 0 ? -v : v);
 }
 
-/* (%range-steps kind a b c), of integers: for KIND 0 and 3, C not 0, the
- * arithmetic of a range of integers from B by C (chapter 12), done
- * exactly, whatever the size of A - B, which fits in 64 bits:
+/* -------------------------------------- Exact range arithmetic (Bugs10 C5) */
+
+/* A + B and A - B (A >= B) of unsigned 256-bit integers, modulo 2^256 */
+static Wide wide_add(Wide a, Wide b) {
+    Wide r;
+    uint64_t carry = 0;
+    for (int i = 0; i < 8; i++) {
+        uint64_t t = (uint64_t)a.w[i] + b.w[i] + carry;
+        r.w[i] = (uint32_t)t;
+        carry = t >> 32;
+    }
+    return r;
+}
+
+static Wide wide_sub(Wide a, Wide b) {
+    Wide r;
+    uint64_t borrow = 0;
+    for (int i = 0; i < 8; i++) {
+        uint64_t t = (uint64_t)a.w[i] - b.w[i] - borrow;
+        r.w[i] = (uint32_t)t;
+        borrow = (t >> 32) & 1;
+    }
+    return r;
+}
+
+static uint64_t wide_low(Wide a) { return ((uint64_t)a.w[1] << 32) | a.w[0]; }
+
+static Wide wide_gcd(Wide a, Wide b) {
+    while (!wide_zero_p(b)) {
+        Wide r;
+        wide_divide(a, b, &r);
+        a = b;
+        b = r;
+    }
+    return a;
+}
+
+/* A signed integer of up to 256 bits */
+typedef struct { bool neg; Wide mag; } SWide;
+
+static SWide swide_of(__int128 x) {
+    SWide r = { x < 0, wide_of(x < 0 ? -(unsigned __int128)x : (unsigned __int128)x) };
+    return r;
+}
+
+static SWide swide_add(SWide a, SWide b) {
+    SWide r;
+    if (a.neg == b.neg) { r.neg = a.neg; r.mag = wide_add(a.mag, b.mag); }
+    else if (wide_cmp(a.mag, b.mag) >= 0) { r.neg = a.neg; r.mag = wide_sub(a.mag, b.mag); }
+    else { r.neg = b.neg; r.mag = wide_sub(b.mag, a.mag); }
+    if (wide_zero_p(r.mag)) r.neg = false;
+    return r;
+}
+
+static SWide swide_mul(SWide a, SWide b) {
+    SWide r = { a.neg != b.neg, wide_mul(a.mag, b.mag) };
+    if (wide_zero_p(r.mag)) r.neg = false;
+    return r;
+}
+
+/* The rational N / D, D positive, or DY_UNBOUND if its numerator or
+ * denominator is beyond 63 bits */
+static D exact_rational(SWide n, Wide d) {
+    Wide g = wide_gcd(n.mag, d), r;
+    if (wide_bits(g) > 1) {
+        n.mag = wide_divide(n.mag, g, &r);
+        d = wide_divide(d, g, &r);
+    }
+    uint64_t limit = n.neg ? (uint64_t)DY_INT_MAX + 1 : (uint64_t)DY_INT_MAX;
+    if (wide_bits(n.mag) > 64 || wide_low(n.mag) > limit
+        || wide_bits(d) > 64 || wide_low(d) > (uint64_t)DY_INT_MAX)
+        return DY_UNBOUND;
+    intptr_t numerator = n.neg ? (intptr_t)(0 - wide_low(n.mag)) : (intptr_t)wide_low(n.mag);
+    return dy_make_ratio(DY_INT(numerator), DY_INT((intptr_t)wide_low(d)));
+}
+
+/* A + B C exactly, of the rationals A and C and the integer B: the
+ * element at the index B of a range of rationals from A by C, which may
+ * fit in 63 bits where B C does not.  DY_UNBOUND if it does not fit. */
+static D rational_step(D a, D b, D c) {
+    int64_t an, ad, cn, cd, bv = int_arg(b);
+    rational_arg(a, &an, &ad);
+    rational_arg(c, &cn, &cd);
+    /* (AN CD + B CN AD) / (AD CD) */
+    SWide n = swide_add(swide_of((__int128)an * cd),
+                        swide_mul(swide_of((__int128)bv * cn), swide_of(ad)));
+    return exact_rational(n, wide_of((unsigned __int128)ad * (unsigned __int128)cd));
+}
+
+/* A + B C, of the float A, the integer B and the rational C, as Common
+ * Lisp adds them: B C exactly, which may be far beyond 63 bits, rounded
+ * once to A's format, then added */
+static D float_step(D a, D b, D c) {
+    int64_t cn, cd, bv = int_arg(b);
+    rational_arg(c, &cn, &cd);
+    __int128 p = (__int128)bv * cn;
+    double r = 0.0;
+    if (p != 0) {
+        unsigned __int128 m = p < 0 ? -(unsigned __int128)p : (unsigned __int128)p;
+        r = wide_rounded(wide_of(m), wide_of((unsigned __int128)cd),
+                         dy_kind_p(a, DY_KIND_SINGLE_FLOAT) ? 24 : 53);
+        if (p < 0) r = -r;
+    }
+    return float_like(a, dy_float_value(a) + r);
+}
+
+/* (A - B) / C, of rationals, C not 0: the index at which A would be in a
+ * range from B by C, if an integer and not negative; #f if not; #t if it
+ * is one beyond 63 bits.  A - B and its quotient may be far beyond 63
+ * bits. */
+static D rational_index(D a, D b, D c) {
+    int64_t an, ad, bn, bd, cn, cd;
+    rational_arg(a, &an, &ad);
+    rational_arg(b, &bn, &bd);
+    rational_arg(c, &cn, &cd);
+    if (cn == 0) dy_division_by_zero();
+    /* (A - B) / C = (AN BD - BN AD) CD / (AD BD CN) */
+    __int128 diff = (__int128)an * bd - (__int128)bn * ad;
+    if (diff == 0) return DY_INT(0);
+    if ((diff < 0) != (cn < 0)) return DY_FALSE;
+    unsigned __int128 n = diff < 0 ? -(unsigned __int128)diff : (unsigned __int128)diff;
+    unsigned __int128 c_abs = cn < 0 ? -(unsigned __int128)cn : (unsigned __int128)cn;
+    Wide r, q = wide_divide(wide_mul(wide_of(n), wide_of((unsigned __int128)cd)),
+                            wide_mul(wide_of((unsigned __int128)ad * (unsigned __int128)bd),
+                                     wide_of(c_abs)),
+                            &r);
+    if (!wide_zero_p(r)) return DY_FALSE;
+    if (wide_bits(q) > 63 || wide_low(q) > (uint64_t)DY_INT_MAX) return DY_TRUE;
+    return DY_INT((intptr_t)wide_low(q));
+}
+
+/* (%range-steps kind a b c), for KIND 0 and 3, C not 0, the arithmetic
+ * of a range of integers from B by C (chapter 12), done exactly, whatever
+ * the size of A - B, which fits in 64 bits:
  *   0  the index at which A would be, (A - B) / C, if an integer and not
- *      negative; #f if not; #t if it is one beyond 63 bits
+ *      negative; #f if not; #t if it is one beyond 63 bits -- of
+ *      rationals too, exactly (rational_index)
  *   3  (A - B) modulo C
  * Of rationals, C not 0, the number of elements of a range from B by C
  * (rational_count), #f if it is beyond 63 bits:
  *   1  below the bound A (up-to:), max(0, ceiling((A - B) / C))
  *   2  not past the bound A (through:), max(0, floor((A - B) / C) + 1)
- * Of any C:
+ * Of rationals A and C and an integer B (rational_step):
  *   4  A + B * C, the element at the index B of a range from A by C: an
  *      integer overflow only if it is beyond 63 bits, not B * C
  *   5  the same, #f if it is beyond 63 bits
  * Of rationals A and B and a float C:
- *   6  A - B, rounded once to C's format (rational_difference) */
+ *   6  A - B, rounded once to C's format (rational_difference)
+ * Of a float A, an integer B and a rational C:
+ *   7  A + B * C, B * C exact and rounded once to A's format (float_step) */
 PRIMITIVE(range_steps) {
     need(self, argc, 4, 4);
     intptr_t kind = int_arg(a0);
     if (kind == 6) return rational_difference(a1, a2, a3);
-    if ((kind == 1 || kind == 2)
-        && !(DY_IS_INT(a1) && DY_IS_INT(a2) && DY_IS_INT(a3)))
-        return rational_count((int)kind, a1, a2, a3);
+    if (kind == 7) return float_step(a1, a2, a3);
+    if (!(DY_IS_INT(a1) && DY_IS_INT(a2) && DY_IS_INT(a3))) {
+        if (kind == 1 || kind == 2) return rational_count((int)kind, a1, a2, a3);
+        if (kind == 0) return rational_index(a1, a2, a3);
+        if (kind == 4 || kind == 5) {
+            D e = rational_step(a1, a2, a3);
+            if (e != DY_UNBOUND) return e;
+            if (kind == 5) return DY_FALSE;
+            dy_integer_overflow();
+        }
+    }
     int64_t a = int_arg(a1), b = int_arg(a2), c = int_arg(a3);
     if (kind >= 4) {
         __int128 e = (__int128)a + (__int128)b * c;
@@ -312,44 +454,119 @@ PRIMITIVE(range_steps) {
     }
 }
 
-/* (%grid-point direction a m1 b m2 v), of integers, M1 and M2 positive:
- * a point common to the grids A + k M1 and B + k M2 (chapter 12's
- * intersection of two ranges), found by the Chinese remainder theorem in
- * 128 bits: with DIRECTION 0 the least at or after V, with 1 the greatest
- * at or before V.  #f if the grids never meet; #t if the point is beyond
- * 63 bits. */
-static __int128 floor_mod128(__int128 x, __int128 m) {
-    __int128 r = x % m;
-    return r < 0 ? r + m : r;
+/* X mod M, M positive, the remainder of the floor quotient */
+static Wide swide_floor_mod(SWide x, Wide m) {
+    Wide r;
+    wide_divide(x.mag, m, &r);
+    return x.neg && !wide_zero_p(r) ? wide_sub(m, r) : r;
 }
 
+static SWide swide_neg(SWide a) {
+    if (!wide_zero_p(a.mag)) a.neg = !a.neg;
+    return a;
+}
+
+static SWide swide_of_wide(Wide a) { SWide r = { false, a }; return r; }
+
+static int swide_cmp(SWide a, SWide b) {
+    if (a.neg != b.neg) return a.neg ? -1 : 1;
+    int c = wide_cmp(a.mag, b.mag);
+    return a.neg ? -c : c;
+}
+
+/* The rational X times D, an integer: D is a multiple of X's denominator */
+static SWide swide_scaled(D x, int64_t d) {
+    int64_t n, den;
+    rational_arg(x, &n, &den);
+    return swide_of((__int128)n * (d / den));
+}
+
+/* (%grid-point kind from1 by1 size1 from2 by2 size2 d), of two ranges of
+ * rationals, steps not 0, sizes or #f, D a positive multiple of every
+ * denominator: chapter 12's intersection of the two, the grid of the
+ * points common to both, run the way the first runs.  Each grid is scaled
+ * by D to integers, and its common points found by the Chinese remainder
+ * theorem, in 256 bits, so that no part of the work need fit in 63 bits,
+ * only the answer (Bugs10 C5):
+ *   0  the least common point at or after both ranges' lower ends; #f if
+ *      neither has one
+ *   1  the greatest at or before both upper ends; #f if neither has one
+ *   2  the step of the common grid, positive; #f if beyond 63 bits
+ *   3  whether there is no common point, within both ranges
+ * A point beyond 63 bits is #t. */
 PRIMITIVE(grid_point) {
-    need(self, argc, 6, 6);
-    intptr_t m2_ = int_arg(*dy_argument_slot(4)), v_ = int_arg(*dy_argument_slot(5));
-    intptr_t direction = int_arg(a0);
-    __int128 a = int_arg(a1), m1 = int_arg(a2), b = int_arg(a3), m2 = m2_, v = v_;
-    if (m1 <= 0 || m2 <= 0) dy_error("%grid-point: a step is not positive", a2);
-    __int128 g = m1, h = m2;
-    while (h) { __int128 t = g % h; g = h; h = t; }
-    __int128 diff = b - a;
-    if (diff % g != 0) return DY_FALSE;
-    /* A + M1 t is the point: t = (diff / g) (M1 / g)^-1 modulo M2 / g. */
-    __int128 n = m2 / g, x = floor_mod128(m1 / g, n), inverse = 1;
-    if (n > 1) {
-        __int128 r0 = n, r1 = x, s0 = 0, s1 = 1;
-        while (r1) {
-            __int128 q = r0 / r1, t;
-            t = r0 - q * r1; r0 = r1; r1 = t;
-            t = s0 - q * s1; s0 = s1; s1 = t;
-        }
-        inverse = floor_mod128(s0, n);
+    need(self, argc, 8, 8);
+    D from1 = a1, by1 = a2, size1 = a3, from2 = *dy_argument_slot(4),
+      by2 = *dy_argument_slot(5), size2 = *dy_argument_slot(6), d_arg = *dy_argument_slot(7);
+    intptr_t kind = int_arg(a0);
+    int64_t d = int_arg(d_arg);
+    if (d <= 0) dy_error("%grid-point: the scale is not positive", d_arg);
+    SWide a = swide_scaled(from1, d), s1 = swide_scaled(by1, d),
+          b = swide_scaled(from2, d), s2 = swide_scaled(by2, d);
+    Wide m1 = s1.mag, m2 = s2.mag, r;
+    if (wide_zero_p(m1) || wide_zero_p(m2)) dy_error("%grid-point: a step is 0", by1);
+    /* The common grid's step, M1 M2 / g */
+    Wide g = wide_gcd(m1, m2), n = wide_divide(m2, g, &r), period = wide_mul(m1, n);
+    if (kind == 2) {
+        D p = exact_rational(swide_of_wide(period), wide_of((unsigned __int128)d));
+        return p == DY_UNBOUND ? DY_FALSE : p;
     }
-    __int128 t = floor_mod128(floor_mod128(diff / g, n) * inverse, n);
-    __int128 common = a + m1 * t, period = m1 * n;
-    __int128 point = direction == 0 ? v + floor_mod128(common - v, period)
-                                    : v - floor_mod128(v - common, period);
-    if (point < DY_INT_MIN || point > DY_INT_MAX) return DY_TRUE;
-    return DY_INT((intptr_t)point);
+    /* A point common to both: A + M1 t, t = (diff / g) (M1 / g)^-1
+     * modulo M2 / g */
+    SWide diff = swide_add(b, swide_neg(a));
+    Wide quotient = wide_divide(diff.mag, g, &r);
+    bool meet = wide_zero_p(r);
+    SWide common = a;
+    if (meet) {
+        SWide q = { diff.neg, quotient };
+        Wide inverse = wide_of(0);
+        if (wide_bits(n) > 1) {
+            Wide r0 = n, r1 = swide_floor_mod(swide_of_wide(wide_divide(m1, g, &r)), n);
+            SWide t0 = swide_of(0), t1 = swide_of(1);
+            while (!wide_zero_p(r1)) {
+                Wide rem, k = wide_divide(r0, r1, &rem);
+                r0 = r1;
+                r1 = rem;
+                SWide t = swide_add(t0, swide_neg(swide_mul(swide_of_wide(k), t1)));
+                t0 = t1;
+                t1 = t;
+            }
+            inverse = swide_floor_mod(t0, n);
+        }
+        Wide t = swide_floor_mod(swide_of_wide(wide_mul(swide_floor_mod(q, n), inverse)), n);
+        common = swide_add(a, swide_of_wide(wide_mul(m1, t)));
+    }
+    /* Each range's interval, scaled */
+    SWide lo = a, hi = a;
+    bool has_lo = false, has_hi = false;
+    D ranges[2][3] = { { from1, by1, size1 }, { from2, by2, size2 } };
+    SWide starts[2] = { a, b }, steps[2] = { s1, s2 };
+    for (int i = 0; i < 2; i++) {
+        SWide start = starts[i], end = start;
+        bool bounded = ranges[i][2] != DY_FALSE;
+        if (bounded) {
+            intptr_t size = int_arg(ranges[i][2]);
+            if (size == 0) return kind == 3 ? DY_TRUE : DY_FALSE;
+            end = swide_add(start, swide_mul(swide_of(size - 1), steps[i]));
+        }
+        bool up = !steps[i].neg;
+        SWide low = up ? start : end, high = up ? end : start;
+        if (up || bounded) {
+            if (!has_lo || swide_cmp(low, lo) > 0) lo = low;
+            has_lo = true;
+        }
+        if (!up || bounded) {
+            if (!has_hi || swide_cmp(high, hi) < 0) hi = high;
+            has_hi = true;
+        }
+    }
+    SWide first = has_lo ? swide_add(lo, swide_of_wide(swide_floor_mod(swide_add(common, swide_neg(lo)), period))) : lo;
+    SWide last = has_hi ? swide_add(hi, swide_neg(swide_of_wide(swide_floor_mod(swide_add(hi, swide_neg(common)), period)))) : hi;
+    if (kind == 3)
+        return DY_BOOL(!meet || (has_lo && has_hi && swide_cmp(first, last) > 0));
+    if (!meet || !(kind == 0 ? has_lo : has_hi)) return DY_FALSE;
+    D point = exact_rational(kind == 0 ? first : last, wide_of((unsigned __int128)d));
+    return point == DY_UNBOUND ? DY_TRUE : point;
 }
 
 /* (%math op x [y]): the irrational functions, on floats.  A rational

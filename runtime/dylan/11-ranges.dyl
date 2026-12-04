@@ -49,7 +49,7 @@ module: dylan
     (check "by:" by #f))
   (unless (or (not size) (and (%instance? size <integer>) (not (negative? size))))
     (error "range: size: must be a non-negative integer: ~s" size))
-  (bind ((count size))
+  (bind ((count size) (beyond #f))
     (bind-methods ((limit (n) (when (or (not count) (binary< n count)) (set! count n))))
       ;; With by: 0 every value is FROM: the range is unbounded if FROM is
       ;; within the bound, and empty if not.
@@ -58,12 +58,12 @@ module: dylan
       ;; the quotient is clamped at 0, and at SIZE if given, before it is
       ;; made an integer; a bound less FROM, both rational, is made a
       ;; float exactly, as BY's format.  Only a count beyond 63 bits that
-      ;; SIZE does not limit is an integer overflow (Bugs10 C4).
+      ;; neither SIZE nor the other bound limits is an integer overflow
+      ;; (Bugs10 C4, C5).
       (bind-methods ((steps (kind bound)
                        (if (%list-every? (method (n) (%instance? n <rational>)) (list bound from by))
                            (bind ((n (%range-steps kind bound from by)))
-                             (cond (n (limit n))
-                                   ((not count) (%integer-overflow))))
+                             (if n (limit n) (set! beyond #t)))
                            (bind ((q (%number-div (if (and (%instance? bound <rational>)
                                                            (%instance? from <rational>))
                                                       (%range-steps 6 bound from by)
@@ -71,6 +71,8 @@ module: dylan
                                                   by)))
                              (cond ((if (id? kind 1) (not (binary< 0 q)) (binary< q 0)) (limit 0))
                                    ((and count (not (binary< q count))))
+                                   ;; Beyond 63 bits; the other bound may limit it
+                                   ((not (binary< q 4.611686018427387904e18)) (set! beyond #t))
                                    ((id? kind 1) (limit (%divide 1 q 1)))
                                    (else: (limit (binary+ (%divide 0 q 1) 1))))))))
         (when up-to
@@ -80,7 +82,8 @@ module: dylan
         (when through
           (if (zero? by)
               (when (binary< through from) (limit 0))
-              (steps 2 through))))
+              (steps 2 through)))
+        (when (and beyond (not count)) (%integer-overflow)))
       (bind ((r (%make <range>)))
         (set! (%from r) from)
         (set! (%by r) by)
@@ -95,14 +98,28 @@ module: dylan
 (define-method make ((class (singleton <range>)) #rest arguments)
   (apply range arguments))
 
-;;; Of integers, from + i * by exactly: an integer overflow only if the
-;;; element is beyond 63 bits, not i * by (%range-steps).
+;;; Of rationals, from + i * by exactly: an integer overflow only if the
+;;; element is beyond 63 bits, not i * by (%range-steps); of a float and a
+;;; rational, i * by exactly, rounded once, as the interactive
+;;; implementation adds them (Bugs10 C5).
 (define %range-element
   (method (r i)
     (cond ((%origin r)
-           (binary+ (%origin r) (binary* (binary+ (%base r) (binary* (%stride r) i)) (%origin-by r))))
-          ((%integers? (%from r) i (%by r)) (%range-steps 4 (%from r) i (%by r)))
-          (else: (binary+ (%from r) (binary* i (%by r)))))))
+           (%float-step (%origin r) (%range-steps 4 (%base r) i (%stride r)) (%origin-by r)))
+          ((and (%rational? (%from r)) (%rational? (%by r))) (%range-steps 4 (%from r) i (%by r)))
+          (else: (%float-step (%from r) i (%by r))))))
+
+;;; Whether X is an integer or a ratio
+(define %rational?
+  (method (x) (or (%instance? x <integer>) (%instance? x <ratio>))))
+
+;;; FROM + I * BY, of a real FROM, an integer I and a real BY, one of them a
+;;; float
+(define %float-step
+  (method (from i by)
+    (if (and (%instance? from <float>) (%rational? by))
+        (%range-steps 7 from i by)
+        (binary+ from (binary* i by)))))
 
 ;;; Whether R's elements are floats, rounded
 (define %float-range?
@@ -296,11 +313,18 @@ module: dylan
                        (if (id? k #t) (not (%size r)) (%range-index? r k))
                        (test value v)
                        #t)))))
+        ;; A range of rationals: VALUE's index exactly, however big VALUE
+        ;; less from and its quotient by by (Bugs10 C5); the element there
+        ;; is VALUE's exact value.
+        ((%exact? value)
+         (bind ((v (%exact value))
+                (k (%range-steps 0 v (%from r) (%by r))))
+           (and k
+                (if (id? k #t) (not (%size r)) (%range-index? r k))
+                (test value v)
+                #t)))
         (else:
-         (bind ((from (%from r)) (by (%by r))
-                (k (if (and (%exact? value) (%exact? from) (%exact? by))
-                       (binary/ (binary- (%exact value) (%exact from)) (%exact by))
-                       (%float-range-key value r test))))
+         (bind ((k (%float-range-key value r test)))
            (and (%instance? k <integer>)
                 (%range-index? r k)
                 (test value (%range-element r k))
@@ -568,51 +592,34 @@ module: dylan
     (bind ((end (and (%size r) (%range-element r (binary- (%size r) 1)))))
       (if (positive? (%by r)) (values (%from r) end) (values end (%from r))))))
 
-;;; The least common multiple of the positive integers A and B, #f if it
-;;; is beyond 63 bits
-(define %lcm-or-false
-  (method (a b)
-    (bind ((q (truncate/ a (%gcd a b))))
-      (if (binary< (truncate/ 4611686018427387903 b) q) #f (binary* q b)))))
-
 ;;; C's integer overflow, for a result beyond 63 bits
 (define %integer-overflow (method () (%range-steps 4 4611686018427387903 1 1)))
 
+;;; Of rationals, whatever the size of the work, in C (%grid-point); a
+;;; common point or step beyond 63 bits is an integer overflow (Bugs10
+;;; C5).
 (define %grid-intersection
   (method (x y)
-    ;; Of rationals, the grids scaled to integers by their common
-    ;; denominator D.  The common points nearest the ends of the interval
-    ;; both ranges cover are found exactly, in 128 bits (%grid-point).
     (bind ((d (if (%list-every? (method (n) (%instance? n <integer>))
                                 (list (%from x) (%by x) (%from y) (%by y)))
                   1
                   (lcm (%denominator (%from x)) (%denominator (%by x))
                        (%denominator (%from y)) (%denominator (%by y)))))
-           (scale (method (n) (if (id? d 1) n (binary* n d))))
-           (unscale (method (n) (if (id? d 1) n (binary/ n d))))
-           (m1 (%abs (scale (%by x))))
-           (m2 (%abs (scale (%by y))))
-           (point (method (direction v)
-                    (%grid-point direction (scale (%from x)) m1 (scale (%from y)) m2 (scale v)))))
-      (bind ((lo1 hi1 (%range-interval x))
-             (lo2 hi2 (%range-interval y)))
-        (bind ((lo (if (and lo1 lo2) (%max lo1 lo2) (or lo1 lo2)))
-               (hi (if (and hi1 hi2) (%min hi1 hi2) (or hi1 hi2)))
-               (first (and lo (point 0 lo)))
-               (last (and hi (point 1 hi))))
-          (cond ((or (and lo (not first)) (and hi (not last))) (%empty-range))
-                ((and lo hi)
-                 ;; #t: beyond 63 bits, and so past the other end
-                 (if (or (id? first #t) (id? last #t) (binary< last first))
-                     (%empty-range)
-                     ;; The step of a single point is the period if it fits.
-                     (bind ((period (if (= first last)
-                                        (or (%lcm-or-false m1 m2) m1)
-                                        (lcm m1 m2))))
-                       (if (positive? (%by x))
-                           (%range (unscale first) #f (unscale last) (unscale period) #f)
-                           (%range (unscale last) #f (unscale first) (unscale (unary- period)) #f)))))
-                ((id? first #t) (%integer-overflow))
-                (first (%range (unscale first) #f #f (unscale (lcm m1 m2)) #f))
-                ((id? last #t) (%integer-overflow))
-                (else: (%range (unscale last) #f #f (unscale (unary- (lcm m1 m2))) #f))))))))
+           (grid (method (kind)
+                   (%grid-point kind (%from x) (%by x) (%size x) (%from y) (%by y) (%size y) d)))
+           (overflow (method (n) (if (id? n #t) (%integer-overflow) n))))
+      (if (grid 3)
+          (%empty-range)
+          (bind ((first (overflow (grid 0)))
+                 (last (overflow (grid 1)))
+                 ;; The step of a single point is the period if it fits.
+                 (period (or (grid 2)
+                             (if (and first last (= first last))
+                                 (%abs (%by x))
+                                 (%integer-overflow)))))
+            (cond ((and first last)
+                   (if (positive? (%by x))
+                       (%range first #f last period #f)
+                       (%range last #f first (unary- period) #f)))
+                  (first (%range first #f #f period #f))
+                  (else: (%range last #f #f (unary- period) #f))))))))

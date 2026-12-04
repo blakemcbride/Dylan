@@ -272,10 +272,11 @@
   (lambda (multiple-values next-method old-deque &rest rest)
     (declare (ignore multiple-values))
     (dylan%keyword-validate next-method rest '(:test))
-    (let* ((test? (dylan%find-keyword rest :test (lambda () dylan/id?)))
-           (new-deque (dylan-call dylan/remove-duplicates old-deque
-                                  :test test?)))
-      (deque-refill old-deque (iterate->list #'identity new-deque))))))
+    ;; Its elements as its iteration gives them, in place, as the compiled
+    ;; library does, not by a program's remove-duplicates (Bugs10 L4)
+    (let ((test? (dylan%find-keyword rest :test (lambda () dylan/id?))))
+      (deque-refill old-deque
+                    (list-remove-duplicates (sequence->list old-deque) test?))))))
 
 
 (defparameter dylan/push

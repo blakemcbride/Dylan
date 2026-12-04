@@ -272,14 +272,15 @@
   (lambda (multiple-values next-method s-vector &rest rest)
     (declare (ignore multiple-values))
     (dylan%keyword-validate next-method rest '(:test))
-    (let ((test? (dylan%find-keyword rest :test (lambda () dylan/id?))))
-      (let ((new-vector (dylan-call dylan/remove-duplicates
-                                    (dylan-call dylan/get-array-value s-vector)
-                                    :test test?)))
-        (dylan-call dylan/set-array-value! s-vector new-vector)
-        (dylan-call dylan/set-array-dimensions! s-vector
-                    (list (length new-vector)))
-        s-vector)))))
+    ;; Its elements as its iteration gives them, in place, as the compiled
+    ;; library does, not by a program's remove-duplicates (Bugs10 L4)
+    (let* ((test? (dylan%find-keyword rest :test (lambda () dylan/id?)))
+           (new-vector (coerce (list-remove-duplicates (sequence->list s-vector) test?)
+                               'simple-vector)))
+      (dylan-call dylan/set-array-value! s-vector new-vector)
+      (dylan-call dylan/set-array-dimensions! s-vector
+                  (list (length new-vector)))
+      s-vector))))
 
 (add-method
  dylan/reverse

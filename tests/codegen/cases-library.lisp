@@ -5961,6 +5961,40 @@ a3: \"ERR: a string holds only characters: 1\"
 #(x y)
 {table 0 => x 1 => y}
 ")
+ ;; remove-duplicates! of a stretchy vector or a deque works in place, its
+ ;; elements as its iteration gives them, not by a program's remove-duplicates
+ ;; (Bugs10 L4).
+ (remove-duplicates-in-place-is-the-librarys
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method remove-duplicates ((s <simple-object-vector>) #key test) 'mine)
+(define-method remove-duplicates ((s <deque>) #key test) 'mine)
+(p 1 (method () (remove-duplicates! (as <stretchy-vector> '(1 1 2)))))
+(p 2 (method () (remove-duplicates! (as <deque> '(1 1 2)))))
+(p 3 (method () (remove-duplicates! (as <deque> '(1 2 1 3 2)) test: (method (a b) (format #t \"[~a ~a]\" a b) (= a b)))))
+(define calls 0)
+(define-class <msv> (<stretchy-vector>))
+(define-method current-element ((c <msv>) s) (set! calls (+ calls 1)) (next-method))
+(define-class <md> (<deque>))
+(define-method current-element ((c <md>) s) (set! calls (+ calls 1)) (next-method))
+(define made 0)
+(define-method initialize ((d <md>) #rest r) (set! made (+ made 1)) (next-method))
+(define v (make <msv>))
+(define v-filled (begin (add! v 1) (add! v 1) (add! v 2) #t))
+(p 4 (method () (remove-duplicates! v)))
+(p 5 (method () calls))
+(define d (make <md>))
+(define d-filled (begin (push-last d 1) (push-last d 1) (push-last d 2) #t))
+(set! calls 0)
+(p 6 (method () (remove-duplicates! d)))
+(p 7 (method () (list calls made)))"
+  "1: {<stretchy-vector> 1 2}
+2: {<deque> 1 2}
+[1 2][2 1][1 1][2 3][1 3][3 2][2 2]3: {<deque> 1 2 3}
+4: {<msv> 1 2}
+5: 5
+6: {<md> 1 2}
+7: (5 1)
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

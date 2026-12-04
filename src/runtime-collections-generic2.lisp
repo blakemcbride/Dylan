@@ -318,6 +318,16 @@ finds the same as VALUE, as REMOVE-ELEMENTS removes them."
                              (iterate->list #'identity seq-2))))
       (list->sequence-like seq-1 (append elements-1 extra))))))
 
+(defun list-remove-duplicates (elements test?)
+  "The list ELEMENTS but those TEST? finds the same as one kept before them.
+Each element is compared with those already kept, the latest first, the
+earlier element first in each call, as chapter 12 requires and as the
+compiled library's %list-remove-duplicates compares them."
+  (let ((kept '()))
+    (dolist (element elements (nreverse kept))
+      (unless (some (lambda (k) (true? (dylan-call test? k element))) kept)
+        (push element kept)))))
+
 (defparameter dylan/remove-duplicates
   (dylan%generic-fn
    'remove-duplicates
@@ -332,18 +342,10 @@ finds the same as VALUE, as REMOVE-ELEMENTS removes them."
     (declare (ignore multiple-values))
     (dylan%keyword-validate next-method rest '(:test))
     (check-range-bounded "remove-duplicates" seq)
-    ;; Each element is compared with those already kept (the Scheme
-    ;; compared it with the first elements of the input instead), the
-    ;; earlier element first, as chapter 12 requires.
-    (let ((test? (dylan%find-keyword rest :test (lambda () dylan/id?)))
-          (kept '()))
-      (iterate-until
-       (lambda (element)
-         (unless (some (lambda (k) (true? (dylan-call test? k element))) kept)
-           (push element kept))
-         nil)
-       seq)
-      (list->sequence-like seq (reverse kept))))))
+    ;; (The Scheme compared each element with the first elements of the
+    ;; input instead.)
+    (let ((test? (dylan%find-keyword rest :test (lambda () dylan/id?))))
+      (list->sequence-like seq (list-remove-duplicates (sequence->list seq) test?))))))
 
 (defparameter dylan/remove-duplicates!
   (dylan%generic-fn

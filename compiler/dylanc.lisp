@@ -79,6 +79,7 @@ Options:
                                 (getf options :variant-option) option))))
                  (cond ((member a '("-h" "--help") :test #'string=)
                         (write-string *usage*)
+                        (finish-output)   ; an error of the output's is met here
                         (sb-ext:exit :code 0))
                        ((string= a "-o") (setf (getf options :output) (value)))
                        ((member a '("-O0" "-O1" "-O2" "-O3") :test #'string=)
@@ -192,9 +193,26 @@ other waits for it."
          (remove-c-directory)
          (sb-ext:exit :code (+ 128 signal) :abort t))))))
 
+(defun end-if-output-failed (condition)
+  "End the run with one line if CONDITION is a write to the standard
+output that failed, as a program's own is reported (-h and -E write
+there): not with a Lisp backtrace (Bugs11 C11)."
+  (when (and (typep condition 'sb-int:simple-stream-error)
+             (let ((stream (stream-error-stream condition)))
+               (and (typep stream 'sb-sys:fd-stream)
+                    (eql (sb-sys:fd-stream-fd stream) 1))))
+    (let ((why (third (simple-condition-format-arguments condition))))
+      (ignore-errors
+       (format *error-output* "~&dylanc: cannot write the standard output: ~a~%"
+               (if (stringp why) why "the write failed"))
+       (finish-output *error-output*))
+      (remove-c-directory)
+      (sb-ext:exit :code 1 :abort t))))
+
 (defun main (arguments)
   (end-on-signals)
-  (unwind-protect (compile-command-line arguments)
+  (unwind-protect (handler-bind ((stream-error #'end-if-output-failed))
+                    (compile-command-line arguments))
     ;; Left by an internal error, which ends the run by unwinding
     (remove-c-directory)))
 

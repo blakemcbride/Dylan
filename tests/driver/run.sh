@@ -215,6 +215,14 @@ check "no files: status 2" test "$status" = 2
 "$dylanc" nonesuch.dyl >/dev/null 2>&1; status=$?
 check "a missing file: status 2" test "$status" = 2
 check "-h" sh -c "'$dylanc' -h | grep -q Usage"
+# -h and -E to a standard output that cannot be written: one line, not a
+# Lisp backtrace (Bugs11 C11)
+if [ -e /dev/full ]; then
+    "$dylanc" -h > /dev/full 2> full.err; status=$?
+    check "-h to a full device" sh -c "test $status = 1 && test \"\$(wc -l < full.err)\" = 1 && grep -q '^dylanc: cannot write the standard output: ' full.err"
+    "$dylanc" -E macmods.dyl macdef.dyl macuse.dyl > /dev/full 2> full.err; status=$?
+    check "-E to a full device" sh -c "test $status = 1 && test \"\$(wc -l < full.err)\" = 1 && grep -q '^dylanc: cannot write the standard output: ' full.err"
+fi
 # No file of the user's is replaced or deleted but the executable
 cp main.dyl src
 "$dylanc" src >/dev/null 2>&1; status=$?

@@ -366,19 +366,23 @@ module: dylan
                                      #key (start 0))
   (unless (%library-size insert)
     (error "replace-subsequence!: the sequence is too short"))
-  (bind ((elements (%elements insert))
-         (state (for ((state (%initial-state target) (%next-state target state))
-                      (index 0 (binary+ index 1)))
-                     ((or (not state) (= index start)) state))))
-    (for ((s state (%next-state target s))
-          (l elements (cdr l)))
-         ((id? l '()))
-      (unless s
-        (error "replace-subsequence!: the sequence is too short")))
-    (for ((s state (%next-state target s))
-          (l elements (cdr l)))
-         ((id? l '()) target)
-      (%current-element-setter target s (car l)))))
+  (bind ((elements (%elements insert)))
+    ;; With nothing to write, TARGET is not walked: START may lie past
+    ;; its end, or on a dotted list's tail (Bugs11 B3).
+    (if (id? elements '())
+        target
+        (bind ((state (for ((state (%initial-state target) (%next-state target state))
+                            (index 0 (binary+ index 1)))
+                           ((or (not state) (= index start)) state))))
+          (for ((s state (%next-state target s))
+                (l elements (cdr l)))
+               ((id? l '()))
+            (unless s
+              (error "replace-subsequence!: the sequence is too short")))
+          (for ((s state (%next-state target s))
+                (l elements (cdr l)))
+               ((id? l '()) target)
+            (%current-element-setter target s (car l)))))))
 
 ;;; Reversing and sorting
 

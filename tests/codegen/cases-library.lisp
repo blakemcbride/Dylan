@@ -6947,4 +6947,23 @@ program class add: (2 1)
   "(0.7853982s0 0.61072594s0 1.2793396s0 0.000095238094s0)
 (0.7853981533974485 1.5374753s0 0.4641589s0 0.8959585s0)
 ")
+ ;; With nothing to write, replace-subsequence! does not walk its target:
+ ;; start: may lie past its end or on a dotted tail (Bugs11 B3)
+ (replace-subsequence-with-nothing
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<type-error>) 'type-error) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(p 1 (method () (replace-subsequence! (list* 1 2) \"\" start: 1)))
+(p 2 (method () (replace-subsequence! (list* 1 2 3 4) '() start: 100)))
+(p 3 (method () (replace-subsequence! (list* 1 2) \"\" start: 0)))
+(p 4 (method () (replace-subsequence! (list 1 2) \"\" start: 3)))
+(p 5 (method () (replace-subsequence! (list* 1 2) '(9) start: 1)))
+(p 6 (method () (replace-subsequence! (vector 1 2) #() start: 5)))
+(p 7 (method () (replace-subsequence! (list 1 2) '(9) start: 2)))"
+  "1: (1 . 2)
+2: (1 2 3 . 4)
+3: (1 . 2)
+4: (1 2)
+5: type-error
+6: #(1 2)
+7: \"ERR: replace-subsequence!: the sequence is too short\"
+")
 )

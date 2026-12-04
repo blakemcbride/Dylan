@@ -1018,16 +1018,22 @@ static void native_fill(D table, intptr_t i, D x, D value) {
     *count = DY_INT(DY_INT_VALUE(*count) + 1);
 }
 
-/* OLD's places whose objects are alive, in a new table, twice the size
- * if they fill more than a quarter of it */
-static D rebuild_native_table(D old) {
+/* The capacity of the table that takes OLD's place when it is half
+ * used: twice OLD's if the places whose objects are alive fill more than
+ * a quarter of it */
+static intptr_t rebuilt_capacity(D old) {
     intptr_t capacity = native_capacity(old);
     intptr_t alive = 0;
     for (intptr_t i = 0; i < capacity; i++) {
         D *p = native_place(old, i);
         if (p[1] != DY_UNBOUND && native_key(old, i, p)) alive++;
     }
-    D new = make_native_table((alive + 1) * 4 > capacity ? capacity * 2 : capacity);
+    return (alive + 1) * 4 > capacity ? capacity * 2 : capacity;
+}
+
+/* OLD's places whose objects are alive, into NEW, which is empty */
+static void move_native_table(D old, D new) {
+    intptr_t capacity = native_capacity(old);
     for (intptr_t i = 0; i < capacity; i++) {
         D *p = native_place(old, i);
         if (p[1] == DY_UNBOUND) continue;
@@ -1035,24 +1041,43 @@ static D rebuild_native_table(D old) {
         if (key) native_fill(new, native_find(new, key), key, p[1]);
     }
     dy_weak_keys_drop(DY_VECTOR_DATA(old)[1]);
-    return new;
 }
 
-/* *TABLE with X's value VALUE.  NATIVE_LOCK is held. */
+/* *TABLE with X's value VALUE.  A table is made with NATIVE_LOCK free:
+ * making one may signal "out of memory", which a handler may catch, and
+ * the lock must not stay held then (as intern, string.c).  Another thread
+ * may have changed *TABLE meanwhile, so what it needs is looked at again
+ * once the lock is held. */
 static void native_put(D *table, D x, D value) {
-    if (*table == DY_UNBOUND) *table = make_native_table(8);
-    intptr_t i = native_find(*table, x);
-    D *p = native_place(*table, i);
-    if (p[1] != DY_UNBOUND) {
-        p[1] = value;
-        return;
+    D fresh = DY_UNBOUND;
+    for (;;) {
+        intptr_t capacity = 8;
+        pthread_mutex_lock(&native_lock);
+        if (*table != DY_UNBOUND) {
+            intptr_t i = native_find(*table, x);
+            D *p = native_place(*table, i);
+            bool used = p[1] != DY_UNBOUND;
+            /* A new place: the dead dropped first if the table is half used */
+            bool room = (DY_INT_VALUE(DY_VECTOR_DATA(*table)[0]) + 1) * 2
+                            <= native_capacity(*table);
+            if (used) p[1] = value;
+            else if (room) native_fill(*table, i, x, value);
+            if (used || room) {
+                pthread_mutex_unlock(&native_lock);
+                return;
+            }
+            capacity = rebuilt_capacity(*table);
+        }
+        if (fresh != DY_UNBOUND && native_capacity(fresh) >= capacity) {
+            if (*table != DY_UNBOUND) move_native_table(*table, fresh);
+            *table = fresh;
+            native_fill(fresh, native_find(fresh, x), x, value);
+            pthread_mutex_unlock(&native_lock);
+            return;
+        }
+        pthread_mutex_unlock(&native_lock);
+        fresh = make_native_table(capacity);
     }
-    /* A new place: the dead dropped first if the table is half used */
-    if ((DY_INT_VALUE(DY_VECTOR_DATA(*table)[0]) + 1) * 2 > native_capacity(*table)) {
-        *table = rebuild_native_table(*table);
-        i = native_find(*table, x);
-    }
-    native_fill(*table, i, x, value);
 }
 
 /* X's place in *TABLE: true, with its value in *VALUE, if X has one */
@@ -1085,16 +1110,12 @@ D dy_native_slot(D *table, D x, D d) {
     D had;
     if (native_get(table, x, &had)) return had;
     if (value == DY_UNBOUND) return value;
-    pthread_mutex_lock(&native_lock);
     native_put(table, x, value);
-    pthread_mutex_unlock(&native_lock);
     return value;
 }
 
 void dy_set_native_slot(D *table, D x, D value) {
-    pthread_mutex_lock(&native_lock);
     native_put(table, x, value);
-    pthread_mutex_unlock(&native_lock);
 }
 
 bool dy_native_slot_initialized(D *table, D x, D d) {

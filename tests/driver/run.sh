@@ -701,6 +701,18 @@ EOF2
 "$dylanc" -o intern intern.dyl >/dev/null 2>&1
 (ulimit -v 1000000; DYLAN_MPS_HEAP_LIMIT=0 timeout 60 ./intern) > intern.out 2>&1
 check "out of memory while a symbol is made" sh -c "printf '\"out of memory\"\nhello\n' | cmp -s - intern.out"
+# And while the table of the slots of built-in objects grows: the next
+# such slot is read, not waited for (Bugs11 C2)
+cat > nativeslot.dyl <<'EOF2'
+(define-slot <object> tag init-value: 0)
+(print (handler-case
+         (begin (dotimes (i 100000000) (set! (tag i) i)) 'filled)
+         ((<error> condition: c) (format #f "~a" c))))
+(print (tag 5))
+EOF2
+"$dylanc" -o nativeslot nativeslot.dyl >/dev/null 2>&1
+(DYLAN_MPS_HEAP_LIMIT=50000000 timeout 60 ./nativeslot) > nativeslot.out 2>&1
+check "out of memory while the table of built-in objects' slots grows" sh -c "printf '\"out of memory\"\n5\n' | cmp -s - nativeslot.out"
 "$dylan" < deeper.dyl > deeper.out 2> deeper.err; status=$?
 check "bin/dylan: the stack exhausted in a handler: status 1" test "$status" = 1
 check "bin/dylan: the stack exhausted in a handler: reported" sh -c 'grep -q "^before" deeper.out && ! grep -q after deeper.out && grep -q "^Dylan error: the stack is exhausted" deeper.err'

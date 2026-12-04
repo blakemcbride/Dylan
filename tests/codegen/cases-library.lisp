@@ -6165,6 +6165,34 @@ a3: \"ERR: a string holds only characters: 1\"
 11: 3
 12: #f
 ")
+ ;; Two ranges are compared as C's library compares them: sizes, bounds and
+ ;; steps by =, which a program's binary= methods change (Bugs10 L7).
+ (range-equal-by-the-programs-equal
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define r1 (range from: 0 size: 2))
+(define r2 (range from: 0 size: 2))
+(define u1 (range from: 0 by: 2))
+(define u2 (range from: 0 by: 2))
+(define f1 (copy-sequence (range from: 0.0 by: 0.1 size: 5) start: 1))
+(define f2 (copy-sequence (range from: 0.0 by: 0.1 size: 5) start: 1))
+(p 0 (method () (list (= r1 r2) (= u1 u2) (= f1 f2) (= r1 (range from: 0 size: 3)) (= (range from: 1 size: 0) (range from: 5 size: 0)))))
+(define-method binary= ((a <integer>) (b <integer>)) #f)
+(p 1 (method () (= r1 r2)))
+(p 2 (method () (= (vector 0 1) (vector 0 1))))
+(p 3 (method () (= u1 u2)))
+(p 4 (method () (= f1 f2)))
+(p 5 (method () (= (range from: 1 size: 0) (range from: 5 size: 0))))
+(define t (make <table>))
+(set! (element t r1) 'found)
+(p 6 (method () (element t r2 default: 'default)))"
+  "0: (#t #t #t #f #t)
+1: #f
+2: #f
+3: #f
+4: #f
+5: #f
+6: default
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

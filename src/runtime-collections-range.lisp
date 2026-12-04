@@ -638,43 +638,36 @@ there are: the library's own, which reverse! uses, not a program's reverse
  dylan/binary=
  (dylan%function->method
   two-ranges
+  ;; As the compiled library compares them, step for step: sizes, bounds
+  ;; and steps by =, which a program's binary= methods change (chapter 9:
+  ;; collections are = when their elements are), and a bounded range on
+  ;; another's grid by its elements (Bugs10 L7).  An unbounded range is
+  ;; compared by its grid.
   (lambda (range-1 range-2)
-    (let ((start-1 (range-number (dylan-call dylan/get-range-start range-1)))
-          (end-1 (range-number (dylan-call dylan/get-range-end range-1)))
-          (step-1 (range-number (dylan-call dylan/get-range-step range-1)))
-          (start-2 (range-number (dylan-call dylan/get-range-start range-2)))
-          (end-2 (range-number (dylan-call dylan/get-range-end range-2)))
-          (step-2 (range-number (dylan-call dylan/get-range-step range-2)))
-          (size-1 (collection-size range-1))
+    (let ((size-1 (collection-size range-1))
           (size-2 (collection-size range-2)))
-      ;; Equal when their elements are: a range of one element has no
-      ;; step to compare.
-      ;; A range on another's grid is compared by its elements if bounded,
-      ;; by its grid if not, as in the compiled library.
-      (bool
-       (cond ((or (and size-1 (not size-2))
-                  (and (not size-1) size-2))
-              nil)                      ; One is unbound
-             ((not (and size-1 size-2)) ; Both unbound
-              (let ((grid-1 (range-grid-of range-1))
-                    (grid-2 (range-grid-of range-2)))
-                (and (= start-1 start-2) (= step-1 step-2)
-                     (= (range-number (range-grid-origin grid-1))
-                        (range-number (range-grid-origin grid-2)))
-                     (= (range-number (range-grid-step grid-1))
-                        (range-number (range-grid-step grid-2)))
-                     (= (range-grid-base grid-1) (range-grid-base grid-2))
-                     (= (range-grid-stride grid-1) (range-grid-stride grid-2)))))
-             ((/= size-1 size-2) nil)
-             ((or (range-grid range-1) (range-grid range-2))
-              (loop for i below size-1
-                    always (true? (dylan-call dylan/= (range-ref range-1 i)
-                                              (range-ref range-2 i)))))
-             ((= 0 size-1) t)           ; Empty ranges are binary=
-             ((= 1 size-1) (= start-1 start-2))
-             (t (and (= start-1 start-2)
-                     (= step-1 step-2)
-                     (= end-1 end-2)))))))))
+      (flet ((same? (a b)
+               (true? (dylan-call dylan/= (or a dylan%false) (or b dylan%false)))))
+        (bool
+         (cond ((not (same? size-1 size-2)) nil)
+               ((and size-1 (or (range-grid range-1) (range-grid range-2)))
+                ;; As a sequence: element by element, to the end of either
+                (and (loop for i below (min size-1 (or size-2 size-1))
+                           always (same? (range-ref range-1 i) (range-ref range-2 i)))
+                     (eql size-1 size-2)))
+               ((not size-1)
+                (let ((grid-1 (range-grid-of range-1))
+                      (grid-2 (range-grid-of range-2)))
+                  (and (same? (range-start range-1) (range-start range-2))
+                       (same? (range-step range-1) (range-step range-2))
+                       (same? (range-grid-origin grid-1) (range-grid-origin grid-2))
+                       (same? (range-grid-step grid-1) (range-grid-step grid-2))
+                       (same? (range-grid-base grid-1) (range-grid-base grid-2))
+                       (same? (range-grid-stride grid-1) (range-grid-stride grid-2)))))
+               (t (or (zerop size-1)
+                      (and (same? (range-start range-1) (range-start range-2))
+                           (or (same? size-1 1)
+                               (same? (range-step range-1) (range-step range-2)))))))))))))
 
 ;;
 ;; INTERSECTION of two ranges is a range (chapter 12), and always

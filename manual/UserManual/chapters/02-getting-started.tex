@@ -53,7 +53,9 @@ clang version 22.1.8 (Fedora 22.1.8-4.fc44)
 Your version numbers will differ; what matters is that SBCL runs and that
 one of the C compilers is new enough (or that you plan to use
 \cmd{-{}-trampoline}). For the Boehm collector, the header \file{gc.h}
-must be present too (\cmd{ls /usr/include/gc.h}). On Fedora and related
+must be present too. \cmd{dylanc} asks \cmd{pkg-config} where the
+collector is (\cmd{pkg-config -{}-cflags bdw-gc}), and without an answer
+leaves the C compiler to find it where it usually looks. On Fedora and related
 systems its development package is called \file{gc-devel}; on Debian and
 Ubuntu it is \file{libgc-dev}. The packaged collectors on these systems
 are normally built with thread support. If you build the collector

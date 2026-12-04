@@ -25,7 +25,9 @@ to expect. It applies to Apple Silicon and Intel Macs.
 
 If you installed `bdw-gc`: Homebrew's headers and libraries are not where
 Apple Clang looks (`/opt/homebrew` on Apple Silicon, `/usr/local` on
-Intel). Tell it, in `~/.zshrc`:
+Intel). `dylanc` asks `pkg-config` where they are, so install that too
+(`brew install pkgconf`). Without it, tell the compiler yourself, in
+`~/.zshrc`:
 
 ```sh
 export CPATH="$(brew --prefix)/include"
@@ -135,6 +137,6 @@ install MacTeX (`brew install --cask mactex-no-gui`) and run
 
 | Message | Cause |
 |---|---|
-| `'gc.h' file not found` / `library 'gc' not found` | `--gc boehm` with `CPATH` and `LIBRARY_PATH` not set to Homebrew's (above) |
+| `'gc.h' file not found` / `library 'gc' not found` | `--gc boehm` with neither `pkg-config` installed nor `CPATH` and `LIBRARY_PATH` set to Homebrew's (above) |
 | `unknown option: --gc-sections` | `-Os`; see above |
 | `This C compiler cannot guarantee tail calls (musttail)` | update Xcode, use Homebrew's Clang, or `--trampoline` |

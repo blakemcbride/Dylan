@@ -27,7 +27,11 @@ GC_CFLAGS = -DDY_MPS -Wno-missing-field-initializers
 GC_OBJECT = $(VDIR)/mps.o
 LDLIBS    = -lm -lpthread
 else
-LDLIBS    = -lgc -lm -lpthread
+# pkg-config finds a collector installed where the C compiler does not
+# look (Homebrew's, on macOS).
+GC_CFLAGS := $(shell pkg-config --cflags bdw-gc 2>/dev/null)
+GC_LIBS   := $(shell pkg-config --libs bdw-gc 2>/dev/null)
+LDLIBS    = $(or $(GC_LIBS),-lgc) -lm -lpthread
 endif
 
 ALL_CFLAGS = $(CFLAGS) $(VFLAGS) -std=c11 -Wall -Wextra -pthread -ffunction-sections -fdata-sections -Ic -Imps/code $(GC_CFLAGS)

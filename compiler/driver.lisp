@@ -87,6 +87,23 @@ makes :BOEHM the default, for running the tests with it.")
 
 (defun mps-p () (eq *gc* :mps))
 
+(defvar *boehm-flags* '() "(which . words) for the pkg-config answers asked.")
+
+(defun boehm-flags (which)
+  "The C compiler's words for the Boehm collector: WHICH is \"--cflags\"
+or \"--libs\".  pkg-config's answer for bdw-gc, which finds a collector
+installed where the C compiler does not look (Homebrew's, on macOS);
+without pkg-config or its answer, nothing and -lgc."
+  (cdr (or (assoc which *boehm-flags* :test #'string=)
+           (let* ((text (with-output-to-string (out)
+                          (ignore-errors
+                           (sb-ext:run-program "pkg-config" (list which "bdw-gc")
+                                               :search t :output out :error nil))))
+                  (words (cc-words text)))
+             (first (push (cons which (or words
+                                          (and (string= which "--libs") (list "-lgc"))))
+                          *boehm-flags*))))))
+
 (defparameter *variants*
   '((:gc-stress "-O2 -g -DDY_GC_STRESS")
     (:address "-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -DDY_DEBUG")
@@ -218,9 +235,10 @@ built for debugging or testing."
                 "-Wno-array-bounds"
                 (format nil "-I~a" (native-name (merge-pathnames "c/" *runtime-directory*))))
           (and trampoline (list "-DDY_TRAMPOLINE"))
-          (and (mps-p)
-               (list "-DDY_MPS"
-                     (format nil "-I~a" (native-name (merge-pathnames "mps/code/" *runtime-directory*)))))
+          (if (mps-p)
+              (list "-DDY_MPS"
+                    (format nil "-I~a" (native-name (merge-pathnames "mps/code/" *runtime-directory*))))
+              (boehm-flags "--cflags"))
           (and (lto-p lto debug variant) (list "-flto=auto"))))
 
 (defun build-c (c-files executable &key trampoline (cc "cc") (optimize "-O2") size debug
@@ -243,7 +261,7 @@ is compiled once (LIBRARY-OBJECT)."
          (zerop (run-cc cc (append options
                                 (mapcar #'native-name objects)
                                 (list (native-name library))
-                                (if (mps-p) '() (list "-lgc"))
+                                (if (mps-p) '() (boehm-flags "--libs"))
                                 (list "-lm" "-lpthread" "-o" (native-name executable))))))))
 
 ;;; The library's object

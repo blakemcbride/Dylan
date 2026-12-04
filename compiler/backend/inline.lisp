@@ -41,6 +41,48 @@ have to be inlined.")
 (defparameter *specialize-size* 80
   "The size limit when the call passes a known function.")
 
+(defparameter *costly-copies* 32
+  "How many copies a program may hold of one function whose copy is costly:
+one that makes functions (closures), each of which is a C function of its
+own in every copy, or one too large to be inlined but for a known function
+passed to it.  Without a limit a helper with a handler-case, called at
+thousands of places, made C that took minutes and gigabytes to compile
+(Bugs11 C5).")
+
+(defvar *costly-copies-made* nil
+  "IR-FN -> how many costly copies of it were made; :MAKES-FUNCTIONS and
+the IR-FN -> whether its code makes functions.")
+
+(defun makes-functions-p (fn)
+  "Does FN's code make a function (not a local one of a letrec, whose
+calls are jumps)?"
+  (let ((key (cons :makes-functions fn)))
+    (multiple-value-bind (known found) (gethash key *costly-copies-made*)
+      (if found
+          known
+          (setf (gethash key *costly-copies-made*)
+                (labels ((walk-fn (f)
+                           (or (and (listp (ir-fn-keys f))
+                                    (some (lambda (k) (walk (ir-key-default k))) (ir-fn-keys f)))
+                               (walk (ir-fn-body f))))
+                         (walk (e)
+                           (typecase e
+                             (ir-lambda t)
+                             (ir-let (or (walk (ir-let-value e)) (walk (ir-let-body e))))
+                             (ir-mv-let (or (walk (ir-mv-let-value e)) (walk (ir-mv-let-body e))))
+                             (ir-seq (some #'walk (ir-seq-forms e)))
+                             (ir-if (or (walk (ir-if-then e)) (walk (ir-if-else e))))
+                             (ir-set (walk (ir-set-value e)))
+                             (ir-global-set (walk (ir-global-set-value e)))
+                             (ir-letrec (or (some #'walk-fn (ir-letrec-fns e))
+                                            (walk (ir-letrec-body e)))))))
+                  (walk-fn fn)))))))
+
+(defun costly-copy-p (fn size)
+  "Is a copy of FN, of SIZE, one that *COSTLY-COPIES* limits?"
+  (or (and (integerp size) (> size *inline-size*))
+      (makes-functions-p fn)))
+
 (defparameter *inline-depth* 3
   "How many times a copy's calls may be inlined in their turn.")
 
@@ -53,6 +95,7 @@ types again before each round; leave IR analyzed afresh."
   (let ((*ivar-counter* (reduce #'max (ir-bound-vars ir) :key #'ivar-id :initial-value 0))
         (*fn-counter* (reduce #'max (ir-fns ir) :key #'ir-fn-id :initial-value 0))
         (*inline-chains* (make-hash-table :test #'eq))
+        (*costly-copies-made* (make-hash-table :test #'equal))
         (bodies (make-hash-table :test #'eq)))  ; fn -> T if it qualifies
     (loop repeat (1+ *inline-depth*)
           do (let ((fns (ir-fns ir)) (changed nil))
@@ -242,10 +285,15 @@ one function, or a generic function?"
                   (or (gethash (second v) *gfuns*)
                       (gethash (second v) *global-functions*)))))))
 
-(defun size-limit (args)
-  "How large a function a call on ARGS may inline: larger if one of ARGS
-is a known function, which the copy may then call directly or inline."
-  (if (some #'known-function-atom-p args) *specialize-size* *inline-size*))
+(defun size-limit (args fn)
+  "How large a function a call of FN on ARGS may inline: larger if one of
+ARGS is a known function, which the copy may then call directly or inline;
+once FN has *COSTLY-COPIES* costly copies, no larger for that, and none at
+all if it makes functions."
+  (cond ((< (gethash fn *costly-copies-made* 0) *costly-copies*)
+         (if (some #'known-function-atom-p args) *specialize-size* *inline-size*))
+        ((makes-functions-p fn) -1)
+        (t *inline-size*)))
 
 (defun inline-allowed-p (e fn)
   "May the call E, made by inlining the fns of its chain, inline FN?"
@@ -269,7 +317,7 @@ in order."
         (and (eq (ir-fn-kind global) :lambda)
              (= (length (ir-call-arguments e)) (length (ir-fn-required global)))
              (null (ir-fn-keys global))
-             (inlinable-fn-p global bodies (size-limit (ir-call-arguments e)))
+             (inlinable-fn-p global bodies (size-limit (ir-call-arguments e) global))
              (inline-allowed-p e global)
              (values global (ir-call-arguments e))))))
   (multiple-value-bind (kind g swap own) (call-callee e)
@@ -289,7 +337,7 @@ in order."
                          (resolved-method g args nil caller))))
              (fn (and m (eq (gmethod-kind m) :ir) (gmethod-fn m))))
         (when (and fn
-                   (inlinable-fn-p fn bodies (size-limit args))
+                   (inlinable-fn-p fn bodies (size-limit args fn))
                    (inline-allowed-p e fn))
           (values fn args))))))
 
@@ -304,6 +352,8 @@ in order."
                  (ir-call (multiple-value-bind (callee args) (inline-target e bodies fn)
                             (if callee
                                 (progn (setf changed t)
+                                       (when (costly-copy-p callee (gethash callee bodies))
+                                         (incf (gethash callee *costly-copies-made* 0)))
                                        (inline-copy e callee args fn))
                                 e)))
                  (ir-let

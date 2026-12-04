@@ -607,6 +607,8 @@ value.  An error in it is a compile error, its message beginning with WHAT."
                                           (format nil "define-macro ~a" (name-string name))))))))
 
 (defun eval-for-macros (form)
+  (unless (proper-list-p form)
+    (compile-error "define-for-macros: bad syntax"))
   (dolist (f (cdr form))
     (with-form (f)
       (compile-time-eval f "define-for-macros"))))

@@ -617,6 +617,16 @@ done
   "(define-for-macros (error \"boom ~a\" 1))"
   ""
   :compile-error "define-for-macros: boom 1")
+ ;; define-for-macros whose forms are not a proper list is a syntax error,
+ ;; not a crash of dylanc (Bugs10 C11)
+ (define-for-macros-dotted
+  "(define-for-macros . 1)"
+  ""
+  :compile-error "define-for-macros: bad syntax")
+ (define-for-macros-dotted-tail
+  "(define-for-macros 1 . 2)"
+  ""
+  :compile-error "define-for-macros: bad syntax")
  (unquote-splicing-outside-backquote
   ",@x"
   ""

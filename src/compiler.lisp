@@ -992,6 +992,8 @@ the compiler to C reports one: \"define-for-macros: boom\"."
                                        multiple-values? continue)
   (declare (ignore really-compile multiple-values?))
   (check-top-level "define-for-macros" bound-vars)
+  ;; Its forms are a list, as the compiler to C checks (Bugs10 C11)
+  (must-have-syntax forms 0 "define-for-macros")
   ;; Run now, while compiling, as the compiler to C runs them, and left
   ;; out of the compiled code, as it leaves them out.
   (with-compile-time-error-prefix ("define-for-macros")

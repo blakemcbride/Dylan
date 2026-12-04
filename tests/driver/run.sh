@@ -245,6 +245,16 @@ check "a missing file with ? in its name: status 2" test "$status" = 2
 check "no C compiler: status 1" test "$status" = 1
 check "no C compiler: reported plainly" sh -c '! grep -q Backtrace nocc.out && grep -q "the C compiler failed" nocc.out'
 check "no C compiler: no C left" test ! -e nocc.c -a ! -e nocc.h
+# CC and --cc may hold arguments after the program, which are split at
+# blanks as the shell splits $CC; CC set but empty is CC unset (Bugs10 C14)
+check "CC with arguments" env CC='gcc -O1' "$dylanc" -o ccargs greet.dyl main.dyl
+check "CC with arguments: it runs" output_is "$expected" ./ccargs
+check "--cc with arguments" "$dylanc" --cc 'gcc  -O1' -o ccargs2 greet.dyl main.dyl
+check "--cc with arguments: it runs" output_is "$expected" ./ccargs2
+check "CC empty" env CC= "$dylanc" -o ccempty greet.dyl main.dyl
+check "CC empty: it runs" output_is "$expected" ./ccempty
+"$dylanc" --cc '' greet.dyl main.dyl >ccblank.out 2>&1; status=$?
+check "--cc empty: status 2" test "$status" = 2
 # bin/dylan < file: an unhandled error ends the run, as it ends a
 # compiled program, and break carries on
 cat > batch.dyl <<'EOF'

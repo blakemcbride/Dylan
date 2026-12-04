@@ -39,7 +39,7 @@ Options:
   -E, --expand     write each use of the program's macros and its expansion;
                    no C
   --trampoline     tail calls by trampolines, for C compilers without musttail
-  --cc CC          the C compiler (default: $CC, or cc)
+  --cc CC          the C compiler, with any arguments (default: $CC, or cc)
   --no-lines       no #line directives pointing to the Dylan source
   --sanitize KIND  for testing: a debug build with the sanitizers, KIND
                    address (AddressSanitizer and UndefinedBehaviorSanitizer)
@@ -58,7 +58,11 @@ Options:
 
 (defun parse-command-line (arguments)
   "A plist of the options in ARGUMENTS, with :FILES."
-  (let ((options (list :optimize "-O2" :cc (or (sb-ext:posix-getenv "CC") "cc")))
+  ;; CC set but empty, or blank, is CC unset, as make's ${CC:-cc}; it may
+  ;; hold arguments after the program (Bugs10 C14)
+  (let ((options (list :optimize "-O2"
+                       :cc (let ((cc (sb-ext:posix-getenv "CC")))
+                             (if (and cc (cc-words cc)) cc "cc"))))
         (files '()))
     (loop while arguments
           do (let ((a (pop arguments)))
@@ -87,7 +91,10 @@ Options:
                        ((string= a "--trampoline") (setf (getf options :trampoline) t))
                        ((string= a "--lto") (setf (getf options :lto) t))
                        ((string= a "--whole") (setf (getf options :whole) t))
-                       ((string= a "--cc") (setf (getf options :cc) (value)))
+                       ((string= a "--cc")
+                        (let ((cc (value)))
+                          (unless (cc-words cc) (usage-error "--cc needs a C compiler."))
+                          (setf (getf options :cc) cc)))
                        ((string= a "--no-lines") (setf (getf options :no-lines) t))
                        ((string= a "--gc-stress") (set-variant :gc-stress a))
                        ((string= a "--gc")

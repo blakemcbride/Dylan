@@ -203,9 +203,11 @@ described below, with the occasions for using it.
 
 \item[\cmd{-{}-cc} \meta{cc}]
   The C compiler to run, such as \cmd{gcc} or \cmd{clang}, or a full path.
+  Arguments may follow it, as in \cmd{ccache gcc} or \cmd{gcc -m64}: the
+  value is split into words at blanks, as the shell splits \code{\$CC}.
   Without it, the compiler is the value of the \code{CC} environment
-  variable, or \cmd{cc} if that is not set. It is worth trying both GCC
-  and Clang on a program whose speed matters.
+  variable, or \cmd{cc} if that is not set or is empty. It is worth trying
+  both GCC and Clang on a program whose speed matters.
 
 \item[\cmd{-{}-no-lines}]
   Leaves out the \code{\#line} directives that point the C back to the

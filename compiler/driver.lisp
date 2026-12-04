@@ -110,6 +110,30 @@ ThreadSanitizer.")
         while space
         do (setf start (1+ space))))
 
+(defun cc-words (cc)
+  "The words of CC, the C compiler's command, split at blanks as the shell
+and make split $CC: a program and its arguments, such as \"ccache gcc\" or
+\"gcc -m64\" (Bugs10 C14)."
+  (loop with start = 0
+        for word-start = (position-if-not #'blank-p cc :start start)
+        while word-start
+        do (setf start (or (position-if #'blank-p cc :start word-start) (length cc)))
+        collect (subseq cc word-start start)))
+
+(defun blank-p (char)
+  (member char '(#\Space #\Tab #\Newline)))
+
+(defun run-cc (cc arguments)
+  "Run the C compiler CC, a command of one or more words, with ARGUMENTS."
+  (let ((words (cc-words cc)))
+    (run (first words) (append (rest words) arguments))))
+
+(defun cc-directory-name (cc)
+  "A directory name for builds with the C compiler CC: its words' file
+names joined by -, with no character a path or make would take apart."
+  (substitute-if #\_ (lambda (c) (not (or (alphanumericp c) (find c "._+-"))))
+                 (format nil "~{~a~^-~}" (mapcar #'file-namestring (cc-words cc)))))
+
 (defparameter *lto-flags* "-O2 -g -flto"
   "The C flags of the runtime library for link-time optimization.")
 
@@ -127,7 +151,7 @@ program must be compiled with too."
   (let* ((variant (or variant (and lto :lto)))
          (directory (and (or variant (not (mps-p)))
                          (format nil "build/~:[~;boehm-~]~@[~(~a~)-~]~a~:[~;-trampoline~]"
-                                 (not (mps-p)) variant (file-namestring cc) trampoline)))
+                                 (not (mps-p)) variant (cc-directory-name cc) trampoline)))
          (target (cond (directory (format nil "~a/libdylan.a" directory))
                        (trampoline "build/libdylan-trampoline.a")
                        (t "build/libdylan.a")))
@@ -216,7 +240,7 @@ is compiled once (LIBRARY-OBJECT)."
                                 file))
                           c-files)))
     (and (every #'identity objects)
-         (zerop (run cc (append options
+         (zerop (run-cc cc (append options
                                 (mapcar #'native-name objects)
                                 (list (native-name library))
                                 (if (mps-p) '() (list "-lgc"))
@@ -261,7 +285,9 @@ the cache: a build linking one runs in that time.")
   (or (cdr (assoc cc *cc-versions* :test #'string=))
       (let ((text (with-output-to-string (out)
                     (ignore-errors
-                     (sb-ext:run-program cc '("--version") :search t :output out :error nil)))))
+                     (let ((words (cc-words cc)))
+                       (sb-ext:run-program (first words) (append (rest words) '("--version"))
+                                           :search t :output out :error nil))))))
         (push (cons cc text) *cc-versions*)
         text)))
 
@@ -299,7 +325,7 @@ compile."
           (with-open-file (out temporary-source :direction :output :if-exists :supersede
                                                 :external-format :latin-1)
             (write-string (replace-all text placeholder (c-name-string (native-name source))) out))
-          (cond ((zerop (run cc (append (remove-if (lambda (o) (search "-Wl," o)) options)
+          (cond ((zerop (run-cc cc (append (remove-if (lambda (o) (search "-Wl," o)) options)
                                         (list "-c" (native-name temporary-source)
                                               "-o" (native-name temporary)))))
                  (rename-file temporary-source source)

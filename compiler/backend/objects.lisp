@@ -1143,6 +1143,15 @@ variable may hold (ADD-FOREIGN-COPIES)?"
                (or (gmethod-copies m) (gmethod-foreign-errors m) (gmethod-made m))))
         (append (gfun-methods g) (gfun-incongruent g))))
 
+(defun gen-setter-precheck (getter setter)
+  "Before GETTER is made a generic function: SETTER's variable checked,
+so that a refused setter leaves neither defined, as in L (Bugs10 B14)."
+  (let ((g (and getter setter (gethash getter *gfuns*) (gethash setter *gfuns*))))
+    (when (and g (variable-global-p setter))
+      (emit "{ D v = ~a; if (v != DY_UNBOUND && !dy_kind_p(v, DY_KIND_GENERIC)) dy_check_generic_variable(v, ~a, ~a); }"
+            (global-c-name setter) (address (gfun-c-name g))
+            (c-utf8-literal (name-string (module-var-name setter)))))))
+
 (defun gen-class-slot-owner-check (node)
   "For NODE, a define-slot on a class: as the interpreter does, the slot's
 getter and setter are generic functions first, and then the class must be
@@ -1151,6 +1160,8 @@ one that takes slots, not read-only or sealed (chapter 11)."
         (sd (find-if #'sdef-node (gethash node *sdef-of-node*))))
     (when (or sealed sd)
       (let ((spec (ir-define-slot-slot node)))
+        (unless (eq (slot-spec-allocation spec) :constant)
+          (gen-setter-precheck (slot-spec-getter spec) (slot-spec-setter spec)))
         (dolist (var (list (slot-spec-getter spec)
                            (and (not (eq (slot-spec-allocation spec) :constant))
                                 (slot-spec-setter spec))))
@@ -1236,6 +1247,7 @@ the slot is the class's (STORED-LATER-P)."
 (defun gen-slot-accessors (sd)
   "Code making the getter and setter of the program's slot SD generic
 functions, with its methods (chapter 6)."
+  (gen-setter-precheck (sdef-getter sd) (sdef-setter sd))
   (dolist (var (list (sdef-getter sd) (sdef-setter sd)))
     (let ((g (and var (gethash var *gfuns*))))
       (when g

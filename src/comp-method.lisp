@@ -346,7 +346,10 @@
             (parse-method-parameter-list
              params nil
              (lambda (reqs next rest keys)
-               `(progn
+               ;; The method, and so its specializers, first, as the
+               ;; compiler to C makes it: a specializer that signals leaves
+               ;; no new generic function behind (Bugs10 B14).
+               `(let ((!method ,method-code))
                   (dylan%check-not-class
                    ',(name->module-variable (variable->name name)) ',name)
                   (cond ((dylan%eq? ,ref ',the-unassigned-value)
@@ -362,7 +365,7 @@
                                      ,(format nil "~a is defined both as a variable and as a generic function"
                                               (dylan-symbol->string
                                                (if (consp name) (cadr name) name))))))
-                  (dylan%add-method ,ref ,method-code)
+                  (dylan%add-method ,ref !method)
                   ',name))))))))))
 
 (defun compile-bind-methods-form (e mod-vars bound-vars compiler

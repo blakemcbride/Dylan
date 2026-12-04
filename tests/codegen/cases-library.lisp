@@ -6482,6 +6482,27 @@ end
 9: (2)
 10: 0.0
 ")
+ ;; A refused define-method or slot accessor leaves no new generic function
+ ;; behind: the method's specializers are made first, and a slot's setter
+ ;; is checked before its getter is defined, in both (Bugs10 B14).
+ (refused-definition-changes-nothing
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(p 1 (method () (define-method f ((x <later>)) 'b)))
+(p 2 (method () f))
+(define-class <later> (<object>))
+(define v 7)
+(define-class <q> (<object>))
+(p 3 (method () (define-slot <q> extra setter: v)))
+(p 4 (method () extra))
+(p 5 (method () (define-class <r> (<object>) (v init-value: 1))))
+(p 6 (method () (setter v)))"
+  "1: \"ERR: the variable <later>@dylan-user has no value\"
+2: \"ERR: the variable f@dylan-user has no value\"
+3: \"ERR: v is defined both as a variable and as a generic function\"
+4: \"ERR: the variable extra@dylan-user has no value\"
+5: \"ERR: v is defined both as a variable and as a generic function\"
+6: \"ERR: the variable (setter v)@dylan-user has no value\"
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

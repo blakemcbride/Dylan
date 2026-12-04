@@ -498,29 +498,35 @@ Its faults are worded as the compiler to C words them."
   (mapcar #'expand-slot slots))
 
 (defun make-add-slot-call (slot owner bound-vars mod-vars compiler continue)
+  ;; Each accessor as (REF CHECK CREATE): its variable's value, the check
+  ;; that it is unassigned or a generic function, and the code that makes
+  ;; it one if unassigned.  Both are checked before either is made, as
+  ;; the compiler to C does it: a refused accessor leaves neither defined
+  ;; (Bugs10 B14).
   (labels ((get-mod-var (name mod-vars setter? continue)
              (note-defined-name name)   ; as define-macro sees it
              (if name
                  (module-refs
                   name bound-vars mod-vars continue
                   (lambda (ref set)
-                    `(progn
-                       (cond ((dylan%eq? ,ref ',the-unassigned-value)
-                              ,(funcall set
-                                        `(dylan%create-generic-function
-                                          ',(variable->name name)
-                                          ,(if setter? 2 1) ; # of arguments
-                                          nil ; No required keywords
-                                          nil))) ; No rest argument
-                             ((dylan%not (dylan%generic-function? ,ref))
-                              ;; As the compiler to C words it
-                              (dylan-call dylan/error
-                                          (if (dylan%class? ,ref)
-                                              ,(format nil "~a is defined both as a class and otherwise"
-                                                       (definition-name-string name))
-                                              ,(format nil "~a is defined both as a variable and as a generic function"
-                                                       (definition-name-string name))))))
-                       ,ref)))
+                    (list
+                     ref
+                     `(unless (or (dylan%eq? ,ref ',the-unassigned-value)
+                                  (dylan%generic-function? ,ref))
+                        ;; As the compiler to C words it
+                        (dylan-call dylan/error
+                                    (if (dylan%class? ,ref)
+                                        ,(format nil "~a is defined both as a class and otherwise"
+                                                 (definition-name-string name))
+                                        ,(format nil "~a is defined both as a variable and as a generic function"
+                                                 (definition-name-string name)))))
+                     `(when (dylan%eq? ,ref ',the-unassigned-value)
+                        ,(funcall set
+                                  `(dylan%create-generic-function
+                                    ',(variable->name name)
+                                    ,(if setter? 2 1) ; # of arguments
+                                    nil ; No required keywords
+                                    nil)))))) ; No rest argument
                  (funcall continue nil mod-vars))))
     (get-mod-var
      (slot.getter slot) mod-vars nil
@@ -534,18 +540,23 @@ Its faults are worded as the compiler to C words them."
            mv bound-vars compiler nil
            (lambda (compiled-forms mv)
              ;; The owner and the options first, then the getter and
-             ;; setter made generic functions, as the compiler to C does
-             ;; it: an option that signals leaves them undefined.
+             ;; setter checked, and then made generic functions, as the
+             ;; compiler to C does it: an option that signals leaves them
+             ;; undefined.
              (funcall continue
                       `(let ((!owner ,owner)
                              (!type ,(car compiled-forms))
                              (!init-value ,(cadr compiled-forms))
                              (!init-function ,(caddr compiled-forms)))
+                         ,@(and getter (list (second getter)))
+                         ,@(and setter (list (second setter)))
+                         ,@(and getter (list (third getter)))
+                         ,@(and setter (list (third setter)))
                          (dylan%add-slot !owner
                                          !type
                                          ',(slot.allocation slot)
-                                         ,setter
-                                         ,getter
+                                         ,(first setter)
+                                         ,(first getter)
                                          ',(slot.debug-name slot)
                                          !init-value
                                          ,(slot.has-initial-value? slot)

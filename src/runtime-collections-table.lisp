@@ -281,7 +281,9 @@ many keys share a hash code; growing would not help them."
  (dylan%function->method
   (make-param-list `((table ,<table>) (state ,<pair>) (new-value ,<object>))
                    nil nil nil)
+  ;; Stored in the entry the state is at, as the compiled library stores
+  ;; it, not by looking its key up again: a program's binary= that finds
+  ;; no key would add one (Bugs10 L8)
   (lambda (table state new-value)
-    (library-element-setter table
-                (current-key table state)
-                new-value))))
+    (declare (ignore table))
+    (setf (cadr (car (cadr state))) new-value))))

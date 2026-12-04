@@ -6110,6 +6110,29 @@ a3: \"ERR: a string holds only characters: 1\"
 14: \"ERR: a string holds only characters: 1\"
 15: \"ERR: a string holds only characters: 1\"
 ")
+ ;; fill! of a table, and (setter current-element), store at the entry the
+ ;; state is at, not by looking the key up again with a program's binary=
+ ;; (Bugs10 L8).
+ (table-fill-stores-at-its-entries
+  "(define t (make <table>))
+(set! (element t 0) 'x)
+(set! (element t 1) 'y)
+(define t2 (shallow-copy t))
+(define-method binary= ((a <integer>) (b <integer>)) #f)
+(print (fill! t 0))
+(print (size t))
+(print (fill! t2 7 start: 1))
+(print (map-into t2 (method (x) 9) (vector 1 2)))
+(for-each ((e t)) () (print e))
+(print (begin (for ((s (initial-state t2) (next-state t2 s))) ((not s)) (set! (current-element t2 s) 'z)) t2))"
+  "{table 0 => 0 1 => 0}
+2
+{table 0 => 7 1 => 7}
+{table 0 => 9 0 => 7 1 => 9 1 => 7}
+0
+0
+{table 0 => z 0 => z 1 => z 1 => z}
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

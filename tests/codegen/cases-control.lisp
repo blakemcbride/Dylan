@@ -1482,4 +1482,15 @@ f
 big
 750.0
 ")
-)
+
+ ;; An unhandled error whose report exhausts the stack in a program's
+ ;; print-object is reported as the stack exhausted, in both (Bugs10 B10)
+ (report-exhausted-in-print-object
+  "(define-class <my-error> (<error>))
+(define-method down (n) (+ 1 (down n)))
+(define-method print-object ((c <my-error>) s escape?) (format s \"my error: \") (down 0))
+(format #t \"start~%\")
+(error (make <my-error>))"
+  "start
+"
+  :error "the stack is exhausted"))

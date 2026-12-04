@@ -209,10 +209,13 @@ longer, and the library's generic functions lose the methods it added."
   "The message of the Lisp CONDITION on one line, without the Error: prefix:
 for the host's errors that are Dylan's too, as bin/dylan reports them."
   (let ((text (string-trim '(#\Space #\Newline #\Tab)
-                           (if (typep condition
-                                      '(or program-error arithmetic-error type-error))
-                               (batch-error-message condition)
-                               (format nil "~a" condition)))))
+                           (typecase condition
+                             ((or program-error arithmetic-error type-error)
+                              (batch-error-message condition))
+                             ;; As bin/dylan reports it: a report that
+                             ;; exhausts the stack too (Bugs10 B10)
+                             (unhandled-dylan-condition (batch-error-text condition))
+                             (t (format nil "~a" condition))))))
     (if (and (> (length text) 7) (string= "Error: " text :end2 7))
         (subseq text 7)
         text)))

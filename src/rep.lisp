@@ -121,10 +121,14 @@ error a Dylan handler sees above it (DYLAN%STACK-EXHAUSTED)."
   "The message of CONDITION, one of the library's own conditions no handler
 took, written straight to a string as far as the stack allows, and \"
 ...\"; or NIL if it has no message of its own (Bugs09 C3)."
-  (let ((object (and (typep condition 'unhandled-dylan-condition)
-                     (unhandled-dylan-condition-object condition))))
-    (when (instance? object)
-      (multiple-value-bind (control arguments) (condition-message-parts object)
+  (multiple-value-bind (control arguments)
+      (typecase condition
+        ;; An error the library signals with a message and its arguments
+        (dylan-condition
+         (values (dylan-condition-message condition) (dylan-condition-irritants condition)))
+        (unhandled-dylan-condition
+         (let ((object (unhandled-dylan-condition-object condition)))
+           (and (instance? object) (condition-message-parts object)))))
         (when control
           (let ((out (make-string-output-stream)))
             (block write
@@ -135,7 +139,7 @@ took, written straight to a string as far as the stack allows, and \"
                                         (concatenate 'string (get-output-stream-string out)
                                                      " ..."))))))
                 (write-format-message control arguments out)
-                (get-output-stream-string out)))))))))
+                (get-output-stream-string out)))))))
 
 (defun batch-error-text (condition)
   "BATCH-ERROR-MESSAGE of CONDITION; or, if making it signals an error --
@@ -143,9 +147,12 @@ a program's print-object that fails on an object the message names --
 that error's, as a compiled program reports the error its report of an
 error causes.  The handler runs inside the error, so a report that fails
 each time ends as a recursion too deep does.  If making it exhausts the
-stack -- an object it names nested too deep -- the text made until then
-and \" ...\", so that the report still names the error, as in a compiled
-program (Bugs09 C3)."
+stack -- an object it names nested too deep -- the message of the
+library's own condition written again, as far as the stack allows, and
+\" ...\" (MESSAGE-CUT-SHORT), so that the report still names the error
+(Bugs09 C3); of any other, such as a program's whose print-object went
+too deep, \"the stack is exhausted\", as in a compiled program (Bugs10
+B10)."
   (let* ((out (make-string-output-stream))
          (exhausted nil)
          (text (block report
@@ -166,10 +173,7 @@ program (Bugs09 C3)."
                      (concatenate 'string (get-output-stream-string out) (or text "")))))))
     ;; Cut short once the stack is back
     (if exhausted
-        (let ((so-far (get-output-stream-string out)))
-          (if (plusp (length so-far))
-              (concatenate 'string so-far " ...")
-              (or (message-cut-short condition) "the stack is exhausted")))
+        (or (message-cut-short condition) "the stack is exhausted")
         text)))
 
 (defun end-batch-run (condition hook)

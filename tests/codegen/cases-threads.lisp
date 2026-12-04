@@ -276,4 +276,43 @@ alive
 (2)
 "
   :compiler-only t)
+ ;; A thread whose unhandled error a cleanup's exit cuts short runs on, and
+ ;; join-thread answers its result; a later unhandled error ends it
+ ;; (Bugs10 C9).
+ (unhandled-error-cut-short-by-a-cleanup
+  "(define t
+  (make-thread
+    (method ()
+      (format #t \"result: ~s~%\"
+              (bind-exit (k)
+                (unwind-protect (error \"boom ~a\" 1)
+                  (format #t \"cleanup runs~%\")
+                  (k 'cleanup-exit))))
+      (format #t \"thread still running~%\")
+      42)))
+(format #t \"join: ~s~%\"
+        (handler-case (join-thread t)
+          ((<thread-error> condition: e) (list 'thread-error (thread-error-condition e)))))
+(define t2
+  (make-thread
+    (method ()
+      (bind-exit (k)
+        (unwind-protect (error \"first ~a\" 1)
+          (k 'cleanup-exit)))
+      (error \"second ~a\" 2))))
+(format #t \"join2: ~s~%\"
+        (handler-case (join-thread t2)
+          ((<thread-error> condition: e) (list 'thread-error (thread-error-condition e)))))
+(define t3 (make-thread (method () (error \"plain ~a\" 3))))
+(format #t \"join3: ~s~%\"
+        (handler-case (join-thread t3)
+          ((<thread-error> condition: e) (list 'thread-error (thread-error-condition e)))))"
+  "cleanup runs
+result: cleanup-exit
+thread still running
+join: 42
+join2: (thread-error second 2)
+join3: (thread-error plain 3)
+"
+  :compiler-only t)
 )

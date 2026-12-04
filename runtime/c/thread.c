@@ -60,6 +60,10 @@ static void *thread_main(void *arg) {
         D first = DY_CALL(t->function, 0, 0, 0, 0, 0);
         intptr_t n = dy_thread->mv_count;
         t->results = n == 1 ? dy_pair(first, DY_EMPTY) : dy_list_of(dy_thread->mv, 0, n);
+        /* A condition %unhandled kept did not end the thread if a cleanup
+         * exited the unwind it began and the function then returned: the
+         * thread ran on, and join-thread answers its results (Bugs10 C9). */
+        t->condition = DY_FALSE;
     }
     /* Otherwise an unhandled condition ended it; %unhandled kept it. */
     dy_thread->frames = NULL;

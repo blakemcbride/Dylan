@@ -489,7 +489,12 @@ cannot be put back, a terminal's or a pipe's, is left alone."
 
 (defun in-module (name)
   "Compile subsequent expressions in the module NAME."
-  (let ((name (if (stringp name) (intern (string-upcase name) '#:dylan) name)))
+  ;; A string, a header's, names the module as the reader reads the name
+  ;; in define-module: t and nil, and the names it renames (x@y, %%m), are
+  ;; ordinary names (Bugs10 L10)
+  (let ((name (if (stringp name)
+                  (dylan-user-symbol (canonicalize-string-for-symbol name))
+                  name)))
     (find-module name)
     (setf *current-module* name)))
 

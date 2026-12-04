@@ -527,6 +527,29 @@ other
 (print (area 3 4))"
   "24
 ")
+ ;; A module: header names a module as define-module's name is read: t, nil
+ ;; and names the reader renames are ordinary (Bugs10 L10)
+ (module-header-named-nil
+  "module: nil
+
+(define-module nil (use dylan))
+(format #t \"nil ok~%\")"
+  "nil ok
+")
+ (module-header-named-t
+  "module: t
+
+(define-module t (use dylan))
+(format #t \"t ok~%\")"
+  "t ok
+")
+ (module-header-named-renamed
+  "module: x@y
+
+(define-module x@y (use dylan))
+(format #t \"x@y ok~%\")"
+  "x@y ok
+")
  ;; = with three or more arguments tests every pair once, the earlier
  ;; argument first, until one fails (chapter 9; Bugs08 B8)
  (equal-tests-every-pair

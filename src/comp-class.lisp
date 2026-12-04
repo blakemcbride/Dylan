@@ -449,8 +449,10 @@ Its faults are worded as the compiler to C words them."
                 (required-init-keyword
                   (dylan%find-keyword pairs :required-init-keyword
                                       (lambda () nil)))
+                (allocation-given? t)
                 (allocation
-                  (dylan%find-keyword pairs :allocation (lambda () 'instance))))
+                  (dylan%find-keyword pairs :allocation
+                                      (lambda () (setf allocation-given? nil) 'instance))))
            (unless (simple-name? getter)
              (dylan%error "slot: bad getter name ~a" getter))
            (when (and setter (not (variable-name? setter)))
@@ -476,7 +478,8 @@ Its faults are worded as the compiler to C words them."
                                   getter setter type init-value has-initial-value?
                                   init-function init-keyword required-init-keyword
                                   allocation nil nil)))
-             (setf (slot.type-given? slot) type-given?)
+             (setf (slot.type-given? slot) type-given?
+                   (slot.allocation-given? slot) allocation-given?)
              slot))))
     (cond ((and (symbolp slot) (not (null slot)))
            (unless (simple-name? slot)
@@ -549,7 +552,8 @@ Its faults are worded as the compiler to C words them."
                                          !init-function
                                          ',(slot.init-keyword slot)
                                          ',(slot.required-init-keyword slot)
-                                         ',(slot.type-given? slot)))
+                                         ',(slot.type-given? slot)
+                                         ',(slot.allocation-given? slot)))
                       mv)))))))))
 
 (defun generate-define-class (name superclasses getter-code slots bound-vars

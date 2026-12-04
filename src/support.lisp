@@ -118,6 +118,8 @@ passed."
   (original nil)                        ; A copy: the slot it copies
   (type-given? t)                       ; Whether its definition gave a
                                         ; type: (chapter 6, redefining)
+  (allocation-given? nil)               ; And an allocation:, even
+                                        ; instance (Bugs10 B13)
   (owner nil)                           ; The class or singleton the slot
                                         ; was added to
   (shown-name nil))                     ; add-slot's debug-name:, how the

@@ -3004,7 +3004,7 @@ objects, makers."
       (let ((spec (sdef-spec sd))
             (setter (and (sdef-setter sd) (gethash (sdef-setter sd) *gfuns*))))
         (declare-object "DySlotDescriptor ~a;" (sdef-descriptor-c sd))
-        (emit-object "DySlotDescriptor ~a = { &dy_wrapper_slot_descriptor, ~a, ~a, DY_UNBOUND, ~a, DY_UNBOUND, DY_UNBOUND, ~a, ~a, ~d, ~d, ~a, false, ~:[false~;true~], ~:[false~;true~] };"
+        (emit-object "DySlotDescriptor ~a = { &dy_wrapper_slot_descriptor, ~a, ~a, DY_UNBOUND, ~a, DY_UNBOUND, DY_UNBOUND, ~a, ~a, ~d, ~d, ~a, false, ~:[false~;true~], ~:[false~;true~], ~:[false~;true~] };"
                      (sdef-descriptor-c sd)
                      (address (gfun-c-name (gethash (sdef-getter sd) *gfuns*)))
                      (if setter (address (gfun-c-name setter)) "DY_FALSE")
@@ -3023,7 +3023,8 @@ objects, makers."
                            ((native-slot-p sd) (format nil "&~a" (native-table-c sd)))
                            (t "NULL"))
                      (slot-spec-required-init-keyword spec)
-                     (library-private-slot-p sd))))
+                     (library-private-slot-p sd)
+                     (slot-spec-allocation-given spec))))
     ;; (slot-descriptor instance getter): the most specific definition
     ;; first.  Its definitions by classes are dy_own_slot_descriptor,
     ;; with which slot-value maps a superclass's descriptor (main sets it).

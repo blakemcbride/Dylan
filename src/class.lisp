@@ -183,6 +183,7 @@ in both -- the options' values id? -- or CLASS must define it."
     (setf (slot.filtered copy) (slot.filtered slot)
           (slot.original copy) (slot-original slot)
           (slot.type-given? copy) (slot.type-given? slot)
+          (slot.allocation-given? copy) (slot.allocation-given? slot)
           (slot.shown-name copy) (slot.shown-name slot))
     copy))
 
@@ -526,8 +527,9 @@ init-keyword, required-init-keyword, debug-name, and allocation.  See page 52."
                                              #'dylan%false-fn))
          (init-keyword (dylan%find-keyword keyword-list :init-keyword
                                             #'dylan%false-fn))
+         (allocation-given? t)
          (allocation (dylan%find-keyword keyword-list :allocation
-                                          (lambda () 'instance)))
+                                          (lambda () (setf allocation-given? nil) 'instance)))
          (shown-name (false->nil (dylan%find-keyword keyword-list :debug-name
                                                      (lambda () nil))))
          ;; The slot's name in its errors: the debug-name:, or else its
@@ -542,7 +544,8 @@ init-keyword, required-init-keyword, debug-name, and allocation.  See page 52."
                                  (lambda () nil)))
          (slot (dylan%add-slot owner type allocation setter getter debug-name
                                init-value have-init-value? init-function
-                               init-keyword required-init-keyword type-given?)))
+                               init-keyword required-init-keyword type-given?
+                               allocation-given?)))
     ;; Chapter 11: the debug name can be read back from the descriptor,
     ;; which prints with it
     (when (slot? slot)
@@ -587,8 +590,12 @@ superclasses' slots with NEW-SLOT's getter."
                      (not (or (slot.init-keyword new-slot)
                               (slot.required-init-keyword new-slot))))
             (missing "init-keyword:"))
+          ;; Chapter 6: "allocation must be specified if it was anything
+          ;; besides instance in the old definition"; an explicit instance
+          ;; is specified (Bugs10 B13)
           (when (and (not (eq (slot.allocation old) 'instance))
-                     (eq (slot.allocation new-slot) 'instance))
+                     (eq (slot.allocation new-slot) 'instance)
+                     (not (slot.allocation-given? new-slot)))
             (missing "allocation:"))
           (when (and (slot.setter old) (not (slot.setter new-slot)))
             (missing "setter:"))))
@@ -856,7 +863,8 @@ slots.")
 
 (defun dylan%add-slot (owner type allocation setter getter debug-name
                         init-value has-init-value? init-function init-keyword
-                        required-init-keyword &optional (type-given? t))
+                        required-init-keyword &optional (type-given? t)
+                        allocation-given?)
   ;; #f given for any of these from Dylan means none.
   (setf setter (false->nil setter)
         init-function (false->nil init-function)
@@ -964,7 +972,8 @@ slots.")
                                has-init-value? init-function init-keyword
                                required-init-keyword allocation nil
                                (figure-data-location owner allocation))))
-      (setf (slot.type-given? new-slot) type-given?)
+      (setf (slot.type-given? new-slot) type-given?
+            (slot.allocation-given? new-slot) allocation-given?)
       ;; Chapter 6: the type is enforced by the slot storage, which a
       ;; constant slot's value is (class slots are checked as they are
       ;; stored).

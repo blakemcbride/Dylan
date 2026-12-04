@@ -262,7 +262,10 @@ static void check_respecified(D d, const D *olds, intptr_t n) {
             missing = "init-value: or init-function:";
         else if (o->init_keyword != DY_FALSE && s->init_keyword == DY_FALSE)
             missing = "init-keyword:";
-        else if (o->kind != 0 && s->kind == 0) missing = "allocation:";
+        /* Chapter 6: "allocation must be specified if it was anything
+         * besides instance in the old definition"; an explicit instance
+         * is specified (Bugs10 B13) */
+        else if (o->kind != 0 && s->kind == 0 && !s->allocation_given) missing = "allocation:";
         else if (o->setter != DY_FALSE && s->setter == DY_FALSE) missing = "setter:";
         if (missing) {
             char *format = dy_alloc_bytes(2 * strlen(name) + 80), *out = format;

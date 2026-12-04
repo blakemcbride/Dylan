@@ -4808,4 +4808,37 @@ def #t: \"ERR: stop\"
 q after: ({the generic function q})
 def #f again: (1 2)
 ")
+ ;; A redefined slot that gives allocation: instance respecifies its
+ ;; allocation; one that gives none, of a slot that was not instance, does
+ ;; not (Bugs10 B13).
+ (redefined-slot-given-allocation-instance
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-class <s1> (<object>) (cnt allocation: class init-value: 0))
+(define-class <s2> (<s1>) (cnt allocation: instance init-value: 5))
+(p 1 (method () (cnt (make <s2>))))
+(p 2 (method () (cnt (make <s1>))))
+(define-class <k1> (<object>) (kk allocation: constant init-value: 7))
+(define-class <k2> (<k1>) (kk allocation: instance init-value: 8))
+(p 3 (method () (list (kk (make <k1>)) (kk (make <k2>)))))
+(p 4 (method () (define-class <s3> (<s1>) (cnt init-value: 6)) 'defined))
+(define-class <e1> (<object>) (ee allocation: each-subclass init-value: 1))
+(p 5 (method () (define-class <e2> (<e1>) (ee allocation: instance init-value: 2)) (ee (make <e2>))))
+(p 6 (method () (define-class <e3> (<e1>) (ee init-value: 2)) 'defined))
+(define-class <i1> (<object>) (ii init-value: 1))
+(p 7 (method () (define-class <i2> (<i1>) (ii allocation: instance init-value: 2)) (ii (make <i2>))))
+(define-class <m1> (<object>))
+(define-class <m2> (<m1>))
+(define-slot <m1> mm allocation: class init-value: 3)
+(p 8 (method () (define-slot <m2> mm allocation: instance init-value: 4) (list (mm (make <m1>)) (mm (make <m2>)))))
+(p 9 (method () (map slot-allocation (slot-descriptors <s2>))))"
+  "1: 5
+2: 0
+3: (7 8)
+4: \"ERR: slot cnt: redefining an inherited slot must respecify its allocation:\"
+5: 2
+6: \"ERR: slot ee: redefining an inherited slot must respecify its allocation:\"
+7: 2
+8: (3 4)
+9: #(instance)
+")
 )

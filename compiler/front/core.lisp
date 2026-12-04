@@ -174,6 +174,8 @@
   required-init-keyword                 ; keyword, or NIL
   allocation                            ; :instance :class :each-subclass
                                         ; :constant or :virtual
+  allocation-given                      ; whether allocation: was given,
+                                        ; even instance (Bugs10 B13)
   location)
 
 ;;; Constructors that simplify
@@ -315,6 +317,7 @@ dropped."
     ,@(and (slot-spec-required-init-keyword slot)
            (list (word "required-init-keyword:")
                  (unparse-constant (slot-spec-required-init-keyword slot))))
-    ,@(and (not (eq (slot-spec-allocation slot) :instance))
+    ,@(and (or (slot-spec-allocation-given slot)
+               (not (eq (slot-spec-allocation slot) :instance)))
            (list (word "allocation:")
                  (word (string-downcase (slot-spec-allocation slot)))))))

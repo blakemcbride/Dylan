@@ -640,6 +640,7 @@ replaced by the error that the variable has no value."
            :init-keyword init-keyword
            :required-init-keyword required
            :allocation allocation-keyword
+           :allocation-given (and (assoc :allocation alist) t)
            :location *location*))))))
 
 (define-special-form dylan::define-class (form env)

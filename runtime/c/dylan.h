@@ -927,6 +927,8 @@ typedef struct DySlotDescriptor {
     bool required;                 /* INIT_KEYWORD is required            */
     bool hidden;                   /* the library's own, which
                                       slot-descriptors leaves out         */
+    bool allocation_given;         /* its definition gave allocation:,
+                                      even instance (Bugs10 B13)          */
 } DySlotDescriptor;
 
 /* A class the program defines, whose slots define-slot may change when it

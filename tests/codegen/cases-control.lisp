@@ -1503,4 +1503,18 @@ big
  (syntax-error-shows-a-place-as-written
   "(set! (\"a\" #\\b) 2)"
   ""
-  :compile-error "set!: bad place (\"a\" #\\b)"))
+  :compile-error "set!: bad place (\"a\" #\\b)")
+ ;; The error for too few arguments to cerror and apply is one finished
+ ;; string, as for any call (Bugs11 L7)
+ (wrong-argument-count-of-cerror-and-apply
+  "(define-method w (f) (handler-case (f) ((<simple-error> condition: c) (list (condition-format-string c) (condition-format-arguments c)))))
+(print (w (method () (car))))
+(print (w (method () (cerror \"go\"))))
+(print (w (method () (apply car))))
+(print (w (method () (apply))))"
+  "(\"wrong number of arguments (0)\" ())
+(\"wrong number of arguments (1)\" ())
+(\"wrong number of arguments (1)\" ())
+(\"wrong number of arguments (0)\" ())
+")
+)

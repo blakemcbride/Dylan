@@ -1230,7 +1230,7 @@ class has too: TO."
     ;; arguments are checked in the compiled library's order: their
     ;; number, the sequence, then the function.
     (when (null args)
-      (dylan-call dylan/error "wrong number of arguments (~a)" 1))
+      (dylan-call dylan/error "wrong number of arguments (1)"))
     (let ((arguments
             (split-last
              args

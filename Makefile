@@ -12,7 +12,14 @@
 #                 files (not its PDF, which is kept in the repository)
 #                 (realclean is the same)
 
-bin/dylan: src/*.lisp $(wildcard VERSION)
+# The build writes both bin/dylan and bin/dylan-image; either one missing
+# or older than the sources builds both.  bin/dylan, written first, is
+# then touched, so that it is not older than the image.
+bin/dylan: bin/dylan-image
+	test -f $@ || sbcl --script src/build-dylan.lisp
+	touch $@
+
+bin/dylan-image: src/*.lisp $(wildcard VERSION)
 	sbcl --script src/build-dylan.lisp
 
 BENCH_SCALE ?= 10

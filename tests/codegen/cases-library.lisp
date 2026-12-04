@@ -1227,6 +1227,26 @@ Zip:
 \"add: the range is unbounded\"
 {range 0.0 by 1 size 2}
 ")
+ ;; The intersection with a bounded range whose step is an
+ ;; <extended-float> (Bugs11 L5)
+ (range-intersection-with-an-extended-float-step
+  "(define x1 (as <extended-float> 1))
+(define xm (as <extended-float> -1))
+(print (intersection (range from: 0 size: 5) (range from: 0.0 by: x1 size: 3) test: =))
+(print (intersection (range from: 0) (range from: 0.0 by: x1 size: 3) test: =))
+(print (intersection (range from: 0.0 by: x1 size: 3) (range from: 0 size: 5) test: =))
+(print (intersection (range from: 0 size: 5) (range from: 3.0 by: xm size: 3) test: =))
+(print (intersection (range from: 10 by: -1) (range from: 3.0 by: xm size: 3) test: =))
+(print (intersection (range from: x1 size: 4) (range from: (as <extended-float> 2) by: x1 size: 4)))
+(print (intersection (range from: 0 size: 100000) (range from: 0.0 by: (as <extended-float> 1000) size: 3) test: =))"
+  "{range 0 by 1 size 3}
+{range 0 by 1 size 3}
+{range 0.0l0 by 1.0l0 size 3}
+{range 1 by 1 size 3}
+{range 3 by -1 size 3}
+{range 2.0l0 by 1 size 3}
+{range 0 by 1000 size 3}
+")
  ;; Chapter 12 and design note 18: member? on a range tests with id?
  ;; unless given a test, and terminates on an unbounded range with id? or
  ;; =; intersection of ranges is a range, run the way the first runs, of

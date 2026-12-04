@@ -701,7 +701,8 @@ there are: the library's own, which reverse! uses, not a program's reverse
   (let ((start (dylan-call dylan/get-range-start range))
         (end (dylan-call dylan/get-range-end range))
         (step (dylan-call dylan/get-range-step range)))
-    (if (plusp step) (values start end) (values end start))))
+    ;; (an <extended-float> step is not a Lisp number)
+    (if (plusp (range-number step)) (values start end) (values end start))))
 
 (defun rational-lcm (a b)
   "The least common multiple of the positive rationals A and B."

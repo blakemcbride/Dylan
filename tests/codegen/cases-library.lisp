@@ -1201,6 +1201,32 @@ Zip:
 {range 1.0 by 1000000.0 size 5}
 {range 3 by 100 size 4}
 ")
+ ;; member?, intersection and add-new on a range with test: = call the
+ ;; program's =, its binary= methods included, on the value and the
+ ;; element the range's arithmetic finds (Bugs11 L4)
+ (range-membership-by-the-programs-equal
+  "(define-method binary= ((a <integer>) (b <float>)) #f)
+(define-method binary= ((a <float>) (b <integer>)) #f)
+(print (list (member? 2 (list 2.0) test: =)
+             (member? 2 (range from: 1.0 size: 3) test: =)
+             (member? 2.0 (range from: 0 size: 5) test: =)
+             (member? 1 (range from: 1.0 by: 0 size: 3) test: =)
+             (member? 2.0 (range from: 1.0 size: 3) test: =)
+             (member? 2 (range from: 0 size: 5) test: =)
+             (member? 1/2 (range from: 0 by: 1/2 size: 5) test: =)
+             (member? 0.5 (range from: 0 by: 1/2 size: 5) test: =)))
+(print (intersection (range from: 0 size: 4) (range from: 0.0 size: 2) test: =))
+(print (intersection (range from: 1 by: 0 size: 4) (range from: 0.0 size: 2) test: =))
+(print (intersection (range from: 0.0 size: 4) (range from: 1.0 size: 2) test: =))
+(print (handler-case (add-new (range from: 0.0) 1 test: =) ((<error> condition: c) (format #f \"~a\" c))))
+(print (add-new (range from: 0.0 size: 2) 1.0 test: =))"
+  "(#f #f #f #f #t #t #t #t)
+{range 0 by 1 size 0}
+{range 0 by 1 size 0}
+{range 1.0 by 1 size 2}
+\"add: the range is unbounded\"
+{range 0.0 by 1 size 2}
+")
  ;; Chapter 12 and design note 18: member? on a range tests with id?
  ;; unless given a test, and terminates on an unbounded range with id? or
  ;; =; intersection of ranges is a range, run the way the first runs, of

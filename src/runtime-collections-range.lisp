@@ -344,18 +344,29 @@ K0, K0 + D, K0 + 2D, ...: on RANGE's grid if RANGE is a range of floats."
                 (class-matches (eq (extended-float? val)
                                    (or (extended-float? start)
                                        (extended-float? step))))
+                ;; The value and the start as the program has them: = is
+                ;; the program's =, which its binary= methods are part of,
+                ;; called on the value and the element found by the
+                ;; range's arithmetic, as the compiled library calls it
+                ;; (Bugs11 L4).  ELEMENT is the element as a Lisp number.
+                (given val)
+                (given-start start)
                 (val (range-number val))
                 (start (range-number start))
                 (step (range-number step))
                 (end (range-number (dylan-call dylan/get-range-end range)))
                 (same? (if (eq test dylan/=)
-                           #'=
-                           (lambda (a b) (and class-matches (eql a b))))))
+                           (lambda (element its-object)
+                             (declare (ignore element))
+                             (true? (dylan-call dylan/= given its-object)))
+                           (lambda (element its-object)
+                             (declare (ignore its-object))
+                             (and class-matches (eql val element))))))
            (bool
             (cond
               ((zerop step)
                (and (not (eql 0 (dylan-call dylan/get-range-count range)))
-                    (funcall same? val start)))
+                    (funcall same? start given-start)))
               ;; A range of floats: one of the grid elements by the index
               ;; (VAL - origin) / step rounds to, an element being rounded,
               ;; that is an element of RANGE.  Its elements are floats: id?
@@ -369,9 +380,10 @@ K0, K0 + D, K0 + 2D, ...: on RANGE's grid if RANGE is a range of floats."
                       (and q
                            (let ((k (round q)))
                              (some (lambda (d)
-                                     (let ((i (grid-index range (+ k d))))
-                                       (and i (funcall same? val
-                                                       (range-number (range-ref range i))))))
+                                     (let* ((i (grid-index range (+ k d)))
+                                            (element (and i (range-ref range i))))
+                                       (and i (funcall same? (range-number element)
+                                                       element))))
                                    '(0 -1 1)))))))
               (t
                 (and (funcall (if (minusp step) #'<= #'>=) val start)
@@ -380,7 +392,8 @@ K0, K0 + D, K0 + 2D, ...: on RANGE's grid if RANGE is a range of floats."
                      (let ((k (/ (- (rational val) (rational start))
                                  (rational step))))
                        (and (integerp k)
-                            (funcall same? val (+ start (* k step))))))))))))))))
+                            (funcall same? (+ start (* k step))
+                                     (rational val)))))))))))))))
 
 ;;;;
 ;;;; Functions for Sequences (page 104)

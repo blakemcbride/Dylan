@@ -448,7 +448,7 @@ K0, K0 + D, K0 + 2D, ...: on RANGE's grid if RANGE is a range of floats."
     (dylan%keyword-validate next-method rest '(:test))
     (check-range-bounded "remove-duplicates!" range)
     (let ((test (dylan%find-keyword rest :test (lambda () dylan/id?))))
-      (dylan-call dylan/remove-duplicates range :test test)))))
+      (library-remove-duplicates range :test test)))))
 
 (add-method
  dylan/copy-sequence

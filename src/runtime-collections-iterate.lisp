@@ -237,6 +237,11 @@ range, table or array), once the library is loaded; else GENERIC-FUNCTION."
 (defvar *library-range* nil)
 (defvar *library-map-as* nil)
 (defvar *library-make* nil)
+(defvar *library-add* nil)
+(defvar *library-add!* nil)
+(defvar *library-remove* nil)
+(defvar *library-remove-duplicates* nil)
+(defvar *library-sort* nil)
 
 (declaim (inline library-instance-p))
 (defun library-instance-p (object)
@@ -396,7 +401,37 @@ size, element, (setter element) and as."
           *library-range* (snapshot-generic-function dylan/range)
           *library-map-as* (snapshot-generic-function dylan/map-as)
           *library-make* (snapshot-generic-function dylan/make)
+          *library-add* (snapshot-generic-function dylan/add)
+          *library-add!* (snapshot-generic-function dylan/add!)
+          *library-remove* (snapshot-generic-function dylan/remove)
+          *library-remove-duplicates* (snapshot-generic-function dylan/remove-duplicates)
+          *library-sort* (snapshot-generic-function dylan/sort)
           *library-classes* classes)))
+
+;;; add, add!, remove, remove-duplicates and sort as the library answers
+;;; them of a sequence of one of its own classes, not by a program's
+;;; methods: the library's add-new and its ! functions call these.  Of any
+;;; other sequence, the generic function itself (Bugs10 B3).
+(defun library-add (sequence new-element)
+  (dylan-call (if (library-instance-p sequence) *library-add* dylan/add)
+              sequence new-element))
+
+(defun library-add! (sequence new-element)
+  (dylan-call (if (library-instance-p sequence) *library-add!* dylan/add!)
+              sequence new-element))
+
+(defun library-remove (sequence value &rest keys)
+  (apply #'dylan-call (if (library-instance-p sequence) *library-remove* dylan/remove)
+         sequence value keys))
+
+(defun library-remove-duplicates (sequence &rest keys)
+  (apply #'dylan-call
+         (if (library-instance-p sequence) *library-remove-duplicates* dylan/remove-duplicates)
+         sequence keys))
+
+(defun library-sort (sequence &rest keys)
+  (apply #'dylan-call (if (library-instance-p sequence) *library-sort* dylan/sort)
+         sequence keys))
 
 (defun library-as (class collection)
   "COLLECTION as CLASS: by the library's own as, not a program's method,

@@ -185,9 +185,11 @@ module: dylan
 
 ;;; A new instance of the class-for-copy (chapter 12): a deque is pushed
 ;;; on, as add! does; another class adds as it does.
-(define-method add ((d <deque>) new-value)
-  (bind ((copy (%library-copy d)))
-    (if (%instance? copy <deque>) (%deque-push copy new-value) (add copy new-value))))
+(define %deque-add
+  (method (d new-value)
+    (bind ((copy (%library-copy d)))
+      (if (%instance? copy <deque>) (%deque-push copy new-value) (add copy new-value)))))
+(define-method add ((d <deque>) new-value) (%deque-add d new-value))
 
 (define-method remove! ((d <deque>) value #key (test id?) count)
   (bind ((kept (%remove-elements (%elements d) value test count)))

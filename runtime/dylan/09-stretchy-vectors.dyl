@@ -126,11 +126,13 @@ module: dylan
 ;;; A copy of the library's own class is added to as the library does;
 ;;; one of a program's class, by the generic function.  The copy holds
 ;;; the elements as the library reads them (Bugs08 B5).
-(define-method add ((v <stretchy-vector>) new-element)
-  (bind ((copy (%copy-like v (%own-elements v))))
-    (if (id? (%object-class copy) <stretchy-vector>)
-        (%stretchy-add! copy new-element)
-        (add! copy new-element))))
+(define %stretchy-vector-add
+  (method (v new-element)
+    (bind ((copy (%copy-like v (%own-elements v))))
+      (if (id? (%object-class copy) <stretchy-vector>)
+          (%stretchy-add! copy new-element)
+          (add! copy new-element)))))
+(define-method add ((v <stretchy-vector>) new-element) (%stretchy-vector-add v new-element))
 
 (define-method remove! ((v <stretchy-vector>) value #key (test id?) count)
   (bind ((kept (%remove-elements (%elements v) value test count)))

@@ -5995,6 +5995,77 @@ a3: \"ERR: a string holds only characters: 1\"
 6: {<md> 1 2}
 7: (5 1)
 ")
+ ;; The library's add-new, add!, remove!, remove-duplicates! and sort! of its
+ ;; own sequences use its own add, add!, remove, remove-duplicates and sort,
+ ;; not a program's methods; of a program's sequence, the generic functions
+ ;; (Bugs10 B3).
+ (library-bang-functions-use-their-own
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-method remove ((s <simple-object-vector>) v #key test count) 'mine)
+(define-method remove ((s <byte-string>) v #key test count) 'mine)
+(define-method remove ((s <range>) v #key test count) 'mine)
+(define-method remove-duplicates ((s <pair>) #key test) 'mine)
+(define-method remove-duplicates ((s <simple-object-vector>) #key test) 'mine)
+(define-method remove-duplicates ((s <range>) #key test) 'mine)
+(define-method add ((s <pair>) x) 'mine)
+(define-method add ((s <simple-object-vector>) x) 'mine)
+(define-method add ((s <deque>) x) 'mine)
+(define-method add ((s <range>) x) 'mine)
+(define-method add ((s <stretchy-vector>) x) 'mine)
+(define-method add! ((s <simple-object-vector>) x) 'mine)
+(define-method add! ((s <pair>) x) 'mine)
+(define-method sort ((s <range>) #key test stable) 'mine)
+(p 1 (method () (remove! (vector 1 2 1) 1)))
+(p 2 (method () (remove! \"abca\" #\\a)))
+(p 3 (method () (remove! (range from: 1 size: 3) 2)))
+(p 4 (method () (remove-duplicates! (list 1 1 2))))
+(p 5 (method () (remove-duplicates! (vector 1 1 2))))
+(p 6 (method () (remove-duplicates! (range from: 1 size: 3))))
+(p 7 (method () (add-new (list 1 2) 3)))
+(p 8 (method () (add-new (vector 1 2) 3)))
+(p 9 (method () (add-new (as <deque> '(1 2)) 3)))
+(p 10 (method () (add-new (range from: 1 size: 2) 3)))
+(p 11 (method () (add-new (as <stretchy-vector> '(1 2)) 3)))
+(p 12 (method () (add-new! (vector 1 2) 3)))
+(p 13 (method () (add-new! (list 1 2) 3)))
+(p 14 (method () (add! (vector 1 2) 3)))
+(p 15 (method () (add! (range from: 1 size: 2) 3)))
+(p 16 (method () (sort! (range from: 3 by: -1 size: 3))))
+(p 17 (method () (add-new (range from: 1) 0)))
+(p 18 (method () (add-new (range from: 1) 2)))
+(p 19 (method () (add! (range from: 1) 2)))
+(define-class <myseq> (<mutable-sequence>) (l init-value: '()))
+(define-method initial-state ((s <myseq>)) (if (empty? (l s)) #f (l s)))
+(define-method next-state ((s <myseq>) st) (if (empty? (tail st)) #f (tail st)))
+(define-method current-element ((s <myseq>) st) (head st))
+(define-method add ((s <myseq>) x) 'myseq-add)
+(define-method remove ((s <myseq>) x #key test count) 'myseq-remove)
+(p 20 (method () (add-new (make <myseq>) 1)))
+(p 21 (method () (add! (make <myseq>) 1)))
+(p 22 (method () (remove! (make <myseq>) 1)))"
+  "1: #(2)
+2: \"bc\"
+3: (1 3)
+4: (1 2)
+5: #(1 2)
+6: (1 2 3)
+7: (3 1 2)
+8: #(3 1 2)
+9: {<deque> 3 1 2}
+10: (3 1 2)
+11: {<stretchy-vector> 1 2 3}
+12: #(3 1 2)
+13: (3 1 2)
+14: mine
+15: (3 1 2)
+16: (1 2 3)
+17: \"ERR: add: the range is unbounded\"
+18: {range 1 by 1}
+19: \"ERR: add!: the range is unbounded\"
+20: myseq-add
+21: myseq-add
+22: myseq-remove
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

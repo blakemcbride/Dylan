@@ -75,7 +75,7 @@ B1)."
 (defparameter dylan/add!
   (dylan%generic-fn 'add! one-sequence-and-an-object
                     (lambda (seq obj)
-                      (dylan-call dylan/add seq obj)))) ; Defaults to ADD
+                      (library-add seq obj)))) ; Defaults to ADD
 
 (defparameter dylan/add-new
   (dylan%generic-fn
@@ -95,7 +95,7 @@ B1)."
     (let ((test-fn (dylan%find-keyword rest :test (lambda () dylan/id?))))
       (if (iterate-until (lambda (x) (true? (dylan-call test-fn x object))) seq)
           seq
-          (dylan-call dylan/add seq object))))))
+          (library-add seq object))))))
 
 (defparameter dylan/add-new!
   (dylan%generic-fn
@@ -115,7 +115,7 @@ B1)."
     (let ((test-fn (dylan%find-keyword rest :test (lambda () dylan/id?))))
       (if (iterate-until (lambda (x) (true? (dylan-call test-fn x object))) seq)
           seq
-          (dylan-call dylan/add! seq object))))))
+          (library-add! seq object))))))
 
 (defun copy-like (sequence elements)
   "A new instance of SEQUENCE's class-for-copy holding the list ELEMENTS."
@@ -219,7 +219,7 @@ finds the same as VALUE, as REMOVE-ELEMENTS removes them."
     (check-range-bounded "remove!" seq)
     (let ((test? (dylan%find-keyword rest :test (lambda () dylan/id?)))
           (count (dylan%find-keyword rest :count (lambda () dylan%false))))
-      (dylan-call dylan/remove seq value :test test? :count count)))))
+      (library-remove seq value :test test? :count count)))))
 
 (defparameter dylan/choose
   (dylan%generic-fn
@@ -362,7 +362,7 @@ compiled library's %list-remove-duplicates compares them."
     (dylan%keyword-validate next-method rest '(:test))
     (check-range-bounded "remove-duplicates!" seq)
     (let ((test? (dylan%find-keyword rest :test (lambda () dylan/id?))))
-      (dylan-call dylan/remove-duplicates seq :test test?)))))
+      (library-remove-duplicates seq :test test?)))))
 
 (defparameter dylan/copy-sequence
   (dylan%generic-fn
@@ -636,7 +636,7 @@ strings; else a list's itself and any other's by its iteration protocol."
     (dylan%keyword-validate next-method rest '(:test :stable))
     (let* ((test? (dylan%find-keyword rest :test (lambda () dylan/<)))
            (stable (dylan%find-keyword rest :stable (lambda () dylan%false))))
-      (dylan-call dylan/sort seq :test test? :stable stable)))))
+      (library-sort seq :test test? :stable stable)))))
 
 ;;; A mutable sequence is sorted in place, its elements put back in order,
 ;;; with no copy of it made (which its class may not allow).

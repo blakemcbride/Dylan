@@ -48,14 +48,52 @@ module: dylan
           (%direct-elements s)
           (%list-of s)))))
 
+;;; Whether S is a direct instance of one of the library's sequence classes
+(define %library-sequence?
+  (method (s)
+    (bind ((k (%object-class s)))
+      (or (id? k <pair>) (id? k <empty-list>) (%library-vector? s) (id? k <deque>)
+          (id? k <range>) (id? k <%general-array>)))))
+
 ;;; Adding
 
 (define-generic-function add (sequence new-element))
-(define-method add ((s <sequence>) new-element)
-  (%copy-like s (cons new-element (%own-elements s))))
+(define %sequence-add
+  (method (s new-element)
+    (%copy-like s (cons new-element (%own-elements s)))))
+(define-method add ((s <sequence>) new-element) (%sequence-add s new-element))
 
 (define-generic-function add! (sequence new-element))
-(define-method add! ((s <sequence>) new-element) (add s new-element))
+(define-method add! ((s <sequence>) new-element) (%own-add s new-element))
+
+;;; add, add!, remove, remove-duplicates and sort as the library answers
+;;; them of a sequence of one of its own classes, not by a program's
+;;; methods: the library's add-new and its ! functions call these, as the
+;;; interpreter's do.  Of any other sequence, the generic function itself
+;;; (Bugs10 B3).
+(define %own-add
+  (method (s new-element)
+    (bind ((k (%object-class s)))
+      (cond ((or (id? k <pair>) (id? k <empty-list>)) (%list-add s new-element))
+            ((id? k <deque>) (%deque-add s new-element))
+            ((id? k <stretchy-vector>) (%stretchy-vector-add s new-element))
+            ((id? k <range>)
+             (unless (%library-size s) (error "add: the range is unbounded"))
+             (%sequence-add s new-element))
+            ((%library-sequence? s) (%sequence-add s new-element))
+            (else: (add s new-element))))))
+
+(define %own-add!
+  (method (s new-element)
+    (bind ((k (%object-class s)))
+      (cond ((or (id? k <pair>) (id? k <empty-list>)) (cons new-element s))
+            ((id? k <deque>) (%deque-push s new-element))
+            ((id? k <stretchy-vector>) (%stretchy-add! s new-element))
+            ((id? k <range>)
+             (unless (%library-size s) (error "add!: the range is unbounded"))
+             (%own-add s new-element))
+            ((%library-sequence? s) (%own-add s new-element))
+            (else: (add! s new-element))))))
 
 ;;; The test is called with an element of the sequence first.
 (define %member-by?
@@ -64,11 +102,11 @@ module: dylan
 
 (define-generic-function add-new (sequence new-element #key test))
 (define-method add-new ((s <sequence>) new-element #key (test id?))
-  (if (%member-by? test s new-element) s (add s new-element)))
+  (if (%member-by? test s new-element) s (%own-add s new-element)))
 
 (define-generic-function add-new! (sequence new-element #key test))
 (define-method add-new! ((s <sequence>) new-element #key (test id?))
-  (if (%member-by? test s new-element) s (add! s new-element)))
+  (if (%member-by? test s new-element) s (%own-add! s new-element)))
 
 ;;; Removing
 
@@ -115,14 +153,19 @@ module: dylan
       (error "~a: the ~a" name (%endless (car collections))))))
 
 (define-generic-function remove (sequence value #key test count))
+(define %sequence-remove
+  (method (s value test count)
+    (%check-range-bounded "remove" s)
+    (%copy-like s (%remove-elements (%elements s) value test count))))
 (define-method remove ((s <sequence>) value #key (test id?) count)
-  (%check-range-bounded "remove" s)
-  (%copy-like s (%remove-elements (%elements s) value test count)))
+  (%sequence-remove s value test count))
 
 (define-generic-function remove! (sequence value #key test count))
 (define-method remove! ((s <sequence>) value #key (test id?) count)
   (%check-range-bounded "remove!" s)
-  (remove s value test: test count: count))
+  (if (%library-sequence? s)
+      (%sequence-remove s value test count)
+      (remove s value test: test count: count)))
 
 (define-generic-function choose (predicate sequence))
 (define-method choose ((predicate <function>) (s <sequence>))
@@ -179,9 +222,12 @@ module: dylan
                                   (%elements s2))))))
 
 (define-generic-function remove-duplicates (sequence #key test))
+(define %sequence-remove-duplicates
+  (method (s test)
+    (%check-range-bounded "remove-duplicates" s)
+    (%copy-like s (%list-remove-duplicates (%elements s) test))))
 (define-method remove-duplicates ((s <sequence>) #key (test id?))
-  (%check-range-bounded "remove-duplicates" s)
-  (%copy-like s (%list-remove-duplicates (%elements s) test)))
+  (%sequence-remove-duplicates s test))
 
 ;;; The elements of the list L but those TEST finds the same as one
 ;;; before them, which the library calls, not remove-duplicates (Bugs02
@@ -198,7 +244,9 @@ module: dylan
 (define-generic-function remove-duplicates! (sequence #key test))
 (define-method remove-duplicates! ((s <sequence>) #key (test id?))
   (%check-range-bounded "remove-duplicates!" s)
-  (remove-duplicates s test: test))
+  (if (%library-sequence? s)
+      (%sequence-remove-duplicates s test)
+      (remove-duplicates s test: test)))
 
 ;;; Copying and joining
 
@@ -403,19 +451,26 @@ module: dylan
         (%vector-element-setter v i (car l))))))
 
 (define-generic-function sort (sequence #key test stable))
+(define %sequence-sort
+  (method (s test)
+    (%check-range-bounded "sort" s)
+    (bind ((v (%sort-vector (%elements-vector s) (if (id? test <) binary< test)))
+           (class (%library-class-for-copy s)))
+      (if (id? class <simple-object-vector>)
+          v
+          (%from-list class (for ((i (binary- (%vector-size v) 1) (binary- i 1))
+                                  (l '() (cons (%vector-element v i) l)))
+                                 ((binary< i 0) l)))))))
 (define-method sort ((s <sequence>) #key (test <) stable)
-  (%check-range-bounded "sort" s)
-  (bind ((v (%sort-vector (%elements-vector s) (if (id? test <) binary< test)))
-         (class (%library-class-for-copy s)))
-    (if (id? class <simple-object-vector>)
-        v
-        (%from-list class (for ((i (binary- (%vector-size v) 1) (binary- i 1))
-                                (l '() (cons (%vector-element v i) l)))
-                               ((binary< i 0) l))))))
+  (%sequence-sort s test))
 
 (define-generic-function sort! (sequence #key test stable))
 (define-method sort! ((s <sequence>) #key (test <) stable)
-  (sort s test: test))
+  (cond ((id? (%object-class s) <range>)
+         (unless (%library-size s) (error "as: the range is unbounded"))
+         (%sequence-sort s test))
+        ((%library-sequence? s) (%sequence-sort s test))
+        (else: (sort s test: test))))
 
 (define-method sort! ((s <mutable-sequence>) #key (test <) stable)
   (%check-range-bounded "sort!" s)

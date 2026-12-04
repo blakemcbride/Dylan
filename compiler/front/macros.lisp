@@ -637,7 +637,11 @@ value.  An error in it is a compile error, its message beginning with WHAT."
       (compile-error "macro ~a: wrong number of arguments in ~a"
                      (car macro) (dylan-form-string form)))
     (let ((expansion
-            (handler-case (let ((dylan::*batch* t))   ; as in COMPILE-TIME-EVAL
+            (handler-case (let ((dylan::*batch* t)   ; as in COMPILE-TIME-EVAL
+                                ;; What the body writes goes to the standard
+                                ;; error, as define-for-macros output does,
+                                ;; not into the -E listing (Bugs10 C12)
+                                (*standard-output* *error-output*))
                             ;; A host error in the body is the Dylan error
                             ;; it reflects, which the body's own handlers
                             ;; see first (chapter 16).

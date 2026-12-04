@@ -785,6 +785,10 @@ printf 'module: dylan-user\n\n(define-module ma (use dylan) (export m))\n(define
 printf 'module: ma\n\n(define-macro m (x) `(list ,x))\n' > mma.dyl
 printf 'module: mb\n\n(define m 3)\n' > mmb.dyl
 check "define of an imported macro" sh -c "'$dylanc' -o mm mmods.dyl mma.dyl mmb.dyl 2>&1 | grep -q 'error: define of m: m is a macro'"
+# What a macro body writes goes to dylanc's standard error, as what
+# define-for-macros writes does, not into the -E listing (Bugs10 C12)
+printf '(define-for-macros (format #t "from define-for-macros~%%"))\n(define-macro mo () (format #t "from a macro body~%%") 1)\n(print (mo))\n' > mout.dyl
+check "a macro body's output on the standard error" sh -c "'$dylanc' -E -o mout mout.dyl > mout.out 2> mout.err && ! grep -q 'from a' mout.out && grep -q 'from a macro body' mout.err && grep -q 'from define-for-macros' mout.err"
 # One testing build at a time: a second, different one is refused
 check "--gc-stress with --sanitize refused" sh -c "'$dylanc' --gc-stress --sanitize address -o two badutf.dyl > two.out 2>&1; test \$? = 2 && grep -q 'cannot be combined' two.out && test ! -e two"
 check "two --sanitize kinds refused" sh -c "'$dylanc' --sanitize address --sanitize thread -o two badutf.dyl > two.out 2>&1; test \$? = 2 && grep -q 'cannot be combined' two.out"

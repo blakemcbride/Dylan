@@ -164,6 +164,21 @@
 ;;; bound computed from it is an <extended-float> again, as the generic
 ;;; arithmetic of a compiled program's library makes it (chapter 14).
 
+(defun float-range-quotient (value origin step)
+  "(VALUE - ORIGIN) / STEP if its magnitude is below 4e18, else NIL: found
+without a float overflow, which would be an error (Bugs10 B11).  The
+difference overflows only if VALUE and ORIGIN differ in sign and their
+magnitudes sum past the largest float; the quotient only if STEP is below
+1 and the difference is not below 4e18 times it.  As the compiled
+library's %FLOAT-RANGE-QUOTIENT."
+  (unless (and (realp value)
+               (not (eq (minusp value) (minusp origin)))
+               (< (- most-positive-double-float (abs origin)) (abs value)))
+    (let ((d (- value origin)))
+      (when (or (>= (abs step) 1) (< (abs d) (* 4d18 (abs step))))
+        (let ((q (/ d step)))
+          (and (< (abs q) 4d18) q))))))
+
 (defun range-number (x)
   "X, a range's bound or step, as a CL real (NIL stays NIL)."
   (if (extended-float? x) (extended-float-value x) x))
@@ -348,9 +363,10 @@ K0, K0 + D, K0 + 2D, ...: on RANGE's grid if RANGE is a range of floats."
               ((float-range-p range)
                (and (or (not (eq test dylan/id?)) (floatp val))
                     (let* ((grid (range-grid-of range))
-                           (q (/ (- val (range-number (range-grid-origin grid)))
-                                 (range-number (range-grid-step grid)))))
-                      (and (< (abs q) 4d18)
+                           (q (float-range-quotient
+                               val (range-number (range-grid-origin grid))
+                               (range-number (range-grid-step grid)))))
+                      (and q
                            (let ((k (round q)))
                              (some (lambda (d)
                                      (let ((i (grid-index range (+ k d))))

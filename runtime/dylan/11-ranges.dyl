@@ -313,14 +313,32 @@ module: dylan
 (define %float-range-member?
   (method (value r test)
     (and (or (not (id? test id?)) (%instance? value <float>))
-         (bind ((q (binary/ (binary- value (%grid-origin r)) (%grid-by r))))
-           (and (binary< (%abs q) 4.0e18)
+         (bind ((q (%float-range-quotient value (%grid-origin r) (%grid-by r))))
+           (and q
                 (bind ((k (%divide 2 q 1)))
                   (%list-any? (method (d)
                                 (bind ((i (%grid-index r (binary+ k d))))
                                   (and i (test value (%range-element r i)))))
                               '(0 -1 1)))
                 #t)))))
+
+;;; (VALUE - ORIGIN) / BY if its magnitude is below 4e18, else #f: found
+;;; without overflowing, which would be an error, as the interactive
+;;; implementation finds it (Bugs10 B11).  The difference overflows only
+;;; if VALUE and ORIGIN differ in sign and their magnitudes sum past the
+;;; largest float; the quotient only if BY is below 1 and the difference
+;;; is not below 4e18 times it.
+(define %float-range-quotient
+  (method (value origin by)
+    (if (and (%instance? value <real>)
+             (not (id? (negative? value) (negative? origin)))
+             (binary< (binary- 1.7976931348623157e308 (%abs origin)) (%abs value)))
+        #f
+        (bind ((d (binary- value origin)))
+          (and (or (not (binary< (%abs by) 1))
+                   (binary< (%abs d) (binary* 4.0e18 (%abs by))))
+               (bind ((q (binary/ d by)))
+                 (and (binary< (%abs q) 4.0e18) q)))))))
 
 ;;; A real, exactly: a float as the rational it holds
 (define %exact

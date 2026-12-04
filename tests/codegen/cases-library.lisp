@@ -6193,6 +6193,35 @@ a3: \"ERR: a string holds only characters: 1\"
 5: #f
 6: default
 ")
+ ;; member? of a float range answers #f, not a float overflow, for a value
+ ;; far from it (Bugs10 B11).
+ (float-range-member-far-away
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(p 1 (method () (member? 1e300 (range from: 0.0 by: 1e-300 size: 2))))
+(p 2 (method () (member? -1e308 (range from: 1e308 by: -1.0 size: 2))))
+(p 3 (method () (member? 1e308 (range from: -1e308 by: 1.0))))
+(p 4 (method () (member? 0.30000000000000004 (range from: 0.0 by: 0.1 size: 5))))
+(p 5 (method () (member? 0.3 (range from: 0.0 by: 0.1 size: 5))))
+(p 6 (method () (member? 5e-324 (range from: 0.0 by: 5e-324 size: 3))))
+(p 7 (method () (member? 1.0e19 (range from: 0.0 by: 1.0))))
+(p 8 (method () (member? 4.0 (range from: 0.0 by: 1.0) test: =)))
+(p 9 (method () (member? 4 (range from: 0.0 by: 1.0 size: 9) test: =)))
+(p 10 (method () (member? 1e307 (range from: 0.0 by: 1e290 size: 3))))
+(p 11 (method () (member? 1.7976931348623157e308 (range from: -1.0 by: 1e300 size: 3))))
+(p 12 (method () (member? -1e300 (copy-sequence (range from: 0.0 by: 0.1 size: 5) start: 1))))"
+  "1: #f
+2: #f
+3: #f
+4: #t
+5: #f
+6: #t
+7: #f
+8: #t
+9: #t
+10: #f
+11: #f
+12: #f
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

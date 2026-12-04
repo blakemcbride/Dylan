@@ -344,6 +344,24 @@ L6).  TO."
               (setf (char string index) upper)))
           (convert-characters dylan/as-uppercase string string))))))
 
+;;; A program's string is converted by map and map-into, as in a compiled
+;;; program (Bugs10 B4); the library's own by the methods above.
+(dolist (entry (list (cons dylan/as-lowercase dylan/map)
+                     (cons dylan/as-uppercase dylan/map)
+                     (cons dylan/as-lowercase! dylan/map-into)
+                     (cons dylan/as-uppercase! dylan/map-into)))
+  (destructuring-bind (generic . mapper) entry
+    (add-method
+     generic
+     (dylan%function->method
+      (make-param-list `((string ,<string>)) nil nil nil)
+      (let ((convert (if (member generic (list dylan/as-lowercase dylan/as-lowercase!))
+                         dylan/as-lowercase
+                         dylan/as-uppercase)))
+        (if (eq mapper dylan/map)
+            (lambda (string) (dylan-call dylan/map convert string))
+            (lambda (string) (dylan-call dylan/map-into string convert string))))))))
+
 ;;; PREVIOUS-STATE for strings is the array method: string states are
 ;;; index vectors.  (The Scheme had a method here specialized on integer
 ;;; states, which no string state ever is.)

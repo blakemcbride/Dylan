@@ -162,7 +162,7 @@ args).  Assumes TYPE is a <simple-error> or <simple-warning>."
                            (concatenate 'string name
                                         ": arguments after a condition: ~s")
                            (cdr args))))
-          ((stringp (car args))
+          ((string-object-p (car args))
            (dylan-call dylan/make type
                        :format-string (car args)
                        :format-arguments (cdr args)))

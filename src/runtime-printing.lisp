@@ -333,7 +333,8 @@ pairs of the KEYS (chapter 6)."
    (make-param-list `((stream ,<object>) (control ,<object>)) nil t nil)
    (lambda (stream control &rest arguments)
      ;; The control string is checked first, as the compiled library
-     ;; checks it
+     ;; checks it; a program's string is read for its characters
+     (setf control (or (string-text control) control))
      (unless (stringp control)
        (dylan-call dylan/error "format: not a string: ~s" control))
      (let* ((target (cond ((false? stream) (%make-dylan-stream :string))

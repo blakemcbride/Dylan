@@ -6322,6 +6322,47 @@ end
 18: \"ERR: aref: the wrong number of indices for #(a z z)\"
 19: {<array> #f #f #f #f}
 ")
+ ;; A program's subclass of <string> is a string to format, error, signal,
+ ;; as <symbol>, as <keyword> and the case conversions in both (Bugs10 B4).
+ (program-string-is-a-string
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(define-class <my-string> (<string>) (chars init-keyword: chars:))
+(define-method size ((s <my-string>)) (size (chars s)))
+(define-method element ((s <my-string>) i #key default) (element (chars s) i))
+(define-method initial-state ((s <my-string>)) (if (> (size (chars s)) 0) 0 #f))
+(define-method next-state ((s <my-string>) i) (if (< (+ i 1) (size (chars s))) (+ i 1) #f))
+(define-method current-element ((s <my-string>) i) (element (chars s) i))
+(define ms (make <my-string> chars: \"x=~a\"))
+(p 1 (method () (format #f ms 5)))
+(p 2 (method () (error ms 7)))
+(p 3 (method () (handler-case (signal ms 8) ((<warning> condition: w) (format #f \"~a\" w)))))
+(p 4 (method () (as <symbol> ms)))
+(p 5 (method () (as <keyword> ms)))
+(p 6 (method () (as-uppercase ms)))
+(p 7 (method () (as-lowercase! ms)))
+(p 8 (method () (condition-format-string (make <simple-error> format-string: ms format-arguments: '(1)))))
+(p 9 (method () (format #f \"~a\" (make <simple-error> format-string: ms format-arguments: '(1)))))
+(p 10 (method () (format #f (make <my-string> chars: \"~s and ~a~%\") \"s\" 'a)))
+(p 11 (method () (format #f 5)))
+(p 12 (method () (error 5)))
+(p 13 (method () (as <symbol> (make <my-string> chars: \"Hello\"))))
+(p 14 (method () (handler-case (signal ms 9) ((<simple-warning> condition: w) (condition-format-arguments w)))))"
+  "1: \"x=5\"
+2: \"ERR: x=7\"
+3: \"x=8\"
+4: x=~a
+5: x=~a:
+6: \"ERR: keyword argument not accepted: size:\"
+7: \"ERR: no applicable method for (setter current-element)\"
+8: \"x=~a\"
+9: \"x=1\"
+10: \"\\\"s\\\" and a
+\"
+11: \"ERR: format: not a string: 5\"
+12: \"ERR: error: not a condition or a string: 5\"
+13: Hello
+14: (9)
+")
  ;; The library walks the lists it makes for itself by their pairs, not by
  ;; a program's methods on the iteration protocol for lists (Bugs09 B1)
  (library-walks-its-own-lists

@@ -1309,11 +1309,24 @@ answered as a string."
       (with-output-to-string (out)
         (write-format-message control arguments out))))
 
+(defun string-object-p (x)
+  "Whether X is a string: the library's, or an instance of a program's
+subclass of <string>, which a string is required to be no less than the
+library's own, as in a compiled program (Bugs10 B4)."
+  (or (stringp x) (subclass? (get-type x) <string>)))
+
+(defun string-text (x)
+  "X if it is a Lisp string; a program's string as a Lisp string of its
+characters, read by its iteration protocol, as the compiled library reads
+one; else NIL."
+  (cond ((stringp x) x)
+        ((string-object-p x) (coerce (iterate->list #'identity x) 'string))))
+
 (defun write-format-message (control arguments out)
   "Write CONTROL with ARGUMENTS to OUT, as DYLAN-FORMAT-MESSAGE answers it."
   (flet ((put (object escape out)
            (dylan-print-object object out escape)))
-    (progn
+    (let ((control (or (string-text control) control)))
       (let ((args arguments))
         (if (not (stringp control))
             (put control nil out)

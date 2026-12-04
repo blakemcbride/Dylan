@@ -1320,6 +1320,8 @@ class has too: TO."
                                   (string ,<string>)) nil nil nil)
                (lambda (class string)
                  (declare (ignore class))
+                 ;; A program's string by its characters (Bugs10 B4)
+                 (setf string (string-text string))
                  (remember-spelling
                   (dylan-user-symbol (canonicalize-string-for-symbol string))
                   (copy-seq string)))))
@@ -1329,6 +1331,7 @@ class has too: TO."
                                   (string ,<string>)) nil nil nil)
                (lambda (class string)
                  (declare (ignore class))
+                 (setf string (string-text string))
                  (remember-spelling
                   (intern (canonicalize-string-for-symbol string) :keyword)
                   (copy-seq string))))))

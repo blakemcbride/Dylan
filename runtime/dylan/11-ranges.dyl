@@ -149,7 +149,7 @@ module: dylan
           (set! (%size s) n)
           s)
         ;; An empty range starts where it is cut from R, if that fits.
-        (%range (if (and (id? n 0) (%integers? (%from r) k0 (%by r)))
+        (%range (if (id? n 0)
                     (or (%range-steps 5 (%from r) k0 (%by r)) (%from r))
                     (%range-element r k0))
                 #f #f (binary* d (%by r)) n))))
@@ -352,17 +352,26 @@ module: dylan
 ;;; if VALUE and ORIGIN differ in sign and their magnitudes sum past the
 ;;; largest float; the quotient only if BY is below 1 and the difference
 ;;; is not below 4e18 times it.
+;;; A rational's magnitude is taken as a float's, and the difference of
+;;; two rationals exactly, rounded once: neither is an integer overflow
+;;; for the most negative integer or a ratio of large terms (Bugs11 C6).
 (define %float-range-quotient
   (method (value origin by)
     (if (and (%instance? value <real>)
              (not (id? (negative? value) (negative? origin)))
-             (binary< (binary- 1.7976931348623157e308 (%abs origin)) (%abs value)))
+             (binary< (binary- 1.7976931348623157e308 (%float-abs origin)) (%float-abs value)))
         #f
-        (bind ((d (binary- value origin)))
-          (and (or (not (binary< (%abs by) 1))
-                   (binary< (%abs d) (binary* 4.0e18 (%abs by))))
+        (bind ((d (if (and (%rational? value) (%rational? origin) (%instance? by <float>))
+                      (%range-steps 6 value origin by)
+                      (binary- value origin))))
+          (and (or (not (binary< (%float-abs by) 1))
+                   (binary< (%float-abs d) (binary* 4.0e18 (%float-abs by))))
                (bind ((q (binary/ d by)))
                  (and (binary< (%abs q) 4.0e18) q)))))))
+
+;;; The magnitude of the real X, a rational's as a <double-float>
+(define %float-abs
+  (method (x) (%abs (if (%rational? x) (binary* x 1.0) x))))
 
 ;;; A real, exactly: a float as the rational it holds
 (define %exact

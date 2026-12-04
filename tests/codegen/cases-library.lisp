@@ -6966,4 +6966,38 @@ program class add: (2 1)
 6: #(1 2)
 7: \"ERR: replace-subsequence!: the sequence is too short\"
 ")
+ ;; member?, intersection and copy-sequence on a range whose elements and
+ ;; answer fit do not overflow for the most negative integer or a ratio of
+ ;; large terms (Bugs11 C6)
+ (range-arithmetic-at-the-integer-limits
+  "(define-method p (n f) (format #t \"~a: ~s~%\" n (handler-case (f) ((<error> condition: c) (format #f \"ERR: ~a\" c)))))
+(p 1 (method () (member? -4611686018427387904 (range from: 1.0 size: 3) test: =)))
+(p 2 (method () (member? -4611686018427387904 (range from: 1.0 size: 3))))
+(p 3 (method () (member? -4611686018427387903 (range from: 1.0 size: 3) test: =)))
+(p 4 (method () (member? 3 (range from: 1/4611686018427387903 by: 1.0 size: 3) test: =)))
+(p 5 (method () (as <list> (range from: 1/4611686018427387903 by: 1.0 size: 3))))
+(p 6 (method () (member? 2147483648 (range from: 1/4611686018427387903 by: 1.0) test: =)))
+(p 7 (method () (member? 1/3 (range from: 1/4611686018427387903 by: 1.0) test: =)))
+(p 8 (method () (intersection (range from: 0 size: 3) (range from: 1/4611686018427387903 by: 1.0 size: 3) test: =)))
+(p 9 (method () (bind ((r (range from: 4611686018427387902/4611686018427387903 size: 1))) (list (as <list> r) (size (copy-sequence r start: 1))))))
+(p 10 (method () (bind ((r (range from: 4611686018427387903 size: 1))) (list (as <list> r) (size (copy-sequence r start: 1))))))
+(p 11 (method () (member? 1.0 (range from: 1.0 by: -4611686018427387904))))
+(p 12 (method () (intersection (range from: 0.0 size: 3) (range from: -4611686018427387904 size: 3) test: =)))
+(p 13 (method () (intersection (range from: -4611686018427387904 size: 3) (range from: 0.0 size: 3) test: =)))
+(p 14 (method () (member? 5 (range from: -4611686018427387904 by: 1.0) test: =)))"
+  "1: #f
+2: #f
+3: #f
+4: #f
+5: (2.168404344971009e-19 1.0 2.0)
+6: #t
+7: #f
+8: {range 1 by 1 size 2}
+9: ((4611686018427387902/4611686018427387903) 0)
+10: ((4611686018427387903) 0)
+11: #t
+12: {range 0 by 1 size 0}
+13: {range 0 by 1 size 0}
+14: #f
+")
 )

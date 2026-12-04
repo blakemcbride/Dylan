@@ -198,6 +198,38 @@ other waits for it."
     ;; Left by an internal error, which ends the run by unwinding
     (remove-c-directory)))
 
+
+(defun output-problem (output c-only)
+  "Why the file OUTPUT, the executable (or with C-ONLY the name the C is
+written under), cannot be written, or NIL: its directory is missing, is
+not a directory or cannot be written, or OUTPUT is a directory."
+  (let* ((directory (directory-namestring (native-pathname output)))
+         (dir (cond ((string= directory "") ".")
+                    ((string= directory "/") "/")
+                    (t (string-right-trim "/" directory))))
+         (kind (sb-impl::native-file-kind dir t)))
+    (cond ((null kind)
+           ;; A missing directory, or a file named as one
+           (let ((file (find-if (lambda (prefix) (eq (sb-impl::native-file-kind prefix t) :file))
+                                (directory-prefixes dir))))
+             (if file
+                 (format nil "~a is not a directory" file)
+                 (format nil "there is no directory ~a" directory))))
+          ((not (eq kind :directory)) (format nil "~a is not a directory" dir))
+          ((/= 0 (sb-alien:alien-funcall
+                  (sb-alien:extern-alien "access" (function sb-alien:int sb-alien:c-string sb-alien:int))
+                  dir 2))                ; W_OK
+           (format nil "the directory ~a cannot be written" dir))
+          ((and (not c-only) (eq (sb-impl::native-file-kind output t) :directory))
+           "it is a directory"))))
+
+(defun directory-prefixes (dir)
+  "The leading parts of the path DIR, shortest first: a/b/c gives a, a/b
+and a/b/c."
+  (loop for i = (position #\/ dir :start 1) then (position #\/ dir :start (1+ i))
+        collect (subseq dir 0 (or i (length dir)))
+        while i))
+
 (defun compile-command-line (arguments)
   (let* ((options (parse-command-line arguments))
          (*gc* (or (getf options :gc) *gc*))
@@ -220,13 +252,14 @@ other waits for it."
              (remove-c-directory)
              (finish-output)
              (sb-ext:exit :code code :abort (/= code 0))))
-      ;; A directory that is not there, reported before the program is
-      ;; compiled, not by the C compiler's linker after it
-      (let ((directory (directory-namestring (native-pathname output))))
-        (unless (or (string= directory "") (probe-file directory))
+      ;; An output that cannot be written -- in a directory that is not
+      ;; there, is no directory or cannot be written, or is a directory
+      ;; itself -- reported before the program is compiled, not by the C
+      ;; compiler's linker after it (Bugs10 C13)
+      (let ((problem (output-problem output (getf options :c-only))))
+        (when problem
           (remove-c-directory)
-          (format *error-output* "dylanc: cannot write ~a: there is no directory ~a.~%"
-                  output directory)
+          (format *error-output* "dylanc: cannot write ~a: ~a.~%" output problem)
           (finish-output *error-output*)
           (sb-ext:exit :code 2 :abort t)))
       (unless (getf options :c-only)

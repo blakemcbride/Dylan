@@ -772,6 +772,13 @@ printf '(print (size "a\377b"))\n' > badutf.dyl
 check "a byte that is not UTF-8 is read as U+FFFD" sh -c "'$dylanc' badutf.dyl && test \"\$(./badutf)\" = 3"
 check "an output directory that is missing" sh -c "'$dylanc' -k -o nodir/sub/p badutf.dyl 2>&1 | grep -q '^dylanc: cannot write'"
 check "an output directory that is missing, without -k" sh -c "'$dylanc' -o nodir/p badutf.dyl > nodir.out 2>&1; test \$? = 2 && grep -q '^dylanc: cannot write nodir/p: there is no directory' nodir.out"
+# An output that is a directory, in a directory that cannot be written, or
+# under a file, is reported before the program is compiled (Bugs10 C13)
+mkdir -p outdir rodir && chmod 555 rodir
+check "an output that is a directory" sh -c "'$dylanc' -o outdir badutf.dyl > outdir.out 2>&1; test \$? = 2 && grep -q '^dylanc: cannot write outdir: it is a directory' outdir.out"
+check "an output directory that cannot be written" sh -c "test -w rodir || { '$dylanc' -o rodir/p badutf.dyl > rodir.out 2>&1; test \$? = 2 && grep -q '^dylanc: cannot write rodir/p: the directory rodir cannot be written' rodir.out; }"
+check "an output directory that is a file" sh -c "'$dylanc' -o badutf.dyl/p badutf.dyl > notdir.out 2>&1; test \$? = 2 && grep -q '^dylanc: cannot write badutf.dyl/p: badutf.dyl is not a directory' notdir.out"
+chmod 755 rodir
 # One testing build at a time: a second, different one is refused
 check "--gc-stress with --sanitize refused" sh -c "'$dylanc' --gc-stress --sanitize address -o two badutf.dyl > two.out 2>&1; test \$? = 2 && grep -q 'cannot be combined' two.out && test ! -e two"
 check "two --sanitize kinds refused" sh -c "'$dylanc' --sanitize address --sanitize thread -o two badutf.dyl > two.out 2>&1; test \$? = 2 && grep -q 'cannot be combined' two.out"
